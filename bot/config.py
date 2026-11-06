@@ -17,8 +17,8 @@ class Settings(BaseSettings):
     web_admin_username: str = "admin"
     web_admin_password: str = "admin123"
     web_secret_key: str = "<REDACTED_SECRET>"
-    site_domain: str = ""  # Later when domain is purchased, e.g. "https://veltonvpn.com"
-    use_site_subscription: bool = False  # False until domain is connected
+    site_domain: str = "https://veltonvpn.win"  # Later when domain is purchased, e.g. "https://veltonvpn.com"
+    use_site_subscription: bool = True  # False until domain is connected
 
     # Marzban
     marzban_base_url: str = "https://localhost:8443/api"
@@ -37,16 +37,16 @@ class Settings(BaseSettings):
     subscription_url_prefix: str = "https://localhost:8443"
 
     # Pricing — Telegram Stars
-    price_1_month_stars: int = 250
-    price_3_months_stars: int = 650
-    price_6_months_stars: int = 1100
-    price_12_months_stars: int = 1900
+    price_1_month_stars: int = 120
+    price_3_months_stars: int = 310
+    price_6_months_stars: int = 540
+    price_12_months_stars: int = 900
 
     # Pricing — USD (CryptoBot)
-    price_1_month_usd: Decimal = Decimal("3.99")
-    price_3_months_usd: Decimal = Decimal("9.99")
-    price_6_months_usd: Decimal = Decimal("17.99")
-    price_12_months_usd: Decimal = Decimal("29.99")
+    price_1_month_usd: Decimal = Decimal("2.50")
+    price_3_months_usd: Decimal = Decimal("6.10")
+    price_6_months_usd: Decimal = Decimal("11.00")
+    price_12_months_usd: Decimal = Decimal("19.50")
 
     # Pricing — RUB
     price_1_month_rub: int = 200

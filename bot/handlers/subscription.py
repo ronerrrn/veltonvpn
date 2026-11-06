@@ -48,7 +48,7 @@ async def show_plans(callback: CallbackQuery) -> None:
         "🛒 <b>Выбери тариф VelTon VPN</b>\n\n"
         "Каждый тариф включает:\n"
         "• 500 GB трафика в месяц\n"
-        "• VLESS + VMess + Trojan\n"
+        "• VLESS + VMess + Shadowsocks\n"
         "• До 3 устройств\n"
         "• Поддержка 24/7\n"
     )
@@ -114,7 +114,7 @@ async def pay_with_stars(callback: CallbackQuery) -> None:
         #title=f"VelTon VPN",
         description=(
             f"Подписка VelTon VPN на {plan['name']}.\n"
-            f"500 GB/мес, VLESS + VMess + Trojan.\n"
+            f"500 GB/мес, VLESS + VMess + Shadowsocks.\n"
             f"До 3 устройств."
         ),
         payload=f"{payment.id}:{action}:{plan_key}",

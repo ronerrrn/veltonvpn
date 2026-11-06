@@ -16,7 +16,7 @@ WELCOME_TEXT = """
 
 ⚡ <b>Быстрый, безопасный, надёжный VPN</b>
 
-✅ Поддержка VLESS, VMess, Trojan
+✅ Поддержка VLESS, VMess, Shadowsocks
 ✅ Серверы с высокой скоростью
 ✅ 500 GB трафика в месяц
 ✅ До 3 устройств одновременно
@@ -102,7 +102,7 @@ async def cmd_buy(message: Message) -> None:
         "🛒 <b>Выбери тариф VelTon VPN</b>\n\n"
         "Каждый тариф включает:\n"
         "• 500 GB трафика в месяц\n"
-        "• VLESS + VMess + Trojan\n"
+        "• VLESS + VMess + Shadowsocks\n"
         "• До 3 устройств\n"
         "• Поддержка 24/7\n"
     )
