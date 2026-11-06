@@ -86,7 +86,7 @@ async def subscription_page(request: Request, q: Optional[str] = None):
                 "status": sub.status,
             }
         else:
-            error_msg = f"Подписка по запросу «{q}» не найдена. Проверьте ключ или Telegram ID."
+            error_msg = f"Подписка по запросу «{q}» не найдена."
 
     return templates.TemplateResponse(
         request=request,
