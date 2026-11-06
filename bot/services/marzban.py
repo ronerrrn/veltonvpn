@@ -1,0 +1,286 @@
+"""VelTon VPN Bot — Marzban API Client.
+
+Full async client for Marzban REST API to manage VPN users.
+Docs: https://gozargah.github.io/marzban/api-reference
+"""
+
+import time
+from datetime import datetime, timedelta
+from typing import Any, Dict, Optional
+
+import aiohttp
+from loguru import logger
+
+from bot.config import settings
+
+
+class MarzbanAPI:
+    """Async client for Marzban panel API."""
+
+    def __init__(self) -> None:
+        self.base_url = settings.marzban_base_url.rstrip("/")
+        self.username = settings.marzban_username
+        self.password = settings.marzban_password
+        self._token: Optional[str] = None
+        self._token_expires: float = 0
+
+    # ── Auth ──────────────────────────────────────────────────
+
+    async def _get_token(self) -> str:
+        """Obtain or refresh admin access token."""
+        if self._token and time.time() < self._token_expires:
+            return self._token
+
+        timeout = aiohttp.ClientTimeout(total=5)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(
+                f"{self.base_url}/admin/token",
+                data={
+                    "grant_type": "password",
+                    "username": self.username,
+                    "password": self.password,
+                },
+                ssl=False,
+            ) as resp:
+                resp.raise_for_status()
+                data = await resp.json()
+                self._token = data["access_token"]
+                # Token valid for ~24h, refresh after 23h
+                self._token_expires = time.time() + 23 * 3600
+                return self._token  # type: ignore[return-value]
+
+    async def _headers(self) -> Dict[str, str]:
+        token = await self._get_token()
+        return {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
+
+    # ── Generic request ──────────────────────────────────────
+
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        json_data: Optional[Dict] = None,
+        params: Optional[Dict] = None,
+    ) -> Any:
+        headers = await self._headers()
+        url = f"{self.base_url}{path}"
+
+        timeout = aiohttp.ClientTimeout(total=5)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.request(
+                method,
+                url,
+                headers=headers,
+                json=json_data,
+                params=params,
+                ssl=False,
+            ) as resp:
+                if resp.status >= 400:
+                    text = await resp.text()
+                    logger.error(f"Marzban API error {resp.status}: {text}")
+                    raise Exception(f"Marzban API error {resp.status}: {text}")
+                if resp.content_type == "application/json":
+                    return await resp.json()
+                return await resp.text()
+
+    async def get_active_inbounds(self) -> tuple[Dict[str, Any], Dict[str, list]]:
+        """Fetch available inbounds from Marzban and organize by protocol."""
+        try:
+            inbounds_resp = await self.get_inbounds()
+            proxies: Dict[str, Any] = {}
+            inbounds: Dict[str, list] = {}
+
+            if isinstance(inbounds_resp, dict) and inbounds_resp:
+                for proto, configs in inbounds_resp.items():
+                    tags = []
+                    if isinstance(configs, list):
+                        for cfg in configs:
+                            if isinstance(cfg, dict) and "tag" in cfg:
+                                tags.append(cfg["tag"])
+                            elif isinstance(cfg, str):
+                                tags.append(cfg)
+                    if tags:
+                        proxies[proto] = {}
+                        inbounds[proto] = tags
+                if inbounds:
+                    logger.info(f"Discovered Marzban inbounds: {inbounds}")
+                    return proxies, inbounds
+        except Exception as e:
+            logger.warning(f"Could not auto-fetch inbounds from Marzban: {e}")
+
+        # Fallback to exact inbounds from Marzban panel
+        return (
+            {"vless": {}, "vmess": {}, "shadowsocks": {}},
+            {
+                "vless": ["VLESS WS"],
+                "vmess": ["VMess WS"],
+                "shadowsocks": ["Shadowsocks"],
+            },
+        )
+
+    # ── User Management ──────────────────────────────────────
+
+    async def create_user(
+        self,
+        username: str,
+        days: int,
+        traffic_bytes: int,
+        note: str = "",
+    ) -> Dict[str, Any]:
+        """Create a new VPN user in Marzban.
+
+        Args:
+            username: Unique username (will be the Marzban user identifier).
+            days: Subscription duration in days.
+            traffic_bytes: Total traffic limit in bytes.
+            note: Optional note for admin panel.
+
+        Returns:
+            Full user object from Marzban including subscription_url.
+        """
+        expire_timestamp = int((datetime.utcnow() + timedelta(days=days)).timestamp())
+        proxies, inbounds = await self.get_active_inbounds()
+
+        payload = {
+            "username": username,
+            "proxies": proxies,
+            "inbounds": inbounds,
+            "expire": expire_timestamp,
+            "data_limit": traffic_bytes,
+            "data_limit_reset_strategy": "no_reset",
+            "status": "active",
+            "note": note,
+        }
+
+        try:
+            result = await self._request("POST", "/user", json_data=payload)
+            logger.info(f"Created Marzban user: {username}")
+            return result
+        except Exception as e:
+            err_str = str(e)
+            if "Inbound" in err_str or "422" in err_str:
+                logger.warning(f"Retrying user creation with empty inbounds due to: {err_str}")
+                # Some Marzban versions allow empty inbounds or auto assignment
+                payload["inbounds"] = {}
+                result = await self._request("POST", "/user", json_data=payload)
+                logger.info(f"Created Marzban user with empty inbounds: {username}")
+                return result
+            raise
+
+    async def get_user(self, username: str) -> Optional[Dict[str, Any]]:
+        """Get user info from Marzban."""
+        try:
+            return await self._request("GET", f"/user/{username}")
+        except Exception:
+            return None
+
+    async def modify_user(self, username: str, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Modify a Marzban user (extend, change limits, etc.)."""
+        return await self._request("PUT", f"/user/{username}", json_data=data)
+
+    async def delete_user(self, username: str) -> None:
+        """Delete a user from Marzban."""
+        await self._request("DELETE", f"/user/{username}")
+        logger.info(f"Deleted Marzban user: {username}")
+
+    async def disable_user(self, username: str) -> Dict[str, Any]:
+        """Disable a user (set status to disabled)."""
+        return await self.modify_user(username, {"status": "disabled"})
+
+    async def enable_user(self, username: str) -> Dict[str, Any]:
+        """Enable a user (set status to active)."""
+        return await self.modify_user(username, {"status": "active"})
+
+    async def reset_traffic(self, username: str) -> Dict[str, Any]:
+        """Reset a user's used traffic to zero."""
+        return await self._request("POST", f"/user/{username}/reset")
+
+    async def get_user_usage(self, username: str) -> Dict[str, Any]:
+        """Get traffic usage for a specific user."""
+        user = await self.get_user(username)
+        if not user:
+            return {}
+        return {
+            "used_traffic": user.get("used_traffic", 0),
+            "data_limit": user.get("data_limit", 0),
+            "remaining": max(
+                0, (user.get("data_limit", 0) or 0) - (user.get("used_traffic", 0) or 0)
+            ),
+            "status": user.get("status", "unknown"),
+            "expire": user.get("expire"),
+            "online_at": user.get("online_at"),
+        }
+
+    async def extend_user(
+        self,
+        username: str,
+        extra_days: int,
+        extra_traffic_bytes: int = 0,
+    ) -> Dict[str, Any]:
+        """Extend a user's subscription."""
+        user = await self.get_user(username)
+        if not user:
+            raise Exception(f"User {username} not found in Marzban")
+
+        current_expire = user.get("expire", 0) or 0
+        now = int(datetime.utcnow().timestamp())
+        base = max(current_expire, now)
+        new_expire = base + extra_days * 86400
+
+        new_limit = (user.get("data_limit", 0) or 0) + extra_traffic_bytes
+
+        return await self.modify_user(
+            username,
+            {
+                "expire": new_expire,
+                "data_limit": new_limit,
+                "status": "active",
+            },
+        )
+
+    async def get_subscription_url(self, username: str) -> Optional[str]:
+        """Get subscription link for a user."""
+        if settings.use_site_subscription and settings.site_domain:
+            return f"{settings.site_domain.rstrip('/')}/sub/{username}"
+
+        user = await self.get_user(username)
+        if not user:
+            return None
+        sub_url = user.get("subscription_url", "")
+        if sub_url:
+            # If Marzban returns a full URL (e.g. http://your-server-ip:8000/sub/...), extract the path
+            from urllib.parse import urlparse
+            parsed = urlparse(sub_url)
+            path = parsed.path if (parsed.scheme and parsed.netloc) else sub_url
+            
+            prefix = settings.subscription_url_prefix.rstrip('/')
+            if not path.startswith('/'):
+                path = '/' + path
+            return f"{prefix}{path}"
+        return None
+
+    # ── System ───────────────────────────────────────────────
+
+    async def get_system_stats(self) -> Dict[str, Any]:
+        """Get system-wide stats."""
+        return await self._request("GET", "/system")
+
+    async def get_inbounds(self) -> Dict[str, Any]:
+        """Get configured inbounds."""
+        return await self._request("GET", "/inbounds")
+
+    async def health_check(self) -> bool:
+        """Check if Marzban is reachable."""
+        try:
+            await self._get_token()
+            return True
+        except Exception as e:
+            logger.error(f"Marzban health check failed: {e}")
+            return False
+
+
+# Global instance
+marzban = MarzbanAPI()

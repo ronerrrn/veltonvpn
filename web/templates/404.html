@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}404 — Страница не найдена{% endblock %}
+
+{% block content %}
+<div class="container" style="padding: 120px 24px; text-align: center;">
+  <div style="font-size: 5rem; font-weight: 800; font-family: var(--font-mono); letter-spacing: -0.05em; color: #ffffff;">
+    404
+  </div>
+  <h1 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 12px;">
+    Страница не найдена
+  </h1>
+  <p style="color: var(--text-secondary); max-width: 440px; margin: 0 auto 32px;">
+    Запрашиваемый адрес или ключ подписки не существует, либо был перемещен.
+  </p>
+  <div style="display: flex; justify-content: center; gap: 12px;">
+    <a href="/" class="btn btn-primary">На главную</a>
+    <a href="/subscription" class="btn btn-secondary">Проверить подписку</a>
+  </div>
+</div>
+{% endblock %}

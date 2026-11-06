@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}Подписка VelTon VPN — {{ token }}{% endblock %}
+
+{% block content %}
+<div class="container" style="padding: 60px 24px 100px;">
+  <div class="sub-box" style="max-width: 680px; margin: 0 auto;">
+    <div class="sub-header">
+      <div>
+        <span class="badge badge-outline" style="margin-bottom: 8px;">Конфигурация VelTon VPN</span>
+        <h1 style="font-size: 1.6rem; font-weight: 800; font-family: var(--font-mono);">
+          {{ token }}
+        </h1>
+      </div>
+
+      <div>
+        {% if status == 'active' %}
+          <span class="badge badge-white">Активна</span>
+        {% else %}
+          <span class="badge badge-outline">{{ status }}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Traffic Bar -->
+    <div class="progress-bar-wrap">
+      <div class="progress-labels">
+        <span>Трафик</span>
+        <span><b>{{ used_traffic_str }}</b> / {{ data_limit_str }} ({{ traffic_percent }}%)</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" style="width: {{ traffic_percent }}%;"></div>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 24px 0; padding: 18px 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle);">
+      <div>
+        <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Осталось времени</div>
+        <div style="font-size: 1.5rem; font-weight: 800; font-family: var(--font-mono); margin-top: 4px;">
+          {{ days_left }} дн.
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Действует до</div>
+        <div style="font-size: 1rem; font-weight: 600; font-family: var(--font-mono); margin-top: 8px;">
+          {{ expires_at }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Copy URL -->
+    <div style="margin: 20px 0;">
+      <label class="form-label">Ссылка на подписку для клиента:</label>
+      <div class="copy-input-group">
+        <input type="text" class="copy-input" value="{{ sub_url }}" readonly>
+        <button type="button" class="btn btn-primary btn-sm" onclick="copyToClipboard('{{ sub_url }}')">
+          Скопировать
+        </button>
+      </div>
+    </div>
+
+    <!-- QR Code -->
+    <div style="text-align: center; margin-top: 28px;">
+      <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
+        Сканируйте для добавления серверов в Happ или Incy:
+      </div>
+      <div class="qr-box">
+        <div id="subQrcode"></div>
+      </div>
+    </div>
+
+    <div style="display: flex; justify-content: center; gap: 12px; margin-top: 24px;">
+      <a href="/#platforms" class="btn btn-secondary btn-sm">Инструкция по настройке</a>
+      {% if support_url %}
+      <a href="{{ support_url }}" target="_blank" class="btn btn-secondary btn-sm">Поддержка в Telegram</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    new QRCode("subQrcode", {
+      text: "{{ sub_url }}",
+      width: 180,
+      height: 180
+    });
+  });
+</script>
+{% endblock %}

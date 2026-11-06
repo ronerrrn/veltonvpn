@@ -1,0 +1,1 @@
+"""VelTon VPN — Web Application."""

@@ -1,0 +1,105 @@
+"""VelTon VPN Bot — Main entry point."""
+
+import asyncio
+import sys
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.fsm.storage.memory import MemoryStorage
+from loguru import logger
+
+from bot.config import settings
+from bot.database import init_db
+from bot.handlers import start, subscription, admin
+
+
+# ── Logging ──────────────────────────────────────────────────
+
+logger.remove()
+logger.add(
+    sys.stdout,
+    format="<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | {message}",
+    level="INFO",
+)
+logger.add(
+    "logs/velton_{time:YYYY-MM-DD}.log",
+    rotation="1 day",
+    retention="30 days",
+    level="DEBUG",
+)
+
+
+async def on_startup(bot: Bot) -> None:
+    """Actions on bot startup."""
+    logger.info("🚀 VelTon VPN Bot starting...")
+
+    # Init database
+    await init_db()
+    logger.info("✅ Database initialized")
+
+    # Set bot commands menu
+    await bot.set_my_commands(start.BOT_COMMANDS)
+    logger.info("✅ Bot commands set")
+
+    # Check Marzban connection
+    from bot.services.marzban import marzban
+
+    if await marzban.health_check():
+        logger.info("✅ Marzban connection OK")
+    else:
+        logger.warning("⚠️ Marzban connection FAILED — check settings")
+
+    # Notify admins
+    for admin_id in settings.admin_ids:
+        try:
+            await bot.send_message(
+                admin_id,
+                "🟢 <b>VelTon VPN Bot запущен!</b>",
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+
+    logger.info("✅ Bot is ready!")
+
+
+async def on_shutdown(bot: Bot) -> None:
+    """Actions on bot shutdown."""
+    logger.info("🔴 VelTon VPN Bot shutting down...")
+    for admin_id in settings.admin_ids:
+        try:
+            await bot.send_message(
+                admin_id,
+                "🔴 <b>VelTon VPN Bot остановлен.</b>",
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+
+
+async def main() -> None:
+    """Start the bot."""
+    bot = Bot(
+        token=settings.bot_token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+
+    dp = Dispatcher(storage=MemoryStorage())
+
+    # Register startup/shutdown hooks
+    dp.startup.register(on_startup)
+    dp.shutdown.register(on_shutdown)
+
+    # Register routers
+    dp.include_router(start.router)
+    dp.include_router(subscription.router)
+    dp.include_router(admin.router)
+
+    # Start polling
+    logger.info("Starting polling...")
+    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -1,0 +1,17 @@
+[Unit]
+Description=VelTon VPN Web Site & Admin Panel
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/velton-bot
+ExecStart=/opt/velton-bot/venv/bin/python run_web.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

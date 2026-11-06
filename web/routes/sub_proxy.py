@@ -1,0 +1,152 @@
+"""VelTon VPN — Subscription Proxy & Web Delivery Endpoint.
+
+Enables issuing subscription links directly via this website:
+    https://<domain>/sub/<token_or_username>
+
+When a VPN app (Streisand, Happ, v2rayNG, Shadowrocket, Nekobox) requests this URL:
+    Returns the raw subscription config from Marzban or DB.
+When a human opens it in a browser:
+    Shows a clean monochrome web dashboard with QR code and instructions.
+"""
+
+from datetime import datetime
+from typing import Optional
+import aiohttp
+from fastapi import APIRouter, Header, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse
+
+from bot.config import settings
+from bot.database import crud
+from bot.services.marzban import marzban
+from bot.utils.helpers import format_bytes, format_remaining_time
+
+router = APIRouter(tags=["subscription-proxy"])
+
+
+@router.get("/sub/{token_or_user}")
+async def serve_subscription(
+    token_or_user: str,
+    request: Request,
+    user_agent: Optional[str] = Header(default=""),
+    accept: Optional[str] = Header(default=""),
+):
+    """Serve VPN subscription for either VPN clients or browsers."""
+    # Find subscription by token or username
+    sub = await crud.find_subscription(token_or_user)
+
+    # Detect if request is from a browser or VPN client
+    ua = (user_agent or "").lower()
+    acc = (accept or "").lower()
+    is_vpn_client = any(
+        client in ua
+        for client in [
+            "v2ray", "streisand", "sing-box", "shadowrocket",
+            "happ", "nekobox", "foxray", "clash", "karing",
+            "surge", "quantumult", "curl", "wget"
+        ]
+    ) or "text/plain" in acc or request.query_params.get("raw") == "1"
+
+    # Marzban sub url resolution
+    marzban_sub_url = None
+    marzban_user_info = None
+
+    if sub:
+        username = sub.marzban_username
+        marzban_sub_url = sub.subscription_url
+        try:
+            marzban_user_info = await marzban.get_user(username)
+            if marzban_user_info and not marzban_sub_url:
+                sub_path = marzban_user_info.get("subscription_url", "")
+                if sub_path:
+                    marzban_sub_url = f"{settings.subscription_url_prefix}{sub_path}"
+        except Exception:
+            pass
+    else:
+        # Fallback: check if token_or_user is directly a Marzban username
+        try:
+            marzban_user_info = await marzban.get_user(token_or_user)
+            if marzban_user_info:
+                sub_path = marzban_user_info.get("subscription_url", "")
+                if sub_path:
+                    marzban_sub_url = f"{settings.subscription_url_prefix}{sub_path}"
+        except Exception:
+            pass
+
+    # If this is a VPN client requesting configs
+    if is_vpn_client:
+        if not marzban_sub_url:
+            raise HTTPException(status_code=404, detail="Subscription not found")
+
+        try:
+            # Proxy request to Marzban subscription endpoint
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    marzban_sub_url,
+                    headers={"User-Agent": user_agent or "VelTonVPN/1.0"},
+                    ssl=False,
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as resp:
+                    content = await resp.read()
+                    headers = {
+                        "Content-Type": resp.headers.get("Content-Type", "text/plain; charset=utf-8"),
+                        "profile-title": "VelTon VPN",
+                        "profile-update-interval": "24",
+                    }
+                    if "subscription-userinfo" in resp.headers:
+                        headers["subscription-userinfo"] = resp.headers["subscription-userinfo"]
+                    return Response(content=content, status_code=resp.status, headers=headers)
+        except Exception as e:
+            # If Marzban panel is direct or unreachable, return a helpful raw message
+            return PlainTextResponse(
+                f"# VelTon VPN Subscription\n# Direct URL: {marzban_sub_url}\n# Error: {str(e)}",
+                status_code=502,
+            )
+
+    # Otherwise: Render web page for user
+    templates = request.app.state.templates
+
+    # Calculate status and usage
+    used_traffic = 0
+    data_limit = (sub.traffic_limit_bytes if sub else 0) or (settings.default_traffic_limit_gb * 1024**3)
+    expires_at = sub.expires_at if sub else None
+    status_str = sub.status if sub else "unknown"
+
+    if marzban_user_info:
+        used_traffic = marzban_user_info.get("used_traffic", 0) or 0
+        limit_from_panel = marzban_user_info.get("data_limit")
+        if limit_from_panel:
+            data_limit = limit_from_panel
+        expire_ts = marzban_user_info.get("expire")
+        if expire_ts:
+            expires_at = datetime.fromtimestamp(expire_ts)
+        status_str = marzban_user_info.get("status", status_str)
+
+    traffic_percent = min(100, int((used_traffic / data_limit * 100))) if data_limit > 0 else 0
+    days_left = max(0, (expires_at - datetime.utcnow()).days) if expires_at else 0
+
+    # Subscription link to show/copy
+    # If user has site_domain or is requesting through the site:
+    current_sub_url = str(request.url)
+    if marzban_sub_url and not settings.use_site_subscription:
+        display_sub_url = marzban_sub_url
+    else:
+        display_sub_url = current_sub_url
+
+    return templates.TemplateResponse(
+        request=request,
+        name="sub_view.html",
+        context={
+            "sub": sub,
+            "marzban_user": marzban_user_info,
+            "token": token_or_user,
+            "status": status_str,
+            "used_traffic_str": format_bytes(used_traffic),
+            "data_limit_str": format_bytes(data_limit),
+            "traffic_percent": traffic_percent,
+            "expires_at": expires_at.strftime("%d.%m.%Y %H:%M") if expires_at else "Бессрочно",
+            "days_left": days_left,
+            "sub_url": display_sub_url,
+            "channel_url": settings.channel_url,
+            "support_url": settings.support_chat_url,
+        },
+    )

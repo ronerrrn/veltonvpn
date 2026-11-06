@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}VelTon VPN {% endblock %}</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <meta name="description" content="Современный VPN-сервис нового поколения на протоколе VLESS Reality. Без блокировок, без логов, максимальная скорость.">
+  <link rel="stylesheet" href="/static/css/main.css?v=3.1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600;700;800;900&family=Unbounded:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="container nav">
+      <a href="/" class="logo">
+        <div class="logo-icon">V</div>
+        <span>VELTON VPN</span>
+      </a>
+
+      <ul class="nav-links">
+        <li><a href="/#tariffs" class="nav-link">Тарифы</a></li>
+        <li><a href="/#dedicated" class="nav-link">Личный сервер</a></li>
+        <li><a href="/#features" class="nav-link">Преимущества</a></li>
+        <li><a href="/#platforms" class="nav-link">Приложения</a></li>
+        <li><a href="/#faq" class="nav-link">FAQ</a></li>
+        <li><a href="/subscription" class="nav-link">Моя подписка</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <a href="/subscription" class="btn btn-secondary btn-sm">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+          </svg>
+          Проверить подписку
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <div style="font-weight: 700; color: #fff; margin-bottom: 6px;">VELTON VPN</div>
+        <p>Современный VLESS Reality VPN с максимальной скоростью и анонимностью.</p>
+      </div>
+
+      <ul class="footer-links">
+        <li><a href="/#tariffs" class="footer-link">Тарифы</a></li>
+        <li><a href="/#dedicated" class="footer-link">Личный сервер</a></li>
+        <li><a href="/subscription" class="footer-link">Моя подписка</a></li>
+        <li><a href="https://t.me/VelTonVPN_bot" target="_blank" class="footer-link">Telegram-бот</a></li>
+        <li><a href="https://t.me/geupx" target="_blank" class="footer-link">Поддержка</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div class="toast-container"></div>
+
+  <script src="/static/js/qrcode.min.js"></script>
+  <script src="/static/js/main.js?v=3.0"></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

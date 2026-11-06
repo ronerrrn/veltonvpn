@@ -1,0 +1,793 @@
+"""VelTon VPN Bot — Subscription purchase & management handlers."""
+
+from datetime import datetime, timedelta
+
+from aiogram import F, Router
+from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import CallbackQuery, LabeledPrice, Message, PreCheckoutQuery
+
+from bot.config import PLANS, get_total_traffic_bytes, settings
+from bot.database import crud
+from bot.keyboards.inline import (
+    back_kb,
+    howto_kb,
+    main_menu_kb,
+    payment_method_kb,
+    plans_kb,
+    subscription_kb,
+)
+from bot.services.marzban import marzban
+from bot.services.payment import cryptobot
+from bot.utils.helpers import (
+    format_bytes,
+    format_remaining_time,
+    format_subscription_url,
+    generate_vpn_username,
+)
+from loguru import logger
+
+router = Router(name="subscription")
+
+
+# ── FSM for promo code ───────────────────────────────────────
+
+class PromoState(StatesGroup):
+    waiting_code = State()
+
+
+# ═══════════════════════════════════════════════════════════════
+#  BUY FLOW
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data == "buy")
+async def show_plans(callback: CallbackQuery) -> None:
+    """Show available tariff plans."""
+    text = (
+        "🛒 <b>Выбери тариф VelTon VPN</b>\n\n"
+        "Каждый тариф включает:\n"
+        "• 500 GB трафика в месяц\n"
+        "• VLESS + VMess + Trojan\n"
+        "• До 3 устройств\n"
+        "• Поддержка 24/7\n"
+    )
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=plans_kb("buy"), parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("plan:"))
+async def select_plan(callback: CallbackQuery) -> None:
+    """User selected a plan → show payment methods."""
+    _, action, plan_key = callback.data.split(":")  # type: ignore[union-attr]
+
+    if plan_key not in PLANS:
+        await callback.answer("❌ Неизвестный тариф", show_alert=True)
+        return
+
+    plan = PLANS[plan_key]
+    text = (
+        f"{plan['emoji']} <b>Тариф: {plan['name']}</b>\n\n"
+        f"📅 Срок: {plan['days']} дней\n"
+        f"📊 Трафик: {plan['traffic_gb']} GB / мес\n\n"
+        f"💰 Цена:\n"
+        f"   ⭐ {plan['stars']} Stars\n"
+        f"   💰 ${plan['usd']} USDT\n"
+        f"   💳 {plan['rub']}₽\n\n"
+        f"Выбери способ оплаты 👇"
+    )
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=payment_method_kb(plan_key, action), parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+# ═══════════════════════════════════════════════════════════════
+#  TELEGRAM STARS PAYMENT
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data.startswith("pay:stars:"))
+async def pay_with_stars(callback: CallbackQuery) -> None:
+    """Initiate Telegram Stars payment."""
+    parts = callback.data.split(":")  # type: ignore[union-attr]
+    action = parts[2]
+    plan_key = parts[3]
+
+    if plan_key not in PLANS:
+        await callback.answer("❌ Неизвестный тариф", show_alert=True)
+        return
+
+    plan = PLANS[plan_key]
+
+    payment = await crud.create_payment(
+        telegram_id=callback.from_user.id,
+        plan_key=plan_key,
+        method="stars",
+        amount=plan["stars"],
+        currency="XTR",
+    )
+
+    await callback.message.answer_invoice(  # type: ignore[union-attr]
+        title=f"💎VelTonVPN — {plan['name']}",
+        #title=f"VelTon VPN",
+        description=(
+            f"Подписка VelTon VPN на {plan['name']}.\n"
+            f"500 GB/мес, VLESS + VMess + Trojan.\n"
+            f"До 3 устройств."
+        ),
+        payload=f"{payment.id}:{action}:{plan_key}",
+        currency="XTR",
+        prices=[LabeledPrice(label=f"VPN {plan['name']}", amount=plan["stars"])],
+        provider_token="",
+    )
+    await callback.answer()
+
+
+@router.pre_checkout_query()
+async def process_pre_checkout(pre_checkout_query: PreCheckoutQuery) -> None:
+    """Approve Telegram Stars pre-checkout."""
+    await pre_checkout_query.answer(ok=True)
+
+
+@router.message(F.successful_payment)
+async def process_stars_payment(message: Message) -> None:
+    """Handle successful Telegram Stars payment."""
+    payment_info = message.successful_payment
+    if not payment_info or not message.from_user:
+        return
+
+    payload = payment_info.invoice_payload
+    parts = payload.split(":")
+    payment_id = int(parts[0])
+    action = parts[1]
+    plan_key = parts[2]
+
+    await crud.update_payment_status(
+        payment_id,
+        status="paid",
+        telegram_charge_id=payment_info.telegram_payment_charge_id,
+    )
+
+    await _activate_vpn(
+        telegram_id=message.from_user.id,
+        plan_key=plan_key,
+        action=action,
+        message=message,
+        tg_username=message.from_user.username,
+    )
+
+
+# ═══════════════════════════════════════════════════════════════
+#  CRYPTOBOT PAYMENT
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data.startswith("pay:crypto:"))
+async def pay_with_crypto(callback: CallbackQuery) -> None:
+    """Create CryptoBot invoice."""
+    parts = callback.data.split(":")  # type: ignore[union-attr]
+    action = parts[2]
+    plan_key = parts[3]
+
+    if plan_key not in PLANS:
+        await callback.answer("❌ Неизвестный тариф", show_alert=True)
+        return
+
+    try:
+        invoice = await cryptobot.create_invoice(
+            telegram_id=callback.from_user.id,
+            plan_key=plan_key,
+        )
+
+        plan = PLANS[plan_key]
+        text = (
+            f"💰 <b>Оплата через CryptoBot</b>\n\n"
+            f"Тариф: {plan['emoji']} {plan['name']}\n"
+            f"Сумма: <b>${plan['usd']} USDT</b>\n\n"
+            f"Нажми на кнопку ниже для оплаты.\n"
+            f"После оплаты нажми «✅ Проверить оплату»."
+        )
+
+        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="💳 Оплатить",
+                        url=invoice["pay_url"],
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="✅ Проверить оплату",
+                        callback_data=f"check_crypto:{action}:{plan_key}:{invoice['invoice_id']}:{invoice['payment_id']}",
+                    )
+                ],
+                [InlineKeyboardButton(text="◀️ Назад", callback_data=f"plan:{action}:{plan_key}")],
+            ]
+        )
+
+        await callback.message.edit_text(  # type: ignore[union-attr]
+            text, reply_markup=kb, parse_mode="HTML"
+        )
+    except Exception as e:
+        logger.error(f"CryptoBot invoice error: {e}")
+        await callback.answer("❌ Ошибка создания инвойса. Попробуй позже.", show_alert=True)
+
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("check_crypto:"))
+async def check_crypto_payment(callback: CallbackQuery) -> None:
+    """Check if CryptoBot invoice is paid."""
+    parts = callback.data.split(":")  # type: ignore[union-attr]
+    action = parts[1]
+    plan_key = parts[2]
+    invoice_id = parts[3]
+    payment_id = int(parts[4])
+
+    try:
+        is_paid = await cryptobot.is_invoice_paid(invoice_id)
+
+        if is_paid:
+            await crud.update_payment_status(payment_id, status="paid")
+
+            await _activate_vpn(
+                telegram_id=callback.from_user.id,
+                plan_key=plan_key,
+                action=action,
+                message=callback.message,  # type: ignore[arg-type]
+                tg_username=callback.from_user.username,
+            )
+            await callback.answer("✅ Оплата подтверждена!", show_alert=True)
+        else:
+            await callback.answer(
+                "⏳ Оплата ещё не получена. Попробуй через минуту.",
+                show_alert=True,
+            )
+    except Exception as e:
+        logger.error(f"CryptoBot check error: {e}")
+        await callback.answer("❌ Ошибка проверки. Попробуй позже.", show_alert=True)
+
+
+# ═══════════════════════════════════════════════════════════════
+#  RUB PAYMENT (temporarily unavailable)
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data.startswith("pay:rub:"))
+async def pay_with_rub(callback: CallbackQuery) -> None:
+    """Ruble payment — temporarily unavailable."""
+    await callback.answer(
+        "💳 Оплата рублями временно недоступна.\n"
+        "Используй Telegram Stars или CryptoBot.",
+        show_alert=True,
+    )
+
+
+# ═══════════════════════════════════════════════════════════════
+#  PROMO CODE ACTIVATION
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data == "promo_activate")
+async def promo_activate_start(callback: CallbackQuery, state: FSMContext) -> None:
+    """Start promo code activation flow."""
+    await state.set_state(PromoState.waiting_code)
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        "🎟 <b>Активация промокода</b>\n\n"
+        "Введи промокод:\n\n"
+        "Для отмены напиши /cancel",
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+@router.message(Command("promo"))
+async def cmd_promo(message: Message, state: FSMContext) -> None:
+    """Shortcut /promo command."""
+    await state.set_state(PromoState.waiting_code)
+    await message.answer(
+        "🎟 <b>Активация промокода</b>\n\n"
+        "Введи промокод:\n\n"
+        "Для отмены напиши /cancel",
+        parse_mode="HTML",
+    )
+
+
+@router.message(PromoState.waiting_code)
+async def promo_activate_code(message: Message, state: FSMContext) -> None:
+    """Process promo code input."""
+    if not message.from_user or not message.text:
+        return
+
+    if message.text.strip() == "/cancel":
+        await state.clear()
+        await message.answer("❌ Отменено.", reply_markup=main_menu_kb())
+        return
+
+    code = message.text.strip().upper()
+    await state.clear()
+
+    # Look up promo code
+    promo = await crud.get_promo_code(code)
+    if not promo:
+        await message.answer(
+            "❌ Промокод не найден. Проверь правильность ввода.",
+            reply_markup=main_menu_kb(),
+        )
+        return
+
+    if not promo.is_valid:
+        if promo.used_count >= promo.max_uses:
+            reason = "Промокод уже использован максимальное количество раз."
+        elif not promo.is_active:
+            reason = "Промокод деактивирован."
+        else:
+            reason = "Срок действия промокода истёк."
+        await message.answer(f"❌ {reason}", reply_markup=main_menu_kb())
+        return
+
+    # Check if user already used this promo
+    already_used = await crud.has_user_used_promo(promo.id, message.from_user.id)
+    if already_used:
+        await message.answer(
+            "❌ Ты уже использовал этот промокод.",
+            reply_markup=main_menu_kb(),
+        )
+        return
+
+    # Apply promo code
+    try:
+        if promo.reward_type == "plan" and promo.reward_plan_key:
+            # Give a full plan
+            plan_key = promo.reward_plan_key
+            await _activate_vpn(
+                telegram_id=message.from_user.id,
+                plan_key=plan_key,
+                action="buy",
+                message=message,
+                tg_username=message.from_user.username,
+            )
+        elif promo.reward_type == "days" and promo.reward_days:
+            # Extend existing sub or create short one
+            existing = await crud.get_active_subscription(message.from_user.id)
+            if existing:
+                traffic_bytes = int(promo.reward_traffic_gb * (promo.reward_days / 30) * 1024**3)
+                await marzban.extend_user(
+                    username=existing.marzban_username,
+                    extra_days=promo.reward_days,
+                    extra_traffic_bytes=traffic_bytes,
+                )
+                await message.answer(
+                    f"🎉 <b>Промокод активирован!</b>\n\n"
+                    f"➕ Добавлено: {promo.reward_days} дней\n"
+                    f"📊 Трафик: +{format_bytes(traffic_bytes)}",
+                    parse_mode="HTML",
+                    reply_markup=main_menu_kb(),
+                )
+            else:
+                # Create new sub with promo days
+                vpn_username = generate_vpn_username(
+                    message.from_user.id, message.from_user.username
+                )
+                traffic_bytes = int(promo.reward_traffic_gb * (promo.reward_days / 30) * 1024**3)
+                await marzban.create_user(
+                    username=vpn_username,
+                    days=promo.reward_days,
+                    traffic_bytes=traffic_bytes,
+                    note=f"PROMO:{code} TG:{message.from_user.id}",
+                )
+                sub_url = await marzban.get_subscription_url(vpn_username)
+                expires_at = datetime.utcnow() + timedelta(days=promo.reward_days)
+
+                await crud.create_subscription(
+                    telegram_id=message.from_user.id,
+                    marzban_username=vpn_username,
+                    plan_key="promo",
+                    subscription_url=sub_url or "",
+                    traffic_limit_bytes=traffic_bytes,
+                    expires_at=expires_at,
+                )
+                await message.answer(
+                    f"🎉 <b>Промокод активирован! VPN подключён!</b>\n\n"
+                    f"📅 Дней: {promo.reward_days}\n"
+                    f"📊 Трафик: {format_bytes(traffic_bytes)}\n\n"
+                    f"🔗 Ссылка подписки:\n"
+                    f"<code>{sub_url}</code>\n\n"
+                    f"📱 Нажми «📱 Инструкция» для подключения.",
+                    parse_mode="HTML",
+                    reply_markup=main_menu_kb(),
+                )
+
+        # Record usage
+        await crud.use_promo_code(promo.id, message.from_user.id)
+
+        # Create payment record
+        await crud.create_payment(
+            telegram_id=message.from_user.id,
+            plan_key=promo.reward_plan_key or "promo",
+            method="promo",
+            amount=0,
+            currency="PROMO",
+            external_id=code,
+        )
+
+    except Exception as e:
+        logger.error(f"Promo activation error: {e}")
+        await message.answer(
+            f"❌ Ошибка активации промокода. Обратись в поддержку: @geupx\n"
+            f"Код: <code>{code}</code>",
+            parse_mode="HTML",
+            reply_markup=main_menu_kb(),
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+#  VPN ACTIVATION (shared logic)
+# ═══════════════════════════════════════════════════════════════
+
+async def _activate_vpn(
+    telegram_id: int,
+    plan_key: str,
+    action: str,
+    message: Message,
+    tg_username: str | None = None,
+) -> None:
+    """Create or extend VPN user after successful payment."""
+    plan = PLANS[plan_key]
+    vpn_username = generate_vpn_username(telegram_id, tg_username)
+    total_traffic = get_total_traffic_bytes(plan_key)
+
+    try:
+        if action == "extend":
+            existing = await crud.get_active_subscription(telegram_id)
+            if existing:
+                await marzban.extend_user(
+                    username=existing.marzban_username,
+                    extra_days=plan["days"],
+                    extra_traffic_bytes=total_traffic,
+                )
+                new_expires = existing.expires_at + timedelta(days=plan["days"])  # type: ignore[operator]
+                from bot.database import async_session
+                from bot.database.models import Subscription
+                from sqlalchemy import update
+
+                async with async_session() as session:
+                    await session.execute(
+                        update(Subscription)
+                        .where(Subscription.id == existing.id)
+                        .values(
+                            expires_at=new_expires,
+                            plan_key=plan_key,
+                        )
+                    )
+                    await session.commit()
+
+                sub_url = await marzban.get_subscription_url(existing.marzban_username)
+
+                text = (
+                    f"✅ <b>Подписка продлена!</b>\n\n"
+                    f"📅 Новый срок: до {new_expires.strftime('%d.%m.%Y')}\n"
+                    f"📊 Добавлено: {format_bytes(total_traffic)} трафика\n\n"
+                    f"🔗 Ссылка подписки (не изменилась):\n"
+                    f"<code>{sub_url}</code>"
+                )
+                await message.answer(text, parse_mode="HTML", reply_markup=main_menu_kb())
+                return
+
+        # Create new Marzban user
+        #display_name = f"VelTonVPN - @{tg_username}" if tg_username else "VelTonVPN"
+        display_name = f"VelTonVPN"
+        result = await marzban.create_user(
+            username=vpn_username,
+            days=plan["days"],
+            traffic_bytes=total_traffic,
+            note=display_name,
+        )
+
+        sub_url = await marzban.get_subscription_url(vpn_username)
+        expires_at = datetime.utcnow() + timedelta(days=plan["days"])
+
+        await crud.create_subscription(
+            telegram_id=telegram_id,
+            marzban_username=vpn_username,
+            plan_key=plan_key,
+            subscription_url=sub_url or "",
+            traffic_limit_bytes=total_traffic,
+            expires_at=expires_at,
+        )
+
+        text = (
+            f"🎉 <b>VPN подключён!</b>\n\n"
+            f"{plan['emoji']} Тариф: {plan['name']}\n"
+            f"📅 Действует до: {expires_at.strftime('%d.%m.%Y')}\n"
+            f"📊 Трафик: {format_bytes(total_traffic)}\n\n"
+            f"🔗 <b>Ссылка подписки</b> (скопируй и вставь в Happ):\n"
+            f"<code>{sub_url}</code>\n\n"
+            f"📱 Нажми «📱 Инструкция» чтобы узнать как подключить."
+        )
+
+        await message.answer(text, parse_mode="HTML", reply_markup=main_menu_kb())
+
+    except Exception as e:
+        logger.error(f"VPN activation error for {telegram_id}: {e}")
+        await message.answer(
+            "❌ <b>Ошибка активации VPN.</b>\n\n"
+            "Напишите в поддержку — @geupx\n"
+            f"Ваш ID: <code>{telegram_id}</code>",
+            parse_mode="HTML",
+            reply_markup=main_menu_kb(),
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+#  EXTEND FLOW
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data == "extend")
+async def show_extend_plans(callback: CallbackQuery) -> None:
+    """Show plans for subscription extension."""
+    sub = await crud.get_active_subscription(callback.from_user.id)
+    if not sub:
+        await callback.answer("У тебя нет активной подписки. Сначала купи!", show_alert=True)
+        return
+
+    text = (
+        "🔄 <b>Продление подписки</b>\n\n"
+        f"Текущий тариф: {PLANS.get(sub.plan_key, {}).get('name', sub.plan_key)}\n"
+        f"Действует до: {sub.expires_at.strftime('%d.%m.%Y') if sub.expires_at else '—'}\n\n"
+        "Выбери тариф для продления 👇"
+    )
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=plans_kb("extend"), parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+# ═══════════════════════════════════════════════════════════════
+#  MY SUBSCRIPTION
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data == "my_sub")
+async def show_subscription(callback: CallbackQuery) -> None:
+    """Show current subscription info."""
+    sub = await crud.get_active_subscription(callback.from_user.id)
+
+    if not sub:
+        text = (
+            "📊 <b>У тебя нет активной подписки</b>\n\n"
+            "Нажми «🛒 Купить VPN» чтобы начать!"
+        )
+        await callback.message.edit_text(  # type: ignore[union-attr]
+            text, reply_markup=main_menu_kb(), parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+
+    try:
+        usage = await marzban.get_user_usage(sub.marzban_username)
+        used = format_bytes(usage.get("used_traffic", 0))
+        limit = format_bytes(usage.get("data_limit", 0))
+        remaining = format_bytes(usage.get("remaining", 0))
+        status_emoji = "🟢" if usage.get("status") == "active" else "🔴"
+    except Exception:
+        used = limit = remaining = "—"
+        status_emoji = "⚪"
+
+    plan = PLANS.get(sub.plan_key, {})
+    time_left = format_remaining_time(sub.expires_at)
+    sub_url = format_subscription_url(sub.subscription_url)
+
+    text = (
+        f"📊 <b>Моя подписка VelTon VPN</b>\n\n"
+        f"{status_emoji} Статус: <b>{sub.status}</b>\n"
+        f"{plan.get('emoji', '🔘')} Тариф: <b>{plan.get('name', sub.plan_key)}</b>\n"
+        f"📅 До: <b>{sub.expires_at.strftime('%d.%m.%Y %H:%M') if sub.expires_at else '—'}</b>\n"
+        f"⏳ Осталось: <b>{time_left}</b>\n\n"
+        f"📊 <b>Трафик:</b>\n"
+        f"   Использовано: {used}\n"
+        f"   Лимит: {limit}\n"
+        f"   Осталось: {remaining}\n\n"
+        f"🔗 Ссылка подписки:\n"
+        f"<code>{sub_url}</code>"
+    )
+
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text,
+        reply_markup=subscription_kb(sub_url or ""),
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "copy_sub_url")
+async def copy_subscription_url(callback: CallbackQuery) -> None:
+    """Send subscription URL as a separate copyable message."""
+    sub = await crud.get_active_subscription(callback.from_user.id)
+    if sub and sub.subscription_url:
+        sub_url = format_subscription_url(sub.subscription_url)
+        await callback.message.answer(  # type: ignore[union-attr]
+            f"🔗 Твоя ссылка подписки:\n\n<code>{sub_url}</code>\n\n"
+            "Скопируй и вставь в Happ.",
+            parse_mode="HTML",
+        )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "usage")
+async def show_usage(callback: CallbackQuery) -> None:
+    """Show detailed traffic usage."""
+    sub = await crud.get_active_subscription(callback.from_user.id)
+    if not sub:
+        await callback.answer("Нет активной подписки", show_alert=True)
+        return
+
+    try:
+        usage = await marzban.get_user_usage(sub.marzban_username)
+
+        used = usage.get("used_traffic", 0)
+        limit = usage.get("data_limit", 0)
+        remaining = usage.get("remaining", 0)
+        pct = (used / limit * 100) if limit > 0 else 0
+
+        filled = int(pct / 5)
+        bar = "█" * filled + "░" * (20 - filled)
+
+        text = (
+            f"📊 <b>Использование трафика</b>\n\n"
+            f"[{bar}] {pct:.1f}%\n\n"
+            f"📤 Использовано: <b>{format_bytes(used)}</b>\n"
+            f"📦 Лимит: <b>{format_bytes(limit)}</b>\n"
+            f"📥 Осталось: <b>{format_bytes(remaining)}</b>\n\n"
+            f"🕐 Последняя активность: {usage.get('online_at', '—')}"
+        )
+    except Exception as e:
+        text = f"❌ Не удалось получить данные: {e}"
+
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=back_kb("my_sub"), parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+# ═══════════════════════════════════════════════════════════════
+#  PROFILE
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data == "profile")
+async def show_profile(callback: CallbackQuery) -> None:
+    """Show user profile."""
+    user = await crud.get_user(callback.from_user.id)
+    subs = await crud.get_subscriptions(callback.from_user.id)
+    payments = await crud.get_payments(callback.from_user.id)
+    referrals = await crud.count_referrals(callback.from_user.id)
+
+    active_sub = next((s for s in subs if s.status == "active"), None)
+    paid_payments = [p for p in payments if p.status == "paid"]
+    total_spent_stars = sum(p.amount for p in paid_payments if p.currency == "XTR")
+    total_spent_usd = sum(p.amount for p in paid_payments if p.currency in ("USD", "USDT"))
+
+    text = (
+        f"👤 <b>Твой профиль</b>\n\n"
+        f"🆔 ID: <code>{callback.from_user.id}</code>\n"
+        f"👤 Имя: {callback.from_user.full_name}\n"
+        f"📅 Зарегистрирован: {user.created_at.strftime('%d.%m.%Y') if user else '—'}\n\n"
+        f"📊 <b>Подписки:</b>\n"
+        f"   Всего: {len(subs)}\n"
+        f"   Активных: {'✅ Да' if active_sub else '❌ Нет'}\n\n"
+        f"💰 <b>Платежи:</b>\n"
+        f"   Всего оплачено: {len(paid_payments)}\n"
+        f"   Stars: ⭐{int(total_spent_stars)}\n"
+        f"   USD: ${total_spent_usd:.2f}\n\n"
+        f"👥 <b>Рефералы:</b> {referrals}\n"
+        f"🔗 Реф. код: <code>{user.referral_code if user else '—'}</code>"
+    )
+
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=back_kb(), parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+# ═══════════════════════════════════════════════════════════════
+#  REFERRAL
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data == "referral")
+async def show_referral(callback: CallbackQuery) -> None:
+    """Show referral info."""
+    user = await crud.get_user(callback.from_user.id)
+    if not user:
+        await callback.answer("Ошибка", show_alert=True)
+        return
+
+    referrals = await crud.count_referrals(callback.from_user.id)
+    bot_info = await callback.bot.get_me()  # type: ignore[union-attr]
+    ref_link = f"https://t.me/{bot_info.username}?start=ref_{user.referral_code}"
+
+    text = (
+        f"👥 <b>Реферальная программа</b>\n\n"
+        f"Приглашай друзей и получай бонусы! 🎁\n\n"
+        f"🔗 Твоя реферальная ссылка:\n"
+        f"<code>{ref_link}</code>\n\n"
+        f"👥 Приглашено друзей: <b>{referrals}</b>\n\n"
+        f"💡 <i>Поделись ссылкой с друзьями — "
+        f"за каждого друга тебе будет начислен бонус!</i>"
+    )
+
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=back_kb(), parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+# ═══════════════════════════════════════════════════════════════
+#  HOW-TO INSTRUCTIONS  (Happ — preferred client)
+# ═══════════════════════════════════════════════════════════════
+
+@router.callback_query(F.data == "howto")
+async def show_howto(callback: CallbackQuery) -> None:
+    """Show how-to platform selection."""
+    text = (
+        "📱 <b>Как подключить VelTon VPN?</b>\n\n"
+        "Рекомендуемый клиент — <b>Happ</b>\n\n"
+        "Выбери свою платформу 👇"
+    )
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=howto_kb(), parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+HOWTO_TEXTS = {
+    "ios": (
+        "📱 <b>Подключение на iOS</b>\n\n"
+        "1️⃣ Скачай <b>Happ</b> из App Store:\n"
+        '   <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215">📥 Скачать Happ</a>\n\n'
+        "2️⃣ Скопируй ссылку подписки из бота (📊 Моя подписка → 📋 Скопировать)\n\n"
+        "3️⃣ Открой Happ → нажми ➕ → «Добавить из буфера обмена»\n\n"
+        "4️⃣ Выбери сервер и нажми «Подключить» ▶️\n\n"
+        "✅ Готово! VPN работает."
+    ),
+    "android": (
+        "🤖 <b>Подключение на Android</b>\n\n"
+        "1️⃣ Скачай <b>Happ</b> из Google Play:\n"
+        '   <a href="https://play.google.com/store/apps/details?id=com.happproxy.app">📥 Скачать Happ</a>\n\n'
+        "2️⃣ Скопируй ссылку подписки из бота (📊 Моя подписка → 📋 Скопировать)\n\n"
+        "3️⃣ Открой Happ → нажми ➕ → «Импорт из буфера»\n\n"
+        "4️⃣ Выбери сервер и нажми ▶️\n\n"
+        "✅ Готово! VPN работает."
+    ),
+    "windows": (
+        "💻 <b>Подключение на Windows</b>\n\n"
+        "1️⃣ Скачай <b>Happ</b> для Windows:\n"
+        '   <a href="https://github.com/niceLemonGuy/Happ/releases/latest/download/Happ-setup.exe">📥 Скачать Happ (setup.exe)</a>\n\n'
+        "2️⃣ Установи и запусти приложение\n\n"
+        "3️⃣ Скопируй ссылку подписки из бота\n\n"
+        "4️⃣ В Happ: нажми ➕ → «Добавить подписку» → вставь ссылку\n\n"
+        "5️⃣ Обнови подписку и нажми «Подключить»\n\n"
+        "✅ Готово! VPN работает."
+    ),
+    "macos": (
+        "🍎 <b>Подключение на macOS</b>\n\n"
+        "1️⃣ Скачай <b>Happ</b> из App Store:\n"
+        '   <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215">📥 Скачать Happ</a>\n\n'
+        "2️⃣ Скопируй ссылку подписки из бота\n\n"
+        "3️⃣ Открой Happ → ➕ → «Импорт из буфера»\n\n"
+        "4️⃣ Включи VPN\n\n"
+        "✅ Готово! VPN работает."
+    ),
+}
+
+
+@router.callback_query(F.data.startswith("howto:"))
+async def show_howto_platform(callback: CallbackQuery) -> None:
+    """Show instructions for a specific platform."""
+    platform = callback.data.split(":")[1]  # type: ignore[union-attr]
+    text = HOWTO_TEXTS.get(platform, "Инструкция не найдена.")
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=back_kb("howto"), parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
+    await callback.answer()
