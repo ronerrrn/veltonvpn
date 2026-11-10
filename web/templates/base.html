@@ -13,6 +13,8 @@
   {% block extra_head %}{% endblock %}
 </head>
 <body>
+    <!-- Interactive Elastic Grid Background -->
+  <canvas id="elasticGridCanvas" class="elastic-grid-canvas" aria-hidden="true"></canvas>
 
   <!-- Header -->
   <header class="header">
@@ -69,6 +71,7 @@
 
   <script src="/static/js/qrcode.min.js"></script>
   <script src="/static/js/main.js?v=3.0"></script>
+  <script src="/static/js/elastic-grid.js?v=1.0"></script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

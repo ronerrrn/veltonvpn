@@ -3,7 +3,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 :root {
-  --bg-primary: #050505;
+  --bg-primary: #080808;
   --bg-secondary: #0c0c0e;
   --bg-card: #111114;
   --bg-card-hover: #17171c;
@@ -1391,4 +1391,30 @@ body.disable-animations * {
     transform: none !important;
     opacity: 1 !important;
   }
+}
+/* ═══════════════════════════════════════════════════════════════════
+   INTERACTIVE ELASTIC GRID MESH BACKGROUND
+   ═══════════════════════════════════════════════════════════════════ */
+
+.elastic-grid-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 0;
+    display: block;
+}
+
+/* Поднимаем основной контент и футер над canvas (у .header уже z-index: 100) */
+main,
+.footer {
+    position: relative;
+    z-index: 1;
+}
+
+/* Делаем фон футера слегка полупрозрачным, чтобы сетка мягко просвечивала */
+.footer {
+    background: rgba(12, 12, 14, 0.82);
+    backdrop-filter: blur(8px);
 }
