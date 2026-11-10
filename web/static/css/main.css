@@ -300,7 +300,6 @@ button, input, select, textarea {
   max-width: 800px;
   margin: 0 auto;
   padding-top: 32px;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .stat-item {
