@@ -13,7 +13,7 @@ def main_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="🛒 Купить VPN", callback_data="buy"),
+                InlineKeyboardButton(text="🛒 Офрмить подписку", callback_data="buy"),
                 InlineKeyboardButton(text="👤 Мой профиль", callback_data="profile"),
             ],
             [
@@ -26,6 +26,9 @@ def main_menu_kb() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_activate"),
+            ],
+            [
+                #InlineKeyboardButton(text="📃 О сервисе", ),
             ],
             [
                 InlineKeyboardButton(text="💬 Поддержка", url=settings.support_chat_url),
@@ -75,7 +78,7 @@ def payment_method_kb(plan_key: str, action: str = "buy") -> InlineKeyboardMarku
             ],
             [
                 InlineKeyboardButton(
-                    text=f"💳 Рублями ({plan['rub']}₽) — временно недоступно",
+                    text=f"💳 Рублями ({plan['rub']}₽)",
                     callback_data=f"pay:rub:{action}:{plan_key}",
                 )
             ],
