@@ -71,7 +71,7 @@ async def on_shutdown(bot: Bot) -> None:
         try:
             await bot.send_message(
                 admin_id,
-                "🔴 <b>VelTon VPN Bot остановлен.</b>",
+                "🔴 <b>пизда мне</b>",
                 parse_mode="HTML",
             )
         except Exception:
