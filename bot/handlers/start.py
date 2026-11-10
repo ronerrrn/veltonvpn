@@ -12,9 +12,9 @@ router = Router(name="start")
 
 
 WELCOME_TEXT = """
-🌐 <b>Добро пожаловать в VelTon VPN!</b>
+🌐 <b>Добро пожаловать в VelTon</b>
 
-⚡ <b>Быстрый, безопасный, надёжный VPN</b>
+⚡ <b>Быстрый, безопасный, надёжный </b>
 
 ✅ Поддержка VLESS, VMess, Shadowsocks
 ✅ Серверы с высокой скоростью
@@ -26,12 +26,12 @@ WELCOME_TEXT = """
 """
 
 HELP_TEXT = """
-❓ <b>Помощь — VelTon VPN</b>
+❓ <b>Помощь — VelTon</b>
 
 📋 <b>Доступные команды:</b>
 /start — Главное меню
 /help — Помощь и список команд
-/buy — Купить подписку VPN
+/buy — Оформить подписку
 /sub — Моя подписка
 /profile — Мой профиль
 /promo — Активировать промокод
@@ -41,7 +41,7 @@ HELP_TEXT = """
 Если у тебя возникли вопросы или проблемы — напиши нашему менеджеру: @geupx
 
 📢 <b>Канал:</b>
-Новости и обновления: @VelTonVPN
+Новости и обновления: @veltonww
 """
 
 
@@ -50,7 +50,7 @@ HELP_TEXT = """
 BOT_COMMANDS = [
     BotCommand(command="start", description="🏠 Главное меню"),
     BotCommand(command="help", description="❓ Помощь и команды"),
-    BotCommand(command="buy", description="🛒 Купить VPN"),
+    BotCommand(command="buy", description="🛒 Купить"),
     BotCommand(command="sub", description="📊 Моя подписка"),
     BotCommand(command="profile", description="👤 Мой профиль"),
     BotCommand(command="promo", description="🎟 Активировать промокод"),
@@ -99,7 +99,7 @@ async def cmd_buy(message: Message) -> None:
     """Shortcut for buy."""
     from bot.keyboards.inline import plans_kb
     text = (
-        "🛒 <b>Выбери тариф VelTon VPN</b>\n\n"
+        "🛒 <b>Выбери тариф VelTon</b>\n\n"
         "Каждый тариф включает:\n"
         "• 500 GB трафика в месяц\n"
         "• VLESS + VMess + Shadowsocks\n"
@@ -122,7 +122,7 @@ async def cmd_sub(message: Message) -> None:
     sub = await crud.get_active_subscription(message.from_user.id)
     if not sub:
         await message.answer(
-            "📊 <b>У тебя нет активной подписки</b>\n\nНажми «🛒 Купить VPN» чтобы начать!",
+            "📊 <b>У тебя нет активной подписки</b>\n\nНажми «🛒 Купить» чтобы начать!",
             reply_markup=main_menu_kb(), parse_mode="HTML",
         )
         return
@@ -145,7 +145,7 @@ async def cmd_sub(message: Message) -> None:
     sub_url = format_subscription_url(sub.subscription_url)
 
     text = (
-        f"📊 <b>Моя подписка VelTon VPN</b>\n\n"
+        f"📊 <b>Моя подписка VelTon</b>\n\n"
         f"{status_emoji} Статус: <b>{sub.status}</b>\n"
         f"{plan.get('emoji', '🔘')} Тариф: <b>{plan.get('name', sub.plan_key)}</b>\n"
         f"📅 До: <b>{sub.expires_at.strftime('%d.%m.%Y %H:%M') if sub.expires_at else '—'}</b>\n"
@@ -193,7 +193,7 @@ async def cmd_howto(message: Message) -> None:
     """Shortcut for how-to."""
     from bot.keyboards.inline import howto_kb
     await message.answer(
-        "📱 <b>Как подключить VelTon VPN?</b>\n\nВыбери свою платформу 👇",
+        "📱 <b>Как подключить VelTon?</b>\n\nВыбери свою платформу 👇",
         reply_markup=howto_kb(), parse_mode="HTML",
     )
 

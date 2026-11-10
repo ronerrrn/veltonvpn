@@ -56,7 +56,7 @@ class Settings(BaseSettings):
 
     # Links
     support_chat_url: str = "https://t.me/geupx"
-    channel_url: str = "https://t.me/VelTonVPN"
+    channel_url: str = "https://t.me/veltonww"
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
