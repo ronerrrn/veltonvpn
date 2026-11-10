@@ -6,6 +6,8 @@ velton.db
 # Кэш Python
 __pycache__/
 *.py[cod]
+**/__pycache__/
+*.pyc
 
 # Секреты и переменные окружения (.env.example останется, а реальный .env скроется)
 .env
