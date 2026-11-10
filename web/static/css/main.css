@@ -108,6 +108,7 @@ button, input, select, textarea {
   font-weight: 700;
   font-size: 1.1rem;
   letter-spacing: -0.01em;
+  margin-left: 110px; /*сдвиг лого*/
 }
 
 .logo-icon {
@@ -237,9 +238,9 @@ button, input, select, textarea {
 }
 
 .badge-outline {
-  background: transparent;
-  border-color: var(--border-medium);
-  color: var(--text-primary);
+    background: var(--bg-secondary); /* Сплошной темный фон (#111114) вместо прозрачного */
+    border-color: var(--border-medium);
+    color: var(--text-primary);
 }
 
 .badge-active {
