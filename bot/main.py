@@ -55,7 +55,7 @@ async def on_startup(bot: Bot) -> None:
         try:
             await bot.send_message(
                 admin_id,
-                "🟢 <b>VelTon VPN Bot запущен!</b>",
+                "🟢 <b>нормалды!</b>",
                 parse_mode="HTML",
             )
         except Exception:
