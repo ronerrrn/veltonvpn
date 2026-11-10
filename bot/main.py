@@ -71,7 +71,7 @@ async def on_shutdown(bot: Bot) -> None:
         try:
             await bot.send_message(
                 admin_id,
-                "🔴 <b>пизда мне</b>",
+                "🔴 <b>пизда мне!</b>",
                 parse_mode="HTML",
             )
         except Exception:
