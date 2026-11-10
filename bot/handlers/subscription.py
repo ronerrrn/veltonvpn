@@ -45,7 +45,7 @@ class PromoState(StatesGroup):
 async def show_plans(callback: CallbackQuery) -> None:
     """Show available tariff plans."""
     text = (
-        "🛒 <b>Выбери тариф VelTon VPN</b>\n\n"
+        "🛒 <b>Выбери тариф VelTon</b>\n\n"
         "Каждый тариф включает:\n"
         "• 500 GB трафика в месяц\n"
         "• VLESS + VMess + Shadowsocks\n"
@@ -110,10 +110,10 @@ async def pay_with_stars(callback: CallbackQuery) -> None:
     )
 
     await callback.message.answer_invoice(  # type: ignore[union-attr]
-        title=f"💎VelTonVPN — {plan['name']}",
+        title=f"💎VelTon — {plan['name']}",
         #title=f"VelTon VPN",
         description=(
-            f"Подписка VelTon VPN на {plan['name']}.\n"
+            f"Подписка VelTon на {plan['name']}.\n"
             f"500 GB/мес, VLESS + VMess + Shadowsocks.\n"
             f"До 3 устройств."
         ),
@@ -390,7 +390,7 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
                     expires_at=expires_at,
                 )
                 await message.answer(
-                    f"🎉 <b>Промокод активирован! VPN подключён!</b>\n\n"
+                    f"🎉 <b>Промокод активирован! Velton подключён!</b>\n\n"
                     f"📅 Дней: {promo.reward_days}\n"
                     f"📊 Трафик: {format_bytes(traffic_bytes)}\n\n"
                     f"🔗 Ссылка подписки:\n"
@@ -499,7 +499,7 @@ async def _activate_vpn(
         )
 
         text = (
-            f"🎉 <b>VPN подключён!</b>\n\n"
+            f"🎉 <b>Velton подключён!</b>\n\n"
             f"{plan['emoji']} Тариф: {plan['name']}\n"
             f"📅 Действует до: {expires_at.strftime('%d.%m.%Y')}\n"
             f"📊 Трафик: {format_bytes(total_traffic)}\n\n"
@@ -511,9 +511,9 @@ async def _activate_vpn(
         await message.answer(text, parse_mode="HTML", reply_markup=main_menu_kb())
 
     except Exception as e:
-        logger.error(f"VPN activation error for {telegram_id}: {e}")
+        logger.error(f"Velton activation error for {telegram_id}: {e}")
         await message.answer(
-            "❌ <b>Ошибка активации VPN.</b>\n\n"
+            "❌ <b>Ошибка активации.</b>\n\n"
             "Напишите в поддержку — @geupx\n"
             f"Ваш ID: <code>{telegram_id}</code>",
             parse_mode="HTML",
@@ -557,7 +557,7 @@ async def show_subscription(callback: CallbackQuery) -> None:
     if not sub:
         text = (
             "📊 <b>У тебя нет активной подписки</b>\n\n"
-            "Нажми «🛒 Купить VPN» чтобы начать!"
+            "Нажми «🛒 Купить» чтобы начать!"
         )
         await callback.message.edit_text(  # type: ignore[union-attr]
             text, reply_markup=main_menu_kb(), parse_mode="HTML"
@@ -580,7 +580,7 @@ async def show_subscription(callback: CallbackQuery) -> None:
     sub_url = format_subscription_url(sub.subscription_url)
 
     text = (
-        f"📊 <b>Моя подписка VelTon VPN</b>\n\n"
+        f"📊 <b>Моя подписка VelTon</b>\n\n"
         f"{status_emoji} Статус: <b>{sub.status}</b>\n"
         f"{plan.get('emoji', '🔘')} Тариф: <b>{plan.get('name', sub.plan_key)}</b>\n"
         f"📅 До: <b>{sub.expires_at.strftime('%d.%m.%Y %H:%M') if sub.expires_at else '—'}</b>\n"
@@ -730,7 +730,7 @@ async def show_referral(callback: CallbackQuery) -> None:
 async def show_howto(callback: CallbackQuery) -> None:
     """Show how-to platform selection."""
     text = (
-        "📱 <b>Как подключить VelTon VPN?</b>\n\n"
+        "📱 <b>Как подключить VelTon?</b>\n\n"
         "Рекомендуемый клиент — <b>Happ</b>\n\n"
         "Выбери свою платформу 👇"
     )
@@ -748,7 +748,7 @@ HOWTO_TEXTS = {
         "2️⃣ Скопируй ссылку подписки из бота (📊 Моя подписка → 📋 Скопировать)\n\n"
         "3️⃣ Открой Happ → нажми ➕ → «Добавить из буфера обмена»\n\n"
         "4️⃣ Выбери сервер и нажми «Подключить» ▶️\n\n"
-        "✅ Готово! VPN работает."
+        "✅ Готово! Velton работает."
     ),
     "android": (
         "🤖 <b>Подключение на Android</b>\n\n"
@@ -757,7 +757,7 @@ HOWTO_TEXTS = {
         "2️⃣ Скопируй ссылку подписки из бота (📊 Моя подписка → 📋 Скопировать)\n\n"
         "3️⃣ Открой Happ → нажми ➕ → «Импорт из буфера»\n\n"
         "4️⃣ Выбери сервер и нажми ▶️\n\n"
-        "✅ Готово! VPN работает."
+        "✅ Готово! Velton работает."
     ),
     "windows": (
         "💻 <b>Подключение на Windows</b>\n\n"
@@ -767,7 +767,7 @@ HOWTO_TEXTS = {
         "3️⃣ Скопируй ссылку подписки из бота\n\n"
         "4️⃣ В Happ: нажми ➕ → «Добавить подписку» → вставь ссылку\n\n"
         "5️⃣ Обнови подписку и нажми «Подключить»\n\n"
-        "✅ Готово! VPN работает."
+        "✅ Готово! Velton работает."
     ),
     "macos": (
         "🍎 <b>Подключение на macOS</b>\n\n"
@@ -775,8 +775,8 @@ HOWTO_TEXTS = {
         '   <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215">📥 Скачать Happ</a>\n\n'
         "2️⃣ Скопируй ссылку подписки из бота\n\n"
         "3️⃣ Открой Happ → ➕ → «Импорт из буфера»\n\n"
-        "4️⃣ Включи VPN\n\n"
-        "✅ Готово! VPN работает."
+        "4️⃣ Нажми подключить\n\n"
+        "✅ Готово! Velton работает."
     ),
 }
 
