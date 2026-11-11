@@ -28,7 +28,7 @@ def main_menu_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_activate"),
             ],
             [
-                #InlineKeyboardButton(text="📃 О сервисе", ),
+                InlineKeyboardButton(text="ℹ️ О сервисе",callback_data="about" ),
             ],
             [
                 InlineKeyboardButton(text="💬 Поддержка", url=settings.support_chat_url),
@@ -191,5 +191,47 @@ def admin_promo_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="🗑 Удалить промокод", callback_data="admin:promo_delete"),
             ],
             [InlineKeyboardButton(text="◀️ Назад", callback_data="admin:back")],
+        ]
+        
+    )
+def about_kb() -> InlineKeyboardMarkup:
+    """Меню с тремя документами."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🔒 Политика конфиденциальности",
+                    callback_data="legal:privacy",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="📄 Пользовательское соглашение",
+                    callback_data="legal:terms",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🔐 Обработка персональных данных",
+                    callback_data="legal:pd",
+                )
+            ],
+            [
+                InlineKeyboardButton(text="◀️ Назад в меню", callback_data="back_main")
+            ],
+        ]
+    )
+
+
+def back_to_about_kb() -> InlineKeyboardMarkup:
+    """Кнопки под открытым текстом документа."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="◀️ Назад к документам", callback_data="about")
+            ],
+            [
+                InlineKeyboardButton(text="🏠 В главное меню", callback_data="back_main")
+            ],
         ]
     )
