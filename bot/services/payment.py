@@ -76,7 +76,7 @@ class CryptoBotService:
                 "description": f"VelTon VPN — {plan['name']}",
                 "payload": f"{payment.id}:{telegram_id}:{plan_key}",
                 "paid_btn_name": "callback",
-                "paid_btn_url": f"https://t.me/veltonww_bot",
+                "paid_btn_url": f"https://t.me/VelTonVPN_bot",
                 "expires_in": 3600,  # 1 hour
             },
         )
