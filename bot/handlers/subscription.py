@@ -144,6 +144,18 @@ async def process_stars_payment(message: Message) -> None:
     action = parts[1]
     plan_key = parts[2]
 
+    # Idempotency: never activate the same payment twice
+    payment = await crud.get_payment_by_id(payment_id)
+    if not payment or payment.telegram_id != message.from_user.id:
+        logger.warning(f"Stars payment {payment_id}: not found or wrong user")
+        return
+    if payment.status == "paid":
+        logger.info(f"Stars payment {payment_id} already processed")
+        return
+    if payment.plan_key != plan_key:
+        logger.warning(f"Stars payment {payment_id}: plan mismatch")
+        return
+
     await crud.update_payment_status(
         payment_id,
         status="paid",
@@ -227,6 +239,18 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
     plan_key = parts[2]
     invoice_id = parts[3]
     payment_id = int(parts[4])
+
+    # Idempotency: don't grant the same order twice on repeated button clicks
+    payment = await crud.get_payment_by_id(payment_id)
+    if not payment or payment.telegram_id != callback.from_user.id:
+        await callback.answer("❌ Платёж не найден", show_alert=True)
+        return
+    if payment.status == "paid":
+        await callback.answer("✅ Оплата уже подтверждена", show_alert=True)
+        return
+    if payment.plan_key != plan_key:
+        await callback.answer("❌ Платёж не соответствует тарифу", show_alert=True)
+        return
 
     try:
         is_paid = await cryptobot.is_invoice_paid(invoice_id)

@@ -13,7 +13,7 @@ def main_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="🛒 Офрмить подписку", callback_data="buy"),
+                InlineKeyboardButton(text="🛒 Оформить подписку", callback_data="buy"),
                 InlineKeyboardButton(text="👤 Мой профиль", callback_data="profile"),
             ],
             [

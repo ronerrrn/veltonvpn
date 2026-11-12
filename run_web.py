@@ -6,6 +6,7 @@ Or on server:
     uvicorn web.app:app --host 0.0.0.0 --port 8080
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -31,5 +32,6 @@ if __name__ == "__main__":
         "web.app:app",
         host=host,
         port=port,
-        reload=True,
+        # Auto-reload is a dev-only feature; enable explicitly with WEB_RELOAD=1
+        reload=os.getenv("WEB_RELOAD", "0") == "1",
     )

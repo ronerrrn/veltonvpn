@@ -205,6 +205,14 @@ async def update_payment_status(
         await session.commit()
 
 
+async def get_payment_by_id(payment_id: int) -> Optional[Payment]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Payment).where(Payment.id == payment_id)
+        )
+        return result.scalar_one_or_none()
+
+
 async def get_payment_by_external_id(external_id: str) -> Optional[Payment]:
     async with async_session() as session:
         result = await session.execute(
@@ -347,6 +355,24 @@ async def get_all_subscriptions(limit: int = 200) -> List[Subscription]:
         return list(result.scalars().all())
 
 
+async def get_subscription_by_id(sub_id: int) -> Optional[Subscription]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Subscription).where(Subscription.id == sub_id)
+        )
+        return result.scalar_one_or_none()
+
+
+async def set_subscription_expiry(sub_id: int, expires_at: datetime) -> None:
+    async with async_session() as session:
+        await session.execute(
+            update(Subscription)
+            .where(Subscription.id == sub_id)
+            .values(expires_at=expires_at, updated_at=datetime.utcnow())
+        )
+        await session.commit()
+
+
 async def get_subscription_by_marzban_username(username: str) -> Optional[Subscription]:
     async with async_session() as session:
         result = await session.execute(
@@ -377,18 +403,6 @@ async def find_subscription(query: str) -> Optional[Subscription]:
         sub = result.scalar_one_or_none()
         if sub:
             return sub
-
-        # 3. By telegram_id (if numeric)
-        if clean_query.isdigit():
-            tg_id = int(clean_query)
-            result = await session.execute(
-                select(Subscription)
-                .where(Subscription.telegram_id == tg_id)
-                .order_by(Subscription.created_at.desc())
-            )
-            sub = result.scalars().first()
-            if sub:
-                return sub
 
         return None
 

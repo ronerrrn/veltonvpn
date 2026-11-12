@@ -315,7 +315,7 @@
               {{ p.amount }} {{ p.currency }}
             </td>
             <td>
-              {% if p.status == 'completed' %}
+              {% if p.status == 'paid' %}
                 <span class="badge badge-white">Оплачен</span>
               {% elif p.status == 'pending' %}
                 <span class="badge badge-outline">Ожидание</span>

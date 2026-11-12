@@ -46,31 +46,25 @@ async def serve_subscription(
         ]
     ) or "text/plain" in acc or request.query_params.get("raw") == "1"
 
-    # Marzban sub url resolution
-    marzban_sub_url = None
-    marzban_user_info = None
+    # Only subscriptions registered in our database are served.
+    # This prevents exposing arbitrary Marzban users by guessing a username.
+    if not sub:
+        if is_vpn_client:
+            return PlainTextResponse("Subscription not found", status_code=404)
+        raise HTTPException(status_code=404, detail="Subscription not found")
 
-    if sub:
-        username = sub.marzban_username
-        marzban_sub_url = sub.subscription_url
-        try:
-            marzban_user_info = await marzban.get_user(username)
-            if marzban_user_info and not marzban_sub_url:
-                sub_path = marzban_user_info.get("subscription_url", "")
-                if sub_path:
-                    marzban_sub_url = f"{settings.subscription_url_prefix}{sub_path}"
-        except Exception:
-            pass
-    else:
-        # Fallback: check if token_or_user is directly a Marzban username
-        try:
-            marzban_user_info = await marzban.get_user(token_or_user)
-            if marzban_user_info:
-                sub_path = marzban_user_info.get("subscription_url", "")
-                if sub_path:
-                    marzban_sub_url = f"{settings.subscription_url_prefix}{sub_path}"
-        except Exception:
-            pass
+    # Marzban sub url resolution
+    username = sub.marzban_username
+    marzban_sub_url = sub.subscription_url
+    marzban_user_info = None
+    try:
+        marzban_user_info = await marzban.get_user(username)
+        if marzban_user_info and not marzban_sub_url:
+            sub_path = marzban_user_info.get("subscription_url", "")
+            if sub_path:
+                marzban_sub_url = f"{settings.subscription_url_prefix}{sub_path}"
+    except Exception:
+        pass
 
     # If this is a VPN client requesting configs
     if is_vpn_client:

@@ -32,7 +32,7 @@ async def home_page(request: Request):
             "plans": PLANS,
             "channel_url": settings.channel_url,
             "support_url": settings.support_chat_url,
-            "bot_username": "VelTonVPNBot",
+            "bot_username": "VelTonVPN_bot",
             "is_admin": bool(get_current_admin(request)),
         },
     )
@@ -167,7 +167,7 @@ async def admin_dashboard(request: Request):
     total_users = await crud.count_users()
     active_subs = await crud.count_active_subscriptions()
     total_payments = await crud.count_payments()
-    completed_payments = await crud.count_payments(status="completed")
+    completed_payments = await crud.count_payments(status="paid")
 
     # Fetch data lists
     subscriptions = await crud.get_all_subscriptions(limit=100)

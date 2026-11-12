@@ -6,7 +6,7 @@ from typing import Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from bot.config import PLANS, settings
+from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
 from bot.services.marzban import marzban
 from bot.utils.helpers import format_bytes, generate_vpn_username
@@ -62,17 +62,20 @@ async def issue_subscription(
     """Issue a new subscription directly from the web admin panel."""
     # Determine days and traffic
     days = req.days
-    traffic_gb = req.traffic_gb or 500
     plan_key = req.plan_key
 
-    if not days:
-        if plan_key in PLANS:
-            days = PLANS[plan_key]["days"]
-            traffic_gb = PLANS[plan_key].get("traffic_gb", 500)
-        else:
-            days = 30
-
-    traffic_bytes = traffic_gb * 1024**3
+    if days:
+        # Custom duration — use explicitly provided traffic limit
+        traffic_gb = req.traffic_gb or settings.default_traffic_limit_gb
+        traffic_bytes = traffic_gb * 1024**3
+    elif plan_key in PLANS:
+        # Preset plan — same total traffic calculation as the bot
+        days = PLANS[plan_key]["days"]
+        traffic_bytes = get_total_traffic_bytes(plan_key)
+    else:
+        days = 30
+        traffic_gb = req.traffic_gb or settings.default_traffic_limit_gb
+        traffic_bytes = traffic_gb * 1024**3
     tg_id = req.telegram_id or secrets.randbelow(900000000) + 100000000
 
     # Ensure user exists in DB
@@ -120,8 +123,7 @@ async def extend_subscription(
     admin_user: str = Depends(require_admin),
 ):
     """Extend an existing subscription by specified days."""
-    subs = await crud.get_all_subscriptions()
-    target_sub = next((s for s in subs if s.id == req.sub_id), None)
+    target_sub = await crud.get_subscription_by_id(req.sub_id)
     if not target_sub:
         raise HTTPException(status_code=404, detail="Subscription not found")
 
@@ -136,8 +138,7 @@ async def extend_subscription(
     base_date = max(target_sub.expires_at or now, now)
     new_expires = base_date + timedelta(days=req.days)
 
-    target_sub.expires_at = new_expires
-    target_sub.status = "active"
+    await crud.set_subscription_expiry(target_sub.id, new_expires)
     await crud.update_subscription_status(target_sub.id, "active")
 
     return {
@@ -152,8 +153,7 @@ async def reset_traffic(
     admin_user: str = Depends(require_admin),
 ):
     """Reset user's used traffic to 0 in Marzban."""
-    subs = await crud.get_all_subscriptions()
-    target_sub = next((s for s in subs if s.id == sub_id), None)
+    target_sub = await crud.get_subscription_by_id(sub_id)
     if not target_sub:
         raise HTTPException(status_code=404, detail="Subscription not found")
 
@@ -170,8 +170,7 @@ async def toggle_subscription(
     admin_user: str = Depends(require_admin),
 ):
     """Enable or disable a subscription."""
-    subs = await crud.get_all_subscriptions()
-    target_sub = next((s for s in subs if s.id == req.sub_id), None)
+    target_sub = await crud.get_subscription_by_id(req.sub_id)
     if not target_sub:
         raise HTTPException(status_code=404, detail="Subscription not found")
 
@@ -194,8 +193,7 @@ async def delete_subscription(
     admin_user: str = Depends(require_admin),
 ):
     """Delete a subscription from Marzban and database."""
-    subs = await crud.get_all_subscriptions()
-    target_sub = next((s for s in subs if s.id == sub_id), None)
+    target_sub = await crud.get_subscription_by_id(sub_id)
     if not target_sub:
         raise HTTPException(status_code=404, detail="Subscription not found")
 
@@ -241,8 +239,11 @@ async def delete_promo(
 # ── Public Lookup API ────────────────────────────────────────────────
 
 @router.get("/subscription/lookup")
-async def lookup_subscription(q: str):
-    """Lookup subscription details by key, username or telegram ID."""
+async def lookup_subscription(
+    q: str,
+    admin_user: str = Depends(require_admin),
+):
+    """Lookup subscription details by key or username (admin only)."""
     sub = await crud.find_subscription(q)
     if not sub:
         return {"found": False}
