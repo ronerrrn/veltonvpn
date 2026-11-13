@@ -30,10 +30,6 @@ def main_menu_kb() -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(text="ℹ️ О сервисе",callback_data="about" ),
             ],
-            [
-                InlineKeyboardButton(text="💬 Поддержка", url=settings.support_chat_url),
-                InlineKeyboardButton(text="📢 Канал", url=settings.channel_url),
-            ],
         ]
     )
 
@@ -216,6 +212,10 @@ def about_kb() -> InlineKeyboardMarkup:
                     text="🔐 Обработка персональных данных",
                     url="https://telegra.ph/Obrabotka-personalnyh-dannyh-11-12-2",
                 )
+            ],
+            [
+                InlineKeyboardButton(text="💬 Поддержка", url=settings.support_chat_url),
+                InlineKeyboardButton(text="📢 Канал", url=settings.channel_url),
             ],
             [
                 InlineKeyboardButton(text="◀️ Назад в меню", callback_data="back_main")
