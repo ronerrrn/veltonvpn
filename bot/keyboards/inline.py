@@ -194,6 +194,7 @@ def admin_promo_kb() -> InlineKeyboardMarkup:
         ]
         
     )
+
 def about_kb() -> InlineKeyboardMarkup:
     """Меню с тремя документами."""
     return InlineKeyboardMarkup(
@@ -201,19 +202,19 @@ def about_kb() -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(
                     text="🔒 Политика конфиденциальности",
-                    callback_data="legal:privacy",
+                    url="https://telegra.ph/Politika-konfidencialnosti-11-12-136",
                 )
             ],
             [
                 InlineKeyboardButton(
                     text="📄 Пользовательское соглашение",
-                    callback_data="legal:terms",
+                    url="https://telegra.ph/Polzovatelskoe-soglashenie-11-12-66",
                 )
             ],
             [
                 InlineKeyboardButton(
                     text="🔐 Обработка персональных данных",
-                    callback_data="legal:pd",
+                    url="https://telegra.ph/Obrabotka-personalnyh-dannyh-11-12-2",
                 )
             ],
             [
@@ -223,15 +224,3 @@ def about_kb() -> InlineKeyboardMarkup:
     )
 
 
-def back_to_about_kb() -> InlineKeyboardMarkup:
-    """Кнопки под открытым текстом документа."""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="◀️ Назад к документам", callback_data="about")
-            ],
-            [
-                InlineKeyboardButton(text="🏠 В главное меню", callback_data="back_main")
-            ],
-        ]
-    )
