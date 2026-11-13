@@ -5,7 +5,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import BotCommand, CallbackQuery, Message
 
 from bot.database import crud
-from bot.keyboards.inline import main_menu_kb, about_kb, back_to_about_kb
+from bot.keyboards.inline import main_menu_kb, about_kb
 from bot.config import settings
 
 router = Router(name="start")
