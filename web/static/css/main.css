@@ -177,14 +177,28 @@ button, input, select, textarea {
 }
 
 .btn-secondary {
-  background: transparent;
-  color: var(--text-primary);
-  border-color: var(--border-medium);
+    background: transparent;
+    color: var(--text-primary);
+    border-color: var(--border-medium);
 }
 
 .btn-secondary:hover {
-  background: var(--bg-card);
-  border-color: var(--text-secondary);
+    background: var(--bg-card);
+    border-color: var(--text-secondary);
+}
+
+/* Solid (opaque) button — same white as the hero badge text */
+.btn-solid {
+    background: var(--accent-white);
+    color: var(--accent-black);
+    border-color: var(--accent-white);
+}
+
+.btn-solid:hover {
+    background: #e4e4e7;
+    color: var(--accent-black);
+    border-color: #e4e4e7;
+    transform: translateY(-1px);
 }
 
 .btn-sm {
@@ -292,6 +306,13 @@ button, input, select, textarea {
   gap: 16px;
   margin-bottom: 48px;
   flex-wrap: wrap;
+}
+
+/* Both hero buttons share one width so they look like a pair */
+.hero-cta .btn {
+  min-width: 200px;
+  padding: 11px 22px;
+  font-size: 0.95rem;
 }
 
 .hero-stats {
@@ -1207,6 +1228,10 @@ button, input, select, textarea {
 .btn-primary:hover {
   background: #ffffff;
   color: #000000;
+  box-shadow: 0 8px 24px rgba(255, 255, 255, 0.3);
+}
+
+.btn-solid:hover {
   box-shadow: 0 8px 24px rgba(255, 255, 255, 0.3);
 }
 
