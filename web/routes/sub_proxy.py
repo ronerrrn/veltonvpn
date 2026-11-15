@@ -11,6 +11,8 @@ When a human opens it in a browser:
 
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlparse
+
 import aiohttp
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse
@@ -21,6 +23,33 @@ from bot.services.marzban import marzban
 from bot.utils.helpers import format_bytes, format_remaining_time
 
 router = APIRouter(tags=["subscription-proxy"])
+
+
+def _marzban_subscription_base() -> str:
+    """Origin of the Marzban app that serves /sub/<token>.
+
+    We must never fetch our own public /sub/... URL — that would loop forever.
+    """
+    base = settings.marzban_base_url.rstrip("/")
+    if base.endswith("/api"):
+        base = base[: -len("/api")]
+    return base.rstrip("/")
+
+
+def _is_public_site_url(url: str) -> bool:
+    """True if the URL points at this website (i.e. back to this same endpoint)."""
+    parsed = urlparse(url)
+    site = urlparse(settings.site_domain)
+    if not parsed.hostname or not site.hostname:
+        return False
+
+    def default_port(p) -> int:
+        return p.port or (443 if p.scheme == "https" else 80)
+
+    return (
+        parsed.hostname.lower() == site.hostname.lower()
+        and default_port(parsed) == default_port(site)
+    )
 
 
 @router.get("/sub/{token_or_user}")
@@ -53,18 +82,27 @@ async def serve_subscription(
             return PlainTextResponse("Subscription not found", status_code=404)
         raise HTTPException(status_code=404, detail="Subscription not found")
 
-    # Marzban sub url resolution
+    # Marzban sub url resolution.
+    # Always build the upstream URL from Marzban itself (internal origin), because
+    # the URL stored in the DB may point back to this very endpoint.
     username = sub.marzban_username
-    marzban_sub_url = sub.subscription_url
     marzban_user_info = None
+    marzban_sub_url = None
     try:
         marzban_user_info = await marzban.get_user(username)
-        if marzban_user_info and not marzban_sub_url:
-            sub_path = marzban_user_info.get("subscription_url", "")
-            if sub_path:
-                marzban_sub_url = f"{settings.subscription_url_prefix}{sub_path}"
     except Exception:
         pass
+
+    sub_path = ((marzban_user_info or {}).get("subscription_url") or "").strip()
+    if sub_path:
+        # Marzban may return either a full URL or a relative path — keep only the path
+        if "://" in sub_path:
+            sub_path = urlparse(sub_path).path
+        if not sub_path.startswith("/"):
+            sub_path = "/" + sub_path
+        marzban_sub_url = f"{_marzban_subscription_base()}{sub_path}"
+    elif sub.subscription_url and not _is_public_site_url(sub.subscription_url):
+        marzban_sub_url = sub.subscription_url
 
     # If this is a VPN client requesting configs
     if is_vpn_client:
@@ -118,13 +156,8 @@ async def serve_subscription(
     traffic_percent = min(100, int((used_traffic / data_limit * 100))) if data_limit > 0 else 0
     days_left = max(0, (expires_at - datetime.utcnow()).days) if expires_at else 0
 
-    # Subscription link to show/copy
-    # If user has site_domain or is requesting through the site:
-    current_sub_url = str(request.url)
-    if marzban_sub_url and not settings.use_site_subscription:
-        display_sub_url = marzban_sub_url
-    else:
-        display_sub_url = current_sub_url
+    # Subscription link to show/copy — the public URL the user actually opened
+    display_sub_url = str(request.url)
 
     return templates.TemplateResponse(
         request=request,

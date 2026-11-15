@@ -23,8 +23,8 @@ from bot.services.payment import cryptobot
 from bot.utils.helpers import (
     format_bytes,
     format_remaining_time,
-    format_subscription_url,
     generate_vpn_username,
+    resolve_subscription_url,
 )
 from loguru import logger
 
@@ -489,6 +489,8 @@ async def _activate_vpn(
                     await session.commit()
 
                 sub_url = await marzban.get_subscription_url(existing.marzban_username)
+                if sub_url and sub_url != existing.subscription_url:
+                    await crud.update_subscription_url(existing.id, sub_url)
 
                 text = (
                     f"✅ <b>Подписка продлена!</b>\n\n"
@@ -601,7 +603,7 @@ async def show_subscription(callback: CallbackQuery) -> None:
 
     plan = PLANS.get(sub.plan_key, {})
     time_left = format_remaining_time(sub.expires_at)
-    sub_url = format_subscription_url(sub.subscription_url)
+    sub_url = await resolve_subscription_url(sub)
 
     text = (
         f"📊 <b>Моя подписка VelTon</b>\n\n"
@@ -630,7 +632,7 @@ async def copy_subscription_url(callback: CallbackQuery) -> None:
     """Send subscription URL as a separate copyable message."""
     sub = await crud.get_active_subscription(callback.from_user.id)
     if sub and sub.subscription_url:
-        sub_url = format_subscription_url(sub.subscription_url)
+        sub_url = await resolve_subscription_url(sub)
         await callback.message.answer(  # type: ignore[union-attr]
             f"🔗 Твоя ссылка подписки:\n\n<code>{sub_url}</code>\n\n"
             "Скопируй и вставь в Happ.",

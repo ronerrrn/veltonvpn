@@ -119,7 +119,7 @@ async def cmd_sub(message: Message) -> None:
         return
     from bot.keyboards.inline import subscription_kb
     from bot.services.marzban import marzban
-    from bot.utils.helpers import format_bytes, format_remaining_time
+    from bot.utils.helpers import format_bytes, format_remaining_time, resolve_subscription_url
     from bot.config import PLANS
 
     sub = await crud.get_active_subscription(message.from_user.id)
@@ -140,12 +140,10 @@ async def cmd_sub(message: Message) -> None:
         used = limit = remaining = "—"
         status_emoji = "⚪"
 
-    from bot.utils.helpers import format_bytes, format_remaining_time, format_subscription_url
-
     status_emoji = "🟢" if sub.status == "active" else "🔴"
     plan = PLANS.get(sub.plan_key, {})
     time_left = format_remaining_time(sub.expires_at)
-    sub_url = format_subscription_url(sub.subscription_url)
+    sub_url = await resolve_subscription_url(sub)
 
     text = (
         f"📊 <b>Моя подписка VelTon</b>\n\n"

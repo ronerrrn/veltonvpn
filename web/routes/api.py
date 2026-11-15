@@ -92,8 +92,11 @@ async def issue_subscription(
             traffic_bytes=traffic_bytes,
             note=req.note or f"Issued by admin {admin_user}",
         )
-        if marzban_res and marzban_res.get("subscription_url"):
-            sub_url = f"{settings.subscription_url_prefix}{marzban_res['subscription_url']}"
+        raw_sub_url = (marzban_res.get("subscription_url") or "").strip()
+        if raw_sub_url.startswith(("http://", "https://")):
+            sub_url = raw_sub_url
+        elif raw_sub_url:
+            sub_url = f"{settings.subscription_url_prefix.rstrip('/')}/{raw_sub_url.lstrip('/')}"
     except Exception as e:
         # If Marzban is offline/unreachable in dev, allow fallback creation in DB
         pass

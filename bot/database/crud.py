@@ -373,6 +373,16 @@ async def set_subscription_expiry(sub_id: int, expires_at: datetime) -> None:
         await session.commit()
 
 
+async def update_subscription_url(sub_id: int, subscription_url: str) -> None:
+    async with async_session() as session:
+        await session.execute(
+            update(Subscription)
+            .where(Subscription.id == sub_id)
+            .values(subscription_url=subscription_url, updated_at=datetime.utcnow())
+        )
+        await session.commit()
+
+
 async def get_subscription_by_marzban_username(username: str) -> Optional[Subscription]:
     async with async_session() as session:
         result = await session.execute(

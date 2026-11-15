@@ -242,24 +242,28 @@ class MarzbanAPI:
         )
 
     async def get_subscription_url(self, username: str) -> Optional[str]:
-        """Get subscription link for a user."""
+        """Get the real subscription link for a user.
+
+        Prefers the token-based link returned by Marzban (the same one shown in
+        the panel), so users never get a link that depends on our username routes.
+        """
+        user = await self.get_user(username)
+        if user:
+            sub_url = (user.get("subscription_url") or "").strip()
+            if sub_url:
+                from urllib.parse import urlparse
+
+                parsed = urlparse(sub_url)
+                # Marzban already returns a complete URL — keep it untouched
+                if parsed.scheme and parsed.netloc:
+                    return sub_url
+                path = sub_url if sub_url.startswith("/") else "/" + sub_url
+                prefix = settings.subscription_url_prefix.rstrip("/")
+                return f"{prefix}{path}"
+
+        # Fallback: site proxy by username (works only for DB-registered subs)
         if settings.use_site_subscription and settings.site_domain:
             return f"{settings.site_domain.rstrip('/')}/sub/{username}"
-
-        user = await self.get_user(username)
-        if not user:
-            return None
-        sub_url = user.get("subscription_url", "")
-        if sub_url:
-            # If Marzban returns a full URL (e.g. http://your-server-ip:8000/sub/...), extract the path
-            from urllib.parse import urlparse
-            parsed = urlparse(sub_url)
-            path = parsed.path if (parsed.scheme and parsed.netloc) else sub_url
-            
-            prefix = settings.subscription_url_prefix.rstrip('/')
-            if not path.startswith('/'):
-                path = '/' + path
-            return f"{prefix}{path}"
         return None
 
     # ── System ───────────────────────────────────────────────

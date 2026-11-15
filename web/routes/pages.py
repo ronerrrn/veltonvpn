@@ -69,10 +69,15 @@ async def subscription_page(request: Request, q: Optional[str] = None):
             traffic_percent = min(100, int((used_traffic / limit_traffic * 100))) if limit_traffic > 0 else 0
             days_left = max(0, (expires_at - datetime.utcnow()).days) if expires_at else 0
 
-            # Sub URL
-            sub_url = sub.subscription_url or f"{settings.subscription_url_prefix}/sub/{sub.marzban_username}"
-            if settings.use_site_subscription and settings.site_domain:
-                sub_url = f"{settings.site_domain}/sub/{sub.marzban_username}"
+            # Sub URL — prefer the real token-based link returned by Marzban
+            sub_url = sub.subscription_url or ""
+            marzban_sub_url = ((marzban_user or {}).get("subscription_url") or "").strip()
+            if marzban_sub_url.startswith(("http://", "https://")):
+                sub_url = marzban_sub_url
+            elif marzban_sub_url:
+                sub_url = f"{settings.subscription_url_prefix.rstrip('/')}/{marzban_sub_url.lstrip('/')}"
+            if not sub_url:
+                sub_url = f"{settings.subscription_url_prefix.rstrip('/')}/sub/{sub.marzban_username}"
 
             sub_data = {
                 "sub": sub,

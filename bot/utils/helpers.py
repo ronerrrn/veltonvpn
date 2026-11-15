@@ -61,20 +61,48 @@ def escape_md(text: str) -> str:
 
 
 def format_subscription_url(raw_url: Optional[str]) -> str:
-    """Format and normalize subscription URL to use domain prefix."""
+    """Format and normalize subscription URL.
+
+    A complete link (as returned by Marzban) is kept untouched; only relative
+    paths are prefixed with SUBSCRIPTION_URL_PREFIX.
+    """
     if not raw_url:
         return ""
     from bot.config import settings
     from urllib.parse import urlparse
 
-    prefix = settings.subscription_url_prefix.rstrip("/")
+    raw_url = raw_url.strip()
     parsed = urlparse(raw_url)
     if parsed.scheme and parsed.netloc:
-        path = parsed.path
-    else:
-        path = raw_url
+        return raw_url
 
-    if not path.startswith("/"):
-        path = "/" + path
+    prefix = settings.subscription_url_prefix.rstrip("/")
+    path = raw_url if raw_url.startswith("/") else "/" + raw_url
     return f"{prefix}{path}"
+
+
+async def resolve_subscription_url(sub) -> str:
+    """Return a working token-based subscription link for a DB subscription.
+
+    Older records store a username-based link (``/sub/<marzban_username>``).
+    Such a link is replaced with the real Marzban link and saved back to the DB.
+    """
+    from urllib.parse import urlparse
+
+    from bot.database import crud
+    from bot.services.marzban import marzban
+
+    raw = (sub.subscription_url or "").strip()
+    path = urlparse(raw).path if urlparse(raw).scheme else raw
+
+    username_path = f"/sub/{sub.marzban_username}"
+    is_username_link = path.rstrip("/") == username_path.rstrip("/")
+
+    if sub.marzban_username and (not raw or is_username_link):
+        fresh = await marzban.get_subscription_url(sub.marzban_username)
+        if fresh and f"/sub/{sub.marzban_username}" not in fresh:
+            await crud.update_subscription_url(sub.id, fresh)
+            return format_subscription_url(fresh)
+
+    return format_subscription_url(raw)
 
