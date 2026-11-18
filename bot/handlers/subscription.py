@@ -440,7 +440,7 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
     except Exception as e:
         logger.error(f"Promo activation error: {e}")
         await message.answer(
-            f"❌ Ошибка активации промокода. Обратись в поддержку: @geupx\n"
+            f"❌ Ошибка активации промокода. Обратись в поддержку: @sidneyvpn\n"
             f"Код: <code>{code}</code>",
             parse_mode="HTML",
             reply_markup=main_menu_kb(),
@@ -540,7 +540,7 @@ async def _activate_vpn(
         logger.error(f"Velton activation error for {telegram_id}: {e}")
         await message.answer(
             "❌ <b>Ошибка активации.</b>\n\n"
-            "Напишите в поддержку — @geupx\n"
+            "Напишите в поддержку — @sidneyvpn\n"
             f"Ваш ID: <code>{telegram_id}</code>",
             parse_mode="HTML",
             reply_markup=main_menu_kb(),

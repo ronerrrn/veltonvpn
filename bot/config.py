@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     price_12_months_rub: int = 1599
 
     # Links
-    support_chat_url: str = "https://t.me/geupx"
+    support_chat_url: str = "https://t.me/sidneyvpn"
     channel_url: str = "https://t.me/veltonww"
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}

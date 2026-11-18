@@ -293,8 +293,8 @@ async def submit_server_request(req: ServerLeaseRequest):
     return {
         "success": True,
         "request_id": saved.id,
-        "manager_contact": "@geupx",
-        "manager_url": "https://t.me/geupx",
+        "manager_contact": "@sidneyvpn",
+        "manager_url": "https://t.me/sidneyvpn",
         "message": "Заявка успешно отправлена! Менеджер свяжется с вами в Telegram.",
     }
 

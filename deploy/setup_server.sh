@@ -285,7 +285,7 @@ PRICE_3_MONTHS_RUB=500
 PRICE_6_MONTHS_RUB=899
 PRICE_12_MONTHS_RUB=1599
 
-SUPPORT_CHAT_URL=https://t.me/geupx
+SUPPORT_CHAT_URL=https://t.me/sidneyvpn
 CHANNEL_URL=https://t.me/veltonww
 ENV_EOF
 
