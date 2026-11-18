@@ -58,8 +58,7 @@ async def cmd_admin(message: Message) -> None:
         return
 
     await message.answer(
-        "🔧 <b>Админ-панель VelTon VPN</b>\nнюхай быстрее!\n"
-        "Выбери действие 👇",
+        "🔧 <b>Админ-панель VelTon VPN</b>\n\nНюхай быстрее!\n\nВыбери действие 👇",
         reply_markup=admin_kb(),
         parse_mode="HTML",
     )
