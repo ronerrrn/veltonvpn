@@ -1,6 +1,6 @@
 """VelTon VPN Bot — Inline Keyboards."""
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 from bot.config import PLANS, settings
 
@@ -10,11 +10,18 @@ from bot.config import PLANS, settings
 # ═══════════════════════════════════════════════════════════════
 
 def main_menu_kb() -> InlineKeyboardMarkup:
+    base_url = settings.site_domain.rstrip("/")
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="🛒 Оформить подписку", callback_data="buy"),
-                InlineKeyboardButton(text="👤 Мой профиль", callback_data="profile"),
+                InlineKeyboardButton(
+                    text="🛒 Оплатить подписку",
+                    web_app=WebAppInfo(url=f"{base_url}/app?tab=pay"),
+                ),
+                InlineKeyboardButton(
+                    text="👤 Мой профиль ",
+                    web_app=WebAppInfo(url=f"{base_url}/app"),
+                ),
             ],
             [
                 InlineKeyboardButton(text="📊 Моя подписка", callback_data="my_sub"),
@@ -28,9 +35,10 @@ def main_menu_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_activate"),
             ],
             [
-                InlineKeyboardButton(text="ℹ️ О сервисе",callback_data="about" ),
+                InlineKeyboardButton(text="ℹ️ О сервисе", callback_data="about"),
             ],
         ]
+    
     )
 
 
