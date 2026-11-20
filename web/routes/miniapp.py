@@ -1,0 +1,410 @@
+"""VelTon — Telegram Mini App API routes."""
+
+from datetime import datetime, timedelta
+import hashlib
+import hmac
+import json
+from typing import Any, Dict, List, Optional
+from urllib.parse import parse_qsl
+
+import aiohttp
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from pydantic import BaseModel
+
+from bot.config import PLANS, get_total_traffic_bytes, settings
+from bot.database import crud
+from bot.services.marzban import marzban
+from bot.services.payment import cryptobot
+from bot.utils.helpers import generate_vpn_username
+
+router = APIRouter(prefix="/api/miniapp", tags=["miniapp"])
+
+METHOD_LABELS = {
+    "stars": "Telegram Stars",
+    "cryptobot": "CryptoBot",
+    "crypto": "Криптовалюта",
+    "sbp": "СБП",
+    "card": "Банковская карта",
+    "rub": "СБП / Карта",
+}
+
+
+class CreatePaymentRequest(BaseModel):
+    plan_key: str
+    method: str  # "sbp", "card", "stars", "cryptobot"
+
+
+class CheckCryptoRequest(BaseModel):
+    payment_id: int
+    invoice_id: str
+    plan_key: str
+
+
+def verify_telegram_init_data(
+    x_telegram_init_data: str = Header(default="", alias="X-Telegram-Init-Data"),
+) -> Dict[str, Any]:
+    """Проверка подписи Telegram WebApp initData через BOT_TOKEN."""
+    if not x_telegram_init_data:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Откройте приложение внутри Telegram",
+        )
+
+    if not settings.bot_token:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="BOT_TOKEN не задан в .env",
+        )
+
+    parsed = dict(parse_qsl(x_telegram_init_data, keep_blank_values=True))
+    received_hash = parsed.pop("hash", None)
+    if not received_hash:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Отсутствует подпись Telegram",
+        )
+
+    data_check_string = "\n".join(
+        f"{k}={v}" for k, v in sorted(parsed.items())
+    )
+    secret_key = hmac.new(
+        b"WebAppData",
+        settings.bot_token.encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    calculated_hash = hmac.new(
+        secret_key,
+        data_check_string.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+    if not hmac.compare_digest(calculated_hash, received_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверная подпись Telegram",
+        )
+
+    user_raw = parsed.get("user")
+    if not user_raw:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Данные пользователя не найдены",
+        )
+
+    try:
+        return json.loads(user_raw)
+    except json.JSONDecodeError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ошибка чтения данных пользователя",
+        )
+
+
+def _format_amount(amount: float, currency: str) -> str:
+    cur = (currency or "").upper()
+    if cur == "RUB":
+        return f"{int(amount):,} ₽".replace(",", " ")
+    if cur in ("XTR", "STARS"):
+        return f"{int(amount)} ★"
+    if cur in ("USD", "USDT"):
+        return f"${amount:.2f}"
+    return f"{amount} {cur}".strip()
+
+
+async def _activate_subscription_from_miniapp(
+    telegram_id: int,
+    plan_key: str,
+    tg_username: Optional[str] = None,
+) -> None:
+    """Создать или продлить подписку в Marzban и БД после оплаты из Mini App."""
+    plan = PLANS[plan_key]
+    total_traffic = get_total_traffic_bytes(plan_key)
+    existing = await crud.get_active_subscription(telegram_id)
+
+    if existing:
+        await marzban.extend_user(
+            username=existing.marzban_username,
+            extra_days=plan["days"],
+            extra_traffic_bytes=total_traffic,
+        )
+        now = datetime.utcnow()
+        base_date = max(existing.expires_at or now, now)
+        new_expires = base_date + timedelta(days=plan["days"])
+        await crud.set_subscription_expiry(existing.id, new_expires)
+        await crud.update_subscription_status(existing.id, "active")
+
+        sub_url = await marzban.get_subscription_url(existing.marzban_username)
+        if sub_url and sub_url != existing.subscription_url:
+            await crud.update_subscription_url(existing.id, sub_url)
+        return
+
+    vpn_username = generate_vpn_username(telegram_id, tg_username)
+    await marzban.create_user(
+        username=vpn_username,
+        days=plan["days"],
+        traffic_bytes=total_traffic,
+        note="VelTon",
+    )
+    sub_url = await marzban.get_subscription_url(vpn_username)
+    expires_at = datetime.utcnow() + timedelta(days=plan["days"])
+
+    await crud.create_subscription(
+        telegram_id=telegram_id,
+        marzban_username=vpn_username,
+        plan_key=plan_key,
+        subscription_url=sub_url or "",
+        traffic_limit_bytes=total_traffic,
+        expires_at=expires_at,
+    )
+
+
+@router.get("/me")
+async def get_miniapp_profile(
+    tg_user: Dict[str, Any] = Depends(verify_telegram_init_data),
+):
+    """Профиль, активная подписка, трафик Marzban, рефералка и история платежей."""
+    tg_id = int(tg_user["id"])
+    username = tg_user.get("username")
+    first_name = tg_user.get("first_name") or "Пользователь"
+    last_name = tg_user.get("last_name")
+
+    user = await crud.get_or_create_user(
+        telegram_id=tg_id,
+        username=username,
+        first_name=first_name,
+        last_name=last_name,
+        language_code=tg_user.get("language_code") or "ru",
+    )
+
+    referrals_count = await crud.count_referrals(tg_id)
+    sub = await crud.get_active_subscription(tg_id)
+
+    sub_payload: Dict[str, Any] = {
+        "isActive": False,
+        "daysLeft": 0,
+        "expiresAt": "",
+        "planName": "Нет тарифа",
+        "devicesLimit": 3,
+        "usedGb": 0,
+        "limitGb": settings.default_traffic_limit_gb,
+        "subUrl": "",
+    }
+
+    if sub:
+        marzban_user = None
+        try:
+            marzban_user = await marzban.get_user(sub.marzban_username)
+        except Exception:
+            pass
+
+        used_bytes = 0
+        limit_bytes = sub.traffic_limit_bytes or (
+            settings.default_traffic_limit_gb * 1024**3
+        )
+        expires_at = sub.expires_at
+
+        if marzban_user:
+            used_bytes = marzban_user.get("used_traffic", 0) or 0
+            if marzban_user.get("data_limit"):
+                limit_bytes = marzban_user["data_limit"]
+            if marzban_user.get("expire"):
+                expires_at = datetime.fromtimestamp(marzban_user["expire"])
+
+        now = datetime.utcnow()
+        days_left = max(0, (expires_at - now).days) if expires_at else 0
+        is_active = sub.status == "active" and (expires_at is None or expires_at > now)
+
+        sub_url = sub.subscription_url or ""
+        marzban_sub_url = ((marzban_user or {}).get("subscription_url") or "").strip()
+        if marzban_sub_url.startswith(("http://", "https://")):
+            sub_url = marzban_sub_url
+        elif marzban_sub_url:
+            sub_url = (
+                f"{settings.subscription_url_prefix.rstrip('/')}/"
+                f"{marzban_sub_url.lstrip('/')}"
+            )
+        if not sub_url:
+            sub_url = (
+                f"{settings.subscription_url_prefix.rstrip('/')}/sub/"
+                f"{sub.marzban_username}"
+            )
+
+        plan_info = PLANS.get(sub.plan_key, {})
+        sub_payload = {
+            "isActive": is_active,
+            "daysLeft": days_left,
+            "expiresAt": expires_at.strftime("%d.%m.%Y") if expires_at else "Бессрочно",
+            "planName": plan_info.get("name", sub.plan_key),
+            "devicesLimit": 3,
+            "usedGb": round(used_bytes / (1024**3), 2),
+            "limitGb": max(1, round(limit_bytes / (1024**3))),
+            "subUrl": sub_url,
+        }
+
+    raw_payments = await crud.get_payments(tg_id)
+    payments_payload: List[Dict[str, str]] = []
+    for p in raw_payments:
+        if p.status != "paid":
+            continue
+        plan_name = PLANS.get(p.plan_key, {}).get("name", p.plan_key)
+        payments_payload.append(
+            {
+                "title": f"Тариф «{plan_name}»",
+                "date": p.created_at.strftime("%d.%m.%Y") if p.created_at else "—",
+                "method": METHOD_LABELS.get(p.method, p.method),
+                "amount": _format_amount(p.amount, p.currency),
+            }
+        )
+        if len(payments_payload) >= 20:
+            break
+
+    plans_payload = [
+        {
+            "key": key,
+            "name": data["name"],
+            "days": data["days"],
+            "trafficGb": data["traffic_gb"],
+            "rub": int(data["rub"]),
+            "stars": int(data["stars"]),
+            "usd": float(data["usd"]),
+        }
+        for key, data in PLANS.items()
+    ]
+
+    display_name = f"@{username}" if username else first_name
+    ref_code = user.referral_code or str(tg_id)
+
+    return {
+        "user": {
+            "id": tg_id,
+            "name": display_name,
+            "avatarLetter": first_name[0].upper(),
+            "referralUrl": f"https://t.me/VelTonVPN_bot?start=ref_{ref_code}",
+            "referralsCount": referrals_count,
+        },
+        "subscription": sub_payload,
+        "payments": payments_payload,
+        "plans": plans_payload,
+        "supportUrl": settings.support_chat_url,
+    }
+
+
+@router.post("/pay")
+async def create_miniapp_payment(
+    req: CreatePaymentRequest,
+    tg_user: Dict[str, Any] = Depends(verify_telegram_init_data),
+):
+    """Создать платёж из Telegram Mini App."""
+    if req.plan_key not in PLANS:
+        raise HTTPException(status_code=400, detail="Неизвестный тариф")
+
+    tg_id = int(tg_user["id"])
+    plan = PLANS[req.plan_key]
+    existing_sub = await crud.get_active_subscription(tg_id)
+    action = "extend" if existing_sub else "buy"
+
+    # 1. Telegram Stars (открывается прямо поверх Mini App)
+    if req.method == "stars":
+        payment = await crud.create_payment(
+            telegram_id=tg_id,
+            plan_key=req.plan_key,
+            method="stars",
+            amount=plan["stars"],
+            currency="XTR",
+        )
+        api_url = f"https://api.telegram.org/bot{settings.bot_token}/createInvoiceLink"
+        payload = {
+            "title": f"VelTon — {plan['name']}",
+            "description": f"Подписка VelTon на {plan['name']}. 500 GB/мес, до 3 устройств.",
+            "payload": f"{payment.id}:{action}:{req.plan_key}",
+            "provider_token": "",
+            "currency": "XTR",
+            "prices": [{"label": plan["name"], "amount": int(plan["stars"])}],
+        }
+        async with aiohttp.ClientSession() as session:
+            async with session.post(api_url, json=payload) as resp:
+                data = await resp.json()
+                if not data.get("ok"):
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Ошибка Telegram Stars: {data.get('description')}",
+                    )
+                return {
+                    "mode": "invoice",
+                    "url": data["result"],
+                    "payment_id": payment.id,
+                }
+
+    # 2. CryptoBot (USDT)
+    if req.method == "cryptobot":
+        invoice = await cryptobot.create_invoice(
+            telegram_id=tg_id,
+            plan_key=req.plan_key,
+        )
+        return {
+            "mode": "crypto",
+            "url": invoice["pay_url"],
+            "invoice_id": str(invoice["invoice_id"]),
+            "payment_id": invoice["payment_id"],
+            "plan_key": req.plan_key,
+        }
+
+    # 3. Оплата через СБП (заготовка — добавишь свой шлюз позже)
+    if req.method == "sbp":
+        pay_url = ""  # <-- Сюда подставишь ссылку на оплату СБП
+
+        if not pay_url:
+            raise HTTPException(
+                status_code=501,
+                detail="Оплата через СБП временно недоступна. Используй Stars или CryptoBot.",
+            )
+
+        return {
+            "mode": "redirect",
+            "url": pay_url,
+        }
+
+    # 4. Оплата банковской картой РФ (заготовка — добавишь свой шлюз позже)
+    if req.method == "card":
+        pay_url = ""  # <-- Сюда подставишь ссылку на оплату картой
+
+        if not pay_url:
+            raise HTTPException(
+                status_code=501,
+                detail="Оплата картой временно недоступна. Используй Stars или CryptoBot.",
+            )
+
+        return {
+            "mode": "redirect",
+            "url": pay_url,
+        }
+
+    raise HTTPException(status_code=400, detail="Неизвестный способ оплаты")
+
+
+@router.post("/check-crypto")
+async def check_miniapp_crypto_payment(
+    req: CheckCryptoRequest,
+    tg_user: Dict[str, Any] = Depends(verify_telegram_init_data),
+):
+    """Проверить статус счёта CryptoBot и активировать подписку."""
+    tg_id = int(tg_user["id"])
+    payment = await crud.get_payment_by_id(req.payment_id)
+
+    if not payment or payment.telegram_id != tg_id:
+        raise HTTPException(status_code=404, detail="Платёж не найден")
+
+    if payment.status == "paid":
+        return {"paid": True, "message": "Подписка уже активирована"}
+
+    is_paid = await cryptobot.is_invoice_paid(req.invoice_id)
+    if not is_paid:
+        return {"paid": False, "message": "Оплата ещё не поступила. Попробуй через несколько секунд."}
+
+    await crud.update_payment_status(payment.id, status="paid")
+    await _activate_subscription_from_miniapp(
+        telegram_id=tg_id,
+        plan_key=payment.plan_key,
+        tg_username=tg_user.get("username"),
+    )
+    return {"paid": True, "message": "Оплата подтверждена! Подписка активна."}

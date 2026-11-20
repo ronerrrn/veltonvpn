@@ -36,6 +36,19 @@ async def home_page(request: Request):
             "is_admin": bool(get_current_admin(request)),
         },
     )
+@router.get("/app", response_class=HTMLResponse)
+async def miniapp_page(request: Request):
+    """Telegram Mini App page."""
+    templates = request.app.state.templates
+    return templates.TemplateResponse(
+        request=request,
+        name="miniapp.html",
+        context={
+            "plans": PLANS,
+            "support_url": settings.support_chat_url,
+            "bot_username": "VelTonVPN_bot",
+        },
+    )
 
 
 @router.get("/subscription", response_class=HTMLResponse)
