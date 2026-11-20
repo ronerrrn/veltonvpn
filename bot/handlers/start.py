@@ -37,6 +37,7 @@ HELP_TEXT = """
 /sub — Моя подписка
 /profile — Мой профиль
 /promo — Активировать промокод
+/paysupport — Поддержка по оплате
 /howto — Инструкция по подключению
 
 👨‍💻 <b>Поддержка:</b>
@@ -57,6 +58,7 @@ BOT_COMMANDS = [
     BotCommand(command="profile", description="👤 Мой профиль"),
     BotCommand(command="promo", description="🎟 Активировать промокод"),
     BotCommand(command="howto", description="📱 Инструкция подключения"),
+    BotCommand(command="paysupport", description="💳 Поддержка по оплате"),
     BotCommand(command="admin", description="🔧 Админ-панель"),
 ]
 
@@ -94,6 +96,36 @@ async def cmd_start(message: Message) -> None:
 async def cmd_help(message: Message) -> None:
     """Handle /help command."""
     await message.answer(HELP_TEXT, reply_markup=main_menu_kb(), parse_mode="HTML")
+
+
+@router.message(Command("paysupport"))
+async def cmd_paysupport(message: Message) -> None:
+    """Handle /paysupport — required by Telegram for bots accepting Stars."""
+    if not message.from_user:
+        return
+
+    manager = settings.support_chat_url.rstrip("/").rsplit("/", 1)[-1].strip()
+    if manager:
+        support_line = f"напиши нашему менеджеру @{manager}."
+        support_footer = f"Поддержка: @{manager}"
+    else:
+        support_line = "напиши в поддержку через меню «О сервисе»."
+        support_footer = "Поддержка: меню «О сервисе»"
+
+    text = (
+        "💳 <b>Поддержка по оплате</b>\n\n"
+        f"Если платёж не прошёл, списался дважды или нужен возврат — {support_line}\n\n"
+        "В обращении укажи:\n"
+        "• Дату и сумму платежа\n"
+        "• Тариф и способ оплаты (Telegram Stars / CryptoBot)\n\n"
+        "<b>Возврат по правилам сервиса:</b>\n"
+        "• Запрос принимается в течение 24 часов с момента первой оплаты, "
+        "если сервис объективно не работает и поддержка не смогла решить проблему.\n"
+        "• Заявка рассматривается до 3 рабочих дней.\n"
+        "• Оплата Stars возвращается на тот же аккаунт Telegram.\n\n"
+        f"{support_footer}"
+    )
+    await message.answer(text, reply_markup=main_menu_kb(), parse_mode="HTML")
 
 
 @router.message(Command("buy"))
