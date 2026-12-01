@@ -43,22 +43,22 @@ class Settings(BaseSettings):
     subscription_url_prefix: str = "https://localhost:8443"
 
     # Pricing — Telegram Stars
-    price_1_month_stars: int = 120
-    price_3_months_stars: int = 310
-    price_6_months_stars: int = 540
-    price_12_months_stars: int = 900
+    price_1_month_stars: int = 85
+    price_3_months_stars: int = 210
+    price_6_months_stars: int = 365
+    price_12_months_stars: int = 610
 
     # Pricing — USD (CryptoBot)
-    price_1_month_usd: Decimal = Decimal("2.50")
-    price_3_months_usd: Decimal = Decimal("6.10")
-    price_6_months_usd: Decimal = Decimal("11.00")
-    price_12_months_usd: Decimal = Decimal("19.50")
+    price_1_month_usd: Decimal = Decimal("1.69")
+    price_3_months_usd: Decimal = Decimal("4.19")
+    price_6_months_usd: Decimal = Decimal("7.49")
+    price_12_months_usd: Decimal = Decimal("13.49")
 
     # Pricing — RUB
-    price_1_month_rub: int = 200
-    price_3_months_rub: int = 500
-    price_6_months_rub: int = 899
-    price_12_months_rub: int = 1599
+    price_1_month_rub: int = 135
+    price_3_months_rub: int = 339
+    price_6_months_rub: int = 609
+    price_12_months_rub: int = 1079
 
     # Links
     support_chat_url: str = "https://t.me/sidneyvpn"
