@@ -1,6 +1,6 @@
 """VelTon — Telegram Mini App API routes."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
 import hashlib
 import hmac
 import json
@@ -11,11 +11,12 @@ import aiohttp
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel
 
-from bot.config import PLANS, get_total_traffic_bytes, settings
+from bot.config import PLANS, settings
 from bot.database import crud
+from bot.services.activation import activate_subscription
 from bot.services.marzban import marzban
 from bot.services.payment import cryptobot
-from bot.utils.helpers import generate_vpn_username
+from bot.services.platega import platega, transaction_matches_payment
 
 router = APIRouter(prefix="/api/miniapp", tags=["miniapp"])
 
@@ -24,6 +25,7 @@ METHOD_LABELS = {
     "cryptobot": "CryptoBot",
     "crypto": "Криптовалюта",
     "sbp": "СБП",
+    "platega_sbp": "СБП",
     "card": "Банковская карта",
     "rub": "СБП / Карта",
 }
@@ -38,6 +40,10 @@ class CheckCryptoRequest(BaseModel):
     payment_id: int
     invoice_id: str
     plan_key: str
+
+
+class CheckPlategaRequest(BaseModel):
+    payment_id: int
 
 
 def verify_telegram_init_data(
@@ -117,44 +123,10 @@ async def _activate_subscription_from_miniapp(
     tg_username: Optional[str] = None,
 ) -> None:
     """Создать или продлить подписку в Marzban и БД после оплаты из Mini App."""
-    plan = PLANS[plan_key]
-    total_traffic = get_total_traffic_bytes(plan_key)
-    existing = await crud.get_active_subscription(telegram_id)
-
-    if existing:
-        await marzban.extend_user(
-            username=existing.marzban_username,
-            extra_days=plan["days"],
-            extra_traffic_bytes=total_traffic,
-        )
-        now = datetime.utcnow()
-        base_date = max(existing.expires_at or now, now)
-        new_expires = base_date + timedelta(days=plan["days"])
-        await crud.set_subscription_expiry(existing.id, new_expires)
-        await crud.update_subscription_status(existing.id, "active")
-
-        sub_url = await marzban.get_subscription_url(existing.marzban_username)
-        if sub_url and sub_url != existing.subscription_url:
-            await crud.update_subscription_url(existing.id, sub_url)
-        return
-
-    vpn_username = generate_vpn_username(telegram_id, tg_username)
-    await marzban.create_user(
-        username=vpn_username,
-        days=plan["days"],
-        traffic_bytes=total_traffic,
-        note="VelTon",
-    )
-    sub_url = await marzban.get_subscription_url(vpn_username)
-    expires_at = datetime.utcnow() + timedelta(days=plan["days"])
-
-    await crud.create_subscription(
+    await activate_subscription(
         telegram_id=telegram_id,
-        marzban_username=vpn_username,
         plan_key=plan_key,
-        subscription_url=sub_url or "",
-        traffic_limit_bytes=total_traffic,
-        expires_at=expires_at,
+        tg_username=tg_username,
     )
 
 
@@ -349,35 +321,40 @@ async def create_miniapp_payment(
             "plan_key": req.plan_key,
         }
 
-    # 3. Оплата через СБП (заготовка — добавишь свой шлюз позже)
+    # 3. СБП через Platega
     if req.method == "sbp":
-        pay_url = ""  # <-- Сюда подставишь ссылку на оплату СБП
-
-        if not pay_url:
+        if not platega.enabled:
             raise HTTPException(
                 status_code=501,
                 detail="Оплата через СБП временно недоступна. Используй Stars или CryptoBot.",
             )
 
-        return {
-            "mode": "redirect",
-            "url": pay_url,
-        }
-
-    # 4. Оплата банковской картой РФ (заготовка — добавишь свой шлюз позже)
-    if req.method == "card":
-        pay_url = ""  # <-- Сюда подставишь ссылку на оплату картой
-
-        if not pay_url:
-            raise HTTPException(
-                status_code=501,
-                detail="Оплата картой временно недоступна. Используй Stars или CryptoBot.",
+        try:
+            result = await platega.create_payment(
+                telegram_id=tg_id,
+                plan_key=req.plan_key,
+                tg_username=tg_user.get("username"),
             )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Не удалось создать платёж: {exc}",
+            ) from exc
 
         return {
-            "mode": "redirect",
-            "url": pay_url,
+            "mode": "sbp",
+            "url": result["pay_url"],
+            "payment_id": result["payment_id"],
+            "plan_key": req.plan_key,
+            "expires_in": result["expires_in"],
         }
+
+    # 4. Оплата банковской картой РФ (Platega: карты пока не подключены)
+    if req.method == "card":
+        raise HTTPException(
+            status_code=501,
+            detail="Оплата картой пока недоступна. Используй СБП, Stars или CryptoBot.",
+        )
 
     raise HTTPException(status_code=400, detail="Неизвестный способ оплаты")
 
@@ -408,3 +385,51 @@ async def check_miniapp_crypto_payment(
         tg_username=tg_user.get("username"),
     )
     return {"paid": True, "message": "Оплата подтверждена! Подписка активна."}
+
+
+@router.post("/check-platega")
+async def check_miniapp_platega_payment(
+    req: CheckPlategaRequest,
+    tg_user: Dict[str, Any] = Depends(verify_telegram_init_data),
+):
+    """Проверить статус платежа Platega, если колбэк задержался."""
+    tg_id = int(tg_user["id"])
+    payment = await crud.get_payment_by_id(req.payment_id)
+
+    if not payment or payment.telegram_id != tg_id:
+        raise HTTPException(status_code=404, detail="Платёж не найден")
+
+    if payment.status == "paid":
+        return {"paid": True, "message": "Подписка уже активирована"}
+
+    transaction_id = payment.external_id
+    if not transaction_id:
+        raise HTTPException(status_code=400, detail="У платежа нет ID транзакции")
+
+    try:
+        data = await platega.get_transaction(transaction_id)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Не удалось проверить платёж: {exc}",
+        ) from exc
+
+    status = str(data.get("status") or "").upper()
+
+    if status == "CONFIRMED":
+        if not transaction_matches_payment(payment, data):
+            raise HTTPException(
+                status_code=409,
+                detail="Данные платежа не совпадают. Обратись в поддержку.",
+            )
+        await platega.apply_status(payment.id, status, transaction_id)
+        return {"paid": True, "message": "Оплата подтверждена! Подписка активна."}
+
+    if status in ("CANCELED", "EXPIRED", "FAILED"):
+        await crud.update_payment_status(payment.id, status="canceled")
+        return {"paid": False, "message": "Платёж отменён или истёк. Попробуй снова."}
+
+    return {
+        "paid": False,
+        "message": "Оплата ещё не поступила. Подожди немного и проверь снова.",
+    }

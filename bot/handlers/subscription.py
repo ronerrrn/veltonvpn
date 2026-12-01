@@ -6,7 +6,14 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, LabeledPrice, Message, PreCheckoutQuery
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    LabeledPrice,
+    Message,
+    PreCheckoutQuery,
+)
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
@@ -20,6 +27,7 @@ from bot.keyboards.inline import (
 )
 from bot.services.marzban import marzban
 from bot.services.payment import cryptobot
+from bot.services.platega import platega, transaction_matches_payment
 from bot.utils.helpers import (
     format_bytes,
     format_remaining_time,
@@ -277,17 +285,155 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
 
 
 # ═══════════════════════════════════════════════════════════════
-#  RUB PAYMENT (temporarily unavailable)
+#  RUB PAYMENT (Platega / SBP)
 # ═══════════════════════════════════════════════════════════════
 
 @router.callback_query(F.data.startswith("pay:rub:"))
 async def pay_with_rub(callback: CallbackQuery) -> None:
-    """Ruble payment — temporarily unavailable."""
-    await callback.answer(
-        "💳 Оплата рублями временно недоступна.\n"
-        "Используй Telegram Stars или CryptoBot.",
-        show_alert=True,
+    """Create an SBP payment link via Platega."""
+    parts = callback.data.split(":")  # type: ignore[union-attr]
+    if len(parts) < 4:
+        await callback.answer("❌ Неизвестный тариф", show_alert=True)
+        return
+
+    action = parts[2]
+    plan_key = parts[3]
+
+    if plan_key not in PLANS:
+        await callback.answer("❌ Неизвестный тариф", show_alert=True)
+        return
+
+    if not platega.enabled:
+        await callback.answer(
+            "💳 Оплата рублями временно недоступна.\n"
+            "Используй Telegram Stars или CryptoBot.",
+            show_alert=True,
+        )
+        return
+
+    plan = PLANS[plan_key]
+    try:
+        result = await platega.create_payment(
+            telegram_id=callback.from_user.id,
+            plan_key=plan_key,
+            tg_username=callback.from_user.username,
+        )
+    except Exception as exc:
+        logger.error(f"Platega payment creation error: {exc}")
+        await callback.answer(
+            "❌ Не удалось создать платёж. Попробуй позже или выбери Stars / CryptoBot.",
+            show_alert=True,
+        )
+        return
+
+    text = (
+        "💳 <b>Оплата через СБП</b>\n\n"
+        f"Тариф: {plan['emoji']} {plan['name']}\n"
+        f"Сумма: <b>{result['amount']} ₽</b>\n\n"
+        "Нажми «Перейти к оплате» — откроется страница с QR-кодом "
+        "или ссылкой для банковского приложения.\n\n"
+        "После оплаты подписка активируется автоматически, "
+        "бот пришлёт ссылку на подключение."
     )
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=f"💳 Перейти к оплате {result['amount']} ₽",
+                    url=result["pay_url"],
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🔄 Проверить оплату",
+                    callback_data=f"check_rub:{result['payment_id']}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="◀️ Назад",
+                    callback_data=f"plan:{action}:{plan_key}",
+                )
+            ],
+        ]
+    )
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=keyboard, parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("check_rub:"))
+async def check_rub_payment(callback: CallbackQuery) -> None:
+    """Check an SBP payment manually if the callback was delayed."""
+    parts = callback.data.split(":")  # type: ignore[union-attr]
+    if len(parts) < 2:
+        await callback.answer("❌ Некорректный платёж", show_alert=True)
+        return
+
+    try:
+        payment_id = int(parts[1])
+    except ValueError:
+        await callback.answer("❌ Некорректный платёж", show_alert=True)
+        return
+
+    payment = await crud.get_payment_by_id(payment_id)
+    if not payment or payment.telegram_id != callback.from_user.id:
+        await callback.answer("❌ Платёж не найден", show_alert=True)
+        return
+
+    if payment.status == "paid":
+        await callback.answer("✅ Подписка уже активирована", show_alert=True)
+        return
+
+    transaction_id = payment.external_id
+    if not transaction_id:
+        await callback.answer("❌ У платежа нет ID транзакции", show_alert=True)
+        return
+
+    try:
+        data = await platega.get_transaction(transaction_id)
+        status = str(data.get("status") or "").upper()
+
+        if status == "CONFIRMED":
+            if not transaction_matches_payment(payment, data):
+                logger.error(
+                    f"Platega transaction {transaction_id} does not match payment #{payment.id}"
+                )
+                await callback.answer(
+                    "❌ Данные платежа не совпадают. Обратись в поддержку.",
+                    show_alert=True,
+                )
+                return
+
+            await platega.apply_status(payment.id, status, transaction_id)
+            await callback.message.edit_text(  # type: ignore[union-attr]
+                "✅ <b>Оплата получена!</b>\n\n"
+                "Подписка активирована, бот отправил ссылку на подключение.",
+                reply_markup=main_menu_kb(),
+                parse_mode="HTML",
+            )
+            await callback.answer("Оплата подтверждена", show_alert=True)
+            return
+
+        if status in ("CANCELED", "EXPIRED", "FAILED"):
+            await crud.update_payment_status(payment.id, status="canceled")
+            await callback.answer(
+                "❌ Платёж отменён или истёк. Попробуй создать новый.",
+                show_alert=True,
+            )
+            return
+
+        await callback.answer(
+            "⏳ Оплата ещё не поступила. Подожди немного и проверь снова.",
+            show_alert=True,
+        )
+    except Exception as exc:
+        logger.error(f"Platega status check error: {exc}")
+        await callback.answer(
+            "❌ Не удалось проверить платёж. Попробуй позже.",
+            show_alert=True,
+        )
 
 
 # ═══════════════════════════════════════════════════════════════

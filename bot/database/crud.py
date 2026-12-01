@@ -1,10 +1,10 @@
 """VelTon VPN Bot — CRUD operations."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional, List
 import secrets
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database import async_session
@@ -205,6 +205,54 @@ async def update_payment_status(
         await session.commit()
 
 
+async def update_payment_external_id(payment_id: int, external_id: str) -> None:
+    """Store the provider transaction id for a payment."""
+    async with async_session() as session:
+        await session.execute(
+            update(Payment)
+            .where(Payment.id == payment_id)
+            .values(external_id=external_id, updated_at=datetime.utcnow())
+        )
+        await session.commit()
+
+
+async def claim_payment_for_activation(
+    payment_id: int,
+    stale_after_seconds: int = 600,
+) -> bool:
+    """Atomically mark a payment as being activated.
+
+    The web callback and the bot's manual status check run in separate
+    processes, so a per-process asyncio lock is not enough. The conditional
+    UPDATE guarantees that only one of them activates the subscription.
+    A stale claim is releasable so a crashed worker cannot block a retry.
+    """
+    now = datetime.utcnow()
+    stale_before = now - timedelta(seconds=stale_after_seconds)
+    async with async_session() as session:
+        result = await session.execute(
+            update(Payment)
+            .where(Payment.id == payment_id)
+            .where(
+                or_(
+                    Payment.status.in_(("pending", "failed", "canceled")),
+                    and_(
+                        Payment.status == "processing",
+                        Payment.updated_at < stale_before,
+                    ),
+                )
+            )
+            .values(status="processing", updated_at=now)
+        )
+        await session.commit()
+        return result.rowcount == 1
+
+
+async def release_payment_claim(payment_id: int) -> None:
+    """Return a failed activation to the pending state for a retry."""
+    await update_payment_status(payment_id, status="pending")
+
+
 async def get_payment_by_id(payment_id: int) -> Optional[Payment]:
     async with async_session() as session:
         result = await session.execute(
@@ -369,6 +417,16 @@ async def set_subscription_expiry(sub_id: int, expires_at: datetime) -> None:
             update(Subscription)
             .where(Subscription.id == sub_id)
             .values(expires_at=expires_at, updated_at=datetime.utcnow())
+        )
+        await session.commit()
+
+
+async def update_subscription_plan(sub_id: int, plan_key: str) -> None:
+    async with async_session() as session:
+        await session.execute(
+            update(Subscription)
+            .where(Subscription.id == sub_id)
+            .values(plan_key=plan_key, updated_at=datetime.utcnow())
         )
         await session.commit()
 

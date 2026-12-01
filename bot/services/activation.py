@@ -1,0 +1,120 @@
+"""VelTon VPN — Subscription activation shared by bot and web payments."""
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Optional
+
+from bot.config import PLANS, get_total_traffic_bytes
+from bot.database import crud
+from bot.services.marzban import marzban
+from bot.utils.helpers import format_bytes, generate_vpn_username
+
+
+@dataclass
+class ActivationResult:
+    """Details of a created or extended subscription."""
+
+    created: bool
+    plan_key: str
+    plan_name: str
+    days: int
+    traffic_bytes: int
+    expires_at: datetime
+    subscription_url: str
+    marzban_username: str
+
+
+async def activate_subscription(
+    telegram_id: int,
+    plan_key: str,
+    tg_username: Optional[str] = None,
+) -> ActivationResult:
+    """Create a new subscription or extend the active one.
+
+    This is the single activation path used by all payment providers so a
+    successful payment always behaves the same regardless of where it was made.
+    """
+    plan = PLANS[plan_key]
+    total_traffic = get_total_traffic_bytes(plan_key)
+    existing = await crud.get_active_subscription(telegram_id)
+
+    if existing:
+        await marzban.extend_user(
+            username=existing.marzban_username,
+            extra_days=plan["days"],
+            extra_traffic_bytes=total_traffic,
+        )
+
+        now = datetime.utcnow()
+        base_date = max(existing.expires_at or now, now)
+        new_expires = base_date + timedelta(days=plan["days"])
+        await crud.set_subscription_expiry(existing.id, new_expires)
+        await crud.update_subscription_plan(existing.id, plan_key)
+        await crud.update_subscription_status(existing.id, "active")
+
+        sub_url = (
+            await marzban.get_subscription_url(existing.marzban_username)
+            or existing.subscription_url
+            or ""
+        )
+        if sub_url and sub_url != existing.subscription_url:
+            await crud.update_subscription_url(existing.id, sub_url)
+
+        return ActivationResult(
+            created=False,
+            plan_key=plan_key,
+            plan_name=plan["name"],
+            days=plan["days"],
+            traffic_bytes=total_traffic,
+            expires_at=new_expires,
+            subscription_url=sub_url,
+            marzban_username=existing.marzban_username,
+        )
+
+    vpn_username = generate_vpn_username(telegram_id, tg_username)
+    await marzban.create_user(
+        username=vpn_username,
+        days=plan["days"],
+        traffic_bytes=total_traffic,
+        note="VelTon",
+    )
+    sub_url = await marzban.get_subscription_url(vpn_username) or ""
+    expires_at = datetime.utcnow() + timedelta(days=plan["days"])
+
+    await crud.create_subscription(
+        telegram_id=telegram_id,
+        marzban_username=vpn_username,
+        plan_key=plan_key,
+        subscription_url=sub_url,
+        traffic_limit_bytes=total_traffic,
+        expires_at=expires_at,
+    )
+
+    return ActivationResult(
+        created=True,
+        plan_key=plan_key,
+        plan_name=plan["name"],
+        days=plan["days"],
+        traffic_bytes=total_traffic,
+        expires_at=expires_at,
+        subscription_url=sub_url,
+        marzban_username=vpn_username,
+    )
+
+
+def format_activation_message(result: ActivationResult) -> str:
+    """Human-readable Telegram message after a successful payment."""
+    title = "🎉 <b>Velton подключён!</b>" if result.created else "✅ <b>Подписка продлена!</b>"
+    lines = [
+        title,
+        "",
+        f"Тариф: {result.plan_name}",
+        f"📅 Действует до: {result.expires_at.strftime('%d.%m.%Y')}",
+        f"📊 Трафик: {format_bytes(result.traffic_bytes)}",
+        "",
+        "🔗 <b>Ссылка подписки</b> (скопируй и вставь в Happ):",
+        f"<code>{result.subscription_url}</code>",
+    ]
+    if result.created:
+        lines += ["", "📱 Нажми «📱 Инструкция», чтобы узнать, как подключить."]
+    return "\n".join(lines)

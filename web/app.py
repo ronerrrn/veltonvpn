@@ -9,7 +9,7 @@ from fastapi.templating import Jinja2Templates
 
 from bot.config import settings
 from bot.database import init_db
-from web.routes import api, miniapp, pages, sub_proxy
+from web.routes import api, miniapp, pages, platega, sub_proxy
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -42,6 +42,7 @@ app.include_router(pages.router)
 app.include_router(sub_proxy.router)
 app.include_router(api.router)
 app.include_router(miniapp.router)
+app.include_router(platega.router)
 
 
 

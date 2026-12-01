@@ -837,15 +837,7 @@
     <div class="method-item selected" data-method="sbp" onclick="selectMethod(this, 'sbp')">
       <div>
         <div class="method-title">СБП (Система быстрых платежей)</div>
-        <div class="method-sub">Мгновенная оплата через банк без комиссии</div>
-      </div>
-      <div class="radio-circle"></div>
-    </div>
-
-    <div class="method-item" data-method="card" onclick="selectMethod(this, 'card')">
-      <div>
-        <div class="method-title">Банковская карта РФ</div>
-        <div class="method-sub">МИР, Visa, Mastercard</div>
+        <div class="method-sub">QR-код или ссылка для банковского приложения</div>
       </div>
       <div class="radio-circle"></div>
     </div>
@@ -926,6 +918,7 @@
     };
 
     let pendingCrypto = null;
+    let pendingSbp = null;
 
     function detectOS() {
       const ua = navigator.userAgent || '';
@@ -1062,7 +1055,7 @@
     function selectTariff(planKey) {
       haptic('selection');
       state.selectedPlanKey = planKey;
-      clearPendingCrypto();
+      clearPendingPayments();
       renderTariffs();
     }
 
@@ -1071,13 +1064,15 @@
       document.querySelectorAll('.method-item').forEach(m => m.classList.remove('selected'));
       el.classList.add('selected');
       state.selectedMethod = methodKey;
-      clearPendingCrypto();
+      clearPendingPayments();
       renderTariffs();
     }
 
-    function clearPendingCrypto() {
+    function clearPendingPayments() {
       pendingCrypto = null;
+      pendingSbp = null;
       document.getElementById('crypto-check-btn')?.remove();
+      document.getElementById('sbp-check-btn')?.remove();
     }
 
     function openDownloadApp() {
@@ -1142,6 +1137,10 @@
               }, 1500);
             }
           });
+        } else if (data.mode === 'sbp') {
+          pendingSbp = data;
+          tg.openLink(data.url);
+          showSbpCheckButton();
         } else if (data.mode === 'crypto') {
           pendingCrypto = data;
           tg.openLink(data.url);
@@ -1191,12 +1190,56 @@
         showToast(data.message || 'Проверяем...');
         if (data.paid) {
           haptic('success');
-          clearPendingCrypto();
+          clearPendingPayments();
           await loadProfile();
           switchTab('profile');
         }
       } catch (err) {
         showToast('Ошибка проверки платежа');
+      }
+    }
+
+    function showSbpCheckButton() {
+      let checkBtn = document.getElementById('sbp-check-btn');
+      if (!checkBtn) {
+        checkBtn = document.createElement('button');
+        checkBtn.id = 'sbp-check-btn';
+        checkBtn.className = 'step-btn secondary';
+        checkBtn.style.marginTop = '10px';
+        checkBtn.style.justifyContent = 'center';
+        checkBtn.innerHTML = '<span class="step-title" style="text-align:center;">Проверить оплату СБП</span>';
+        checkBtn.onclick = checkSbpStatus;
+        document.getElementById('pay-cta').insertAdjacentElement('afterend', checkBtn);
+      }
+    }
+
+    async function checkSbpStatus() {
+      if (!pendingSbp) return;
+      haptic('light');
+      try {
+        const res = await fetch('/api/miniapp/check-platega', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Telegram-Init-Data': tg?.initData || ''
+          },
+          body: JSON.stringify({
+            payment_id: pendingSbp.payment_id
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Ошибка проверки платежа');
+        }
+        showToast(data.message || 'Проверяем...');
+        if (data.paid) {
+          haptic('success');
+          clearPendingPayments();
+          await loadProfile();
+          switchTab('profile');
+        }
+      } catch (err) {
+        showToast(err.message || 'Ошибка проверки платежа');
       }
     }
 

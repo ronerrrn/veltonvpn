@@ -51,6 +51,38 @@ async def miniapp_page(request: Request):
     )
 
 
+@router.get("/payment/success", response_class=HTMLResponse)
+async def payment_success(request: Request, payment_id: Optional[int] = None):
+    """Page shown by the payment provider after a successful payment."""
+    templates = request.app.state.templates
+    return templates.TemplateResponse(
+        request=request,
+        name="payment_result.html",
+        context={
+            "success": True,
+            "payment_id": payment_id,
+            "support_url": settings.support_chat_url,
+            "bot_username": "VelTonVPN_bot",
+        },
+    )
+
+
+@router.get("/payment/fail", response_class=HTMLResponse)
+async def payment_fail(request: Request, payment_id: Optional[int] = None):
+    """Page shown by the payment provider after a failed payment."""
+    templates = request.app.state.templates
+    return templates.TemplateResponse(
+        request=request,
+        name="payment_result.html",
+        context={
+            "success": False,
+            "payment_id": payment_id,
+            "support_url": settings.support_chat_url,
+            "bot_username": "VelTonVPN_bot",
+        },
+    )
+
+
 @router.get("/subscription", response_class=HTMLResponse)
 async def subscription_page(request: Request, q: Optional[str] = None):
     """Subscription lookup and management page."""

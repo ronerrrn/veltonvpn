@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     cryptobot_token: str = ""
     cryptobot_is_testnet: bool = True
 
+    # Platega (RUB payments: SBP)
+    platega_merchant_id: str = ""
+    platega_secret: str = ""
+    platega_base_url: str = "https://api.payplatform.cc"
+    platega_sbp_method: int = 2
+
     # Database
     database_url: str = "sqlite+aiosqlite:///./velton.db"
 

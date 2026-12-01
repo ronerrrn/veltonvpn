@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "Оплата получена" if success else "Оплата не завершена" }} — VelTon{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 620px; padding: 96px 24px 120px; text-align: center;">
+  <div style="font-size: 56px; line-height: 1; margin-bottom: 24px;">
+    {{ "✅" if success else "⚠️" }}
+  </div>
+
+  <h1 style="font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 14px;">
+    {{ "Оплата получена" if success else "Платёж не завершён" }}
+  </h1>
+
+  <p style="color: var(--text-secondary); line-height: 1.65; margin-bottom: 28px;">
+    {% if success %}
+      Подписка активируется автоматически. Вернись в Telegram — бот пришлёт ссылку на подключение.
+    {% else %}
+      Оплата была отменена или не прошла. Деньги не списаны. Можно вернуться в Telegram и попробовать снова.
+    {% endif %}
+  </p>
+
+  {% if payment_id %}
+  <p style="font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-muted); margin-bottom: 28px;">
+    Номер заказа: {{ payment_id }}
+  </p>
+  {% endif %}
+
+  <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;">
+    <a href="https://t.me/{{ bot_username }}" class="btn btn-primary">Вернуться в Telegram</a>
+    <a href="{{ support_url }}" class="btn btn-secondary">Поддержка</a>
+  </div>
+
+  <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 34px; line-height: 1.6;">
+    Если оплата прошла, но подписка не появилась — напиши в поддержку
+    <a href="{{ support_url }}" style="color: var(--text-secondary); text-decoration: underline;">{{ support_url }}</a>
+    и укажи номер заказа.
+  </p>
+</div>
+{% endblock %}
