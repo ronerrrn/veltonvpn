@@ -3,7 +3,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 :root {
-  --bg-primary: #080808;
+  --bg-primary: #000000;
   --bg-secondary: #0c0c0e;
   --bg-card: #111114;
   --bg-card-hover: #17171c;
@@ -88,7 +88,7 @@ button, input, select, textarea {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(5, 5, 5, 0.85);
+  background: rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -1477,6 +1477,6 @@ main,
 
 /* Делаем фон футера слегка полупрозрачным, чтобы сетка мягко просвечивала */
 .footer {
-    background: rgba(12, 12, 14, 0.82);
+    background: rgba(0, 0, 0, 0.82);
     backdrop-filter: blur(8px);
 }
