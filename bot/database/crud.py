@@ -464,9 +464,16 @@ async def find_subscription(query: str) -> Optional[Subscription]:
         if sub:
             return sub
 
-        # 2. By subscription_url containing query (e.g. token)
+        # 2. By subscription_url containing query (e.g. token).
+        # Marzban tokens contain "_" and "-" — escape LIKE wildcards so a token
+        # cannot accidentally match a different subscription.
+        escaped = (
+            clean_query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
         result = await session.execute(
-            select(Subscription).where(Subscription.subscription_url.like(f"%{clean_query}%"))
+            select(Subscription).where(
+                Subscription.subscription_url.like(f"%{escaped}%", escape="\\")
+            )
         )
         sub = result.scalar_one_or_none()
         if sub:

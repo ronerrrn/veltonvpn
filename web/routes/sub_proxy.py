@@ -9,9 +9,14 @@ When a human opens it in a browser:
     Shows a clean monochrome web dashboard with QR code and instructions.
 """
 
+import base64
+import binascii
+import json
+import os
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import aiohttp
 from fastapi import APIRouter, Header, HTTPException, Request, Response
@@ -23,6 +28,187 @@ from bot.services.marzban import marzban
 from bot.utils.helpers import format_bytes, format_remaining_time
 
 router = APIRouter(tags=["subscription-proxy"])
+
+# Happ can show a custom subtitle under a server only with a premium
+# Provider ID from happ-proxy.com. To keep the labels visible for everyone,
+# the text is appended to the server title instead:
+#   🇫🇮 Finland  ->  🇫🇮 Finland · VLESS · для нейросетей
+#
+# Texts live in happ_descriptions.json so they can be edited on the server
+# without touching the code:
+#   {
+#     "auto-vless": "автовыбор сервера VLESS",
+#     "vlessws":    "VLESS · для нейросетей",
+#     "ss:8388":    "Shadowsocks · TCP+UDP"
+#   }
+# Keys: VLESS/VMess "path" without a leading slash, or "ss:<port>".
+_TITLE_SEPARATOR = " · "
+_DEFAULT_DESCRIPTIONS_PATH = Path(__file__).resolve().parents[2] / "happ_descriptions.json"
+_DESCRIPTIONS_CACHE: tuple[float, dict[str, str]] | None = None
+_DEFAULT_META_PATH = Path(__file__).resolve().parents[2] / "happ_meta.json"
+_META_CACHE: tuple[float, dict[str, str]] | None = None
+
+
+def _happ_meta_path() -> Path:
+    override = (settings.happ_meta_path or "").strip()
+    return Path(override).expanduser() if override else _DEFAULT_META_PATH
+
+
+def _load_happ_meta() -> dict[str, str]:
+    """Read Happ subscription metadata (links and announcement).
+
+    The file is re-read when its mtime changes, so edits apply on the next
+    subscription request without restarting the service.
+    """
+    global _META_CACHE
+
+    path = _happ_meta_path()
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    if _META_CACHE and _META_CACHE[0] == mtime:
+        return _META_CACHE[1]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    cleaned = {str(k): str(v).strip() for k, v in data.items() if str(v).strip()}
+    _META_CACHE = (mtime, cleaned)
+    return cleaned
+
+
+def _happ_descriptions_path() -> Path:
+    override = (settings.happ_descriptions_path or "").strip()
+    return Path(override).expanduser() if override else _DEFAULT_DESCRIPTIONS_PATH
+
+
+def _load_happ_descriptions() -> dict[str, str]:
+    """Read the per-server Happ subtitles, reloading on file changes."""
+    global _DESCRIPTIONS_CACHE
+
+    path = _happ_descriptions_path()
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    if _DESCRIPTIONS_CACHE and _DESCRIPTIONS_CACHE[0] == mtime:
+        return _DESCRIPTIONS_CACHE[1]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    cleaned = {str(k): str(v).strip() for k, v in data.items() if str(v).strip()}
+    _DESCRIPTIONS_CACHE = (mtime, cleaned)
+    return cleaned
+
+
+def _entry_key(scheme: str, url_without_fragment: str) -> Optional[str]:
+    """Return the description key for a single subscription entry."""
+    parsed = urlparse(url_without_fragment)
+    if scheme in ("vless", "trojan", "socks"):
+        path = (parse_qs(parsed.query).get("path") or [""])[0]
+        return path.strip("/") or None
+    if scheme == "ss":
+        try:
+            port = parsed.port
+        except ValueError:
+            port = None
+        return f"ss:{port}" if port else None
+    return None
+
+
+def _append_suffix(title: str, description: str) -> str:
+    """Append the description to a server title once, with a separator."""
+    title = title.strip()
+    description = description.strip()
+    if not description:
+        return title
+    if not title:
+        return description
+    if description.casefold() in title.casefold():
+        return title
+    return f"{title}{_TITLE_SEPARATOR}{description}"
+
+
+def _inject_happ_descriptions(text: bytes) -> bytes:
+    """Add the configured labels to every matching server title."""
+    descriptions = _load_happ_descriptions()
+    if not descriptions:
+        return text
+
+    result: list[bytes] = []
+    for line in text.split(b"\n"):
+        raw = line.rstrip(b"\r")
+        if b"://" not in raw:
+            result.append(raw)
+            continue
+        try:
+            entry = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            result.append(raw)
+            continue
+
+        scheme, _, rest = entry.partition("://")
+        scheme = scheme.lower()
+
+        if scheme == "vmess":
+            payload = rest.split("#", 1)[0]
+            padded = payload + "=" * (-len(payload) % 4)
+            try:
+                data = json.loads(base64.b64decode(padded))
+            except (binascii.Error, ValueError):
+                result.append(raw)
+                continue
+            key = str(data.get("path") or "").strip("/")
+            description = descriptions.get(key)
+            if description:
+                data["ps"] = _append_suffix(str(data.get("ps") or ""), description)
+                data.pop("serverDescription", None)
+                encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+                entry = "vmess://" + base64.b64encode(encoded.encode("utf-8")).decode("ascii")
+            result.append(entry.encode("utf-8"))
+            continue
+
+        body, separator, fragment = entry.partition("#")
+        key = _entry_key(scheme, body)
+        description = descriptions.get(key) if key else None
+        if description and separator:
+            raw_title, qmark, params = fragment.partition("?")
+            title = unquote(raw_title)
+            new_title = _append_suffix(title, description)
+            if new_title != title:
+                entry = f"{body}#{quote(new_title, safe='')}"
+                if qmark:
+                    entry += f"?{params}"
+        result.append(entry.encode("utf-8"))
+
+    return b"\n".join(result)
+
+
+def _add_happ_descriptions(content: bytes) -> bytes:
+    """Decode a subscription body, add subtitles, and encode it back.
+
+    Marzban serves subscriptions base64-encoded by default. Plain-text bodies
+    are handled too, in case the upstream switches format.
+    """
+    compact = b"".join(content.split())
+    try:
+        decoded = base64.b64decode(compact, validate=True)
+    except (binascii.Error, ValueError):
+        decoded = None
+
+    if decoded is not None and b"://" in decoded:
+        return base64.b64encode(_inject_happ_descriptions(decoded))
+
+    if b"://" in content:
+        return _inject_happ_descriptions(content)
+
+    return content
 
 
 def _marzban_subscription_base() -> str:
@@ -119,6 +305,8 @@ async def serve_subscription(
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as resp:
                     content = await resp.read()
+                    if "happ" in ua:
+                        content = _add_happ_descriptions(content)
                     headers = {
                         "Content-Type": resp.headers.get("Content-Type", "text/plain; charset=utf-8"),
                         "profile-title": "VelTon VPN",
@@ -126,6 +314,24 @@ async def serve_subscription(
                     }
                     if "subscription-userinfo" in resp.headers:
                         headers["subscription-userinfo"] = resp.headers["subscription-userinfo"]
+                    provider_id = (settings.happ_provider_id or "").strip()
+                    if provider_id:
+                        headers["providerid"] = provider_id
+                    # Standard Happ fields (no premium Provider ID needed):
+                    #   profile-web-page-url -> left button (info)
+                    #   support-url          -> right button (Telegram icon)
+                    #   announce             -> text under the status row
+                    meta = _load_happ_meta()
+                    page_url = meta.get("support_url", "")
+                    channel_url = meta.get("channel_url", "")
+                    announce = meta.get("announce", "")
+                    if page_url:
+                        headers["profile-web-page-url"] = page_url
+                    if channel_url:
+                        headers["support-url"] = channel_url
+                    if announce:
+                        encoded = base64.b64encode(announce.encode("utf-8")).decode("ascii")
+                        headers["announce"] = f"base64:{encoded}"
                     return Response(content=content, status_code=resp.status, headers=headers)
         except Exception as e:
             # If Marzban panel is direct or unreachable, return a helpful raw message

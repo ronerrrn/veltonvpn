@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch VelTon subscription metadata for changes
+
+[Path]
+PathChanged=/opt/velton-bot/happ_meta.json
+PathModified=/opt/velton-bot/happ_meta.json
+Unit=velton-sub-headers.service
+
+[Install]
+WantedBy=multi-user.target

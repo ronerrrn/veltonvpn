@@ -1,0 +1,7 @@
+[Unit]
+Description=Regenerate VelTon subscription headers for nginx
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/velton-sub-headers

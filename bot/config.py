@@ -42,6 +42,16 @@ class Settings(BaseSettings):
     default_traffic_limit_gb: int = 500
     subscription_url_prefix: str = "https://localhost:8443"
 
+    # Happ
+    # Provider ID from happ-proxy.com. When set, Happ shows the custom
+    # per-server descriptions and unlocks its extended subscription features.
+    happ_provider_id: str = ""
+    # Optional override for the per-server description file.
+    happ_descriptions_path: str = ""
+    # Optional override for the Happ subscription metadata file
+    # (announce text, support and channel links).
+    happ_meta_path: str = ""
+
     # Pricing — Telegram Stars
     price_1_month_stars: int = 85
     price_3_months_stars: int = 210
