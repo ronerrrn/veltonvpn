@@ -517,8 +517,185 @@ function setTariffCurrency(currency) {
 function toggleFaq(triggerBtn) {
     const item = triggerBtn.closest('.faq-item');
     if (!item) return;
-    const isOpen = item.classList.toggle('open');
+    item.classList.toggle('open');
+    const isOpen = item.classList.contains('open');
     triggerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+// ── Ambient Monochrome Background (Cursor Glow + Drifting Nodes) ────
+
+function initAmbientBackground() {
+    const glow = document.getElementById('bgCursorGlow');
+    const canvas = document.getElementById('ambientBgCanvas');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let mouseX = -999;
+    let mouseY = -999;
+    let glowX = -999;
+    let glowY = -999;
+    let hasMoved = false;
+
+    if (glow && !reducedMotion && window.matchMedia('(pointer: fine)').matches) {
+        window.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+            if (!hasMoved) {
+                glowX = mouseX;
+                glowY = mouseY;
+                hasMoved = true;
+                glow.classList.add('active');
+            }
+        }, { passive: true });
+
+        document.addEventListener('mouseleave', () => {
+            glow.classList.remove('active');
+            hasMoved = false;
+        });
+    }
+
+    if (!canvas || reducedMotion) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let width = 0;
+    let height = 0;
+    let particles = [];
+    let rings = [];
+    let lastScrollY = window.scrollY || 0;
+    let scrollDelta = 0;
+    const COUNT = 44;
+
+    window.addEventListener('scroll', () => {
+        const currentY = window.scrollY || 0;
+        scrollDelta += (currentY - lastScrollY) * 0.22;
+        lastScrollY = currentY;
+    }, { passive: true });
+
+    const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const createParticles = () => {
+        particles = Array.from({ length: COUNT }, () => {
+            const depth = 0.5 + Math.random() * 1.1;
+            return {
+                x: Math.random() * width,
+                y: Math.random() * height,
+                r: 0.65 + depth * 0.75,
+                depth,
+                vx: (Math.random() - 0.5) * 0.18,
+                vy: -0.10 - Math.random() * 0.20,
+                alpha: 0.12 + Math.random() * 0.26,
+                phase: Math.random() * Math.PI * 2,
+            };
+        });
+    };
+
+    resize();
+    createParticles();
+    window.addEventListener('resize', resize);
+
+    let lastRingTime = performance.now();
+
+    const frame = (now) => {
+        if (hasMoved && glow) {
+            glowX += (mouseX - glowX) * 0.08;
+            glowY += (mouseY - glowY) * 0.08;
+            glow.style.transform = `translate3d(${glowX - 320}px, ${glowY - 320}px, 0)`;
+        }
+
+        ctx.clearRect(0, 0, width, height);
+
+        const scrollShift = scrollDelta;
+        scrollDelta *= 0.85;
+
+        // Emit an occasional subtle server-ping ring from a random node
+        if (now - lastRingTime > 2400 && particles.length) {
+            const src = particles[Math.floor(Math.random() * particles.length)];
+            rings.push({ x: src.x, y: src.y, r: 2, maxR: 34, alpha: 0.24 });
+            lastRingTime = now;
+        }
+
+        for (let i = rings.length - 1; i >= 0; i--) {
+            const ring = rings[i];
+            ring.r += 0.45;
+            ring.alpha *= 0.965;
+            if (ring.r >= ring.maxR || ring.alpha < 0.01) {
+                rings.splice(i, 1);
+                continue;
+            }
+            ctx.strokeStyle = `rgba(255, 255, 255, ${ring.alpha.toFixed(3)})`;
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        for (const p of particles) {
+            p.x += p.vx;
+            p.y += p.vy - scrollShift * p.depth * 0.35;
+            p.phase += 0.015;
+
+            if (p.y < -12) p.y = height + 12;
+            if (p.y > height + 12) p.y = -12;
+            if (p.x < -12) p.x = width + 12;
+            if (p.x > width + 12) p.x = -12;
+
+            let boost = 0;
+            if (hasMoved) {
+                const dx = p.x - mouseX;
+                const dy = p.y - mouseY;
+                const dist = Math.hypot(dx, dy);
+                if (dist < 160) {
+                    boost = (1 - dist / 160) * 0.48;
+                    p.x += (dx / (dist || 1)) * 0.3;
+                    p.y += (dy / (dist || 1)) * 0.3;
+                }
+            }
+
+            const pulse = 0.75 + 0.25 * Math.sin(p.phase);
+            const a = Math.min(0.8, p.alpha * pulse + boost);
+            ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Draw subtle constellation links near the cursor
+        if (hasMoved) {
+            ctx.lineWidth = 0.65;
+            for (let i = 0; i < particles.length; i++) {
+                const a = particles[i];
+                const dMouseA = Math.hypot(a.x - mouseX, a.y - mouseY);
+                if (dMouseA > 190) continue;
+
+                for (let j = i + 1; j < particles.length; j++) {
+                    const b = particles[j];
+                    const dAB = Math.hypot(a.x - b.x, a.y - b.y);
+                    if (dAB < 120) {
+                        const proximity = (1 - dMouseA / 190) * (1 - dAB / 120);
+                        const lineAlpha = proximity * 0.22;
+                        if (lineAlpha > 0.01) {
+                            ctx.strokeStyle = `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`;
+                            ctx.beginPath();
+                            ctx.moveTo(a.x, a.y);
+                            ctx.lineTo(b.x, b.y);
+                            ctx.stroke();
+                        }
+                    }
+                }
+            }
+        }
+
+        requestAnimationFrame(frame);
+    };
+
+    requestAnimationFrame(frame);
 }
 
 // Initialize on DOM ready
@@ -530,4 +707,5 @@ document.addEventListener('DOMContentLoaded', () => {
     initBackToTop();
     initNavScrollSpy();
     initHeroStatCountUp();
+    initAmbientBackground();
 });
