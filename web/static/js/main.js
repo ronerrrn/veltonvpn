@@ -279,10 +279,10 @@ async function submitServerRequest(event) {
             if (container) {
                 container.innerHTML = `
                     <div style="text-align: center; padding: 24px 8px;">
-                        <div style="width: 56px; height: 56px; background: #ffffff; color: #000000; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 28px; margin-bottom: 16px;">
+                        <div style="width: 56px; height: 56px; background: var(--status-active-bg); color: var(--status-active-light); border: 1px solid var(--status-active-border); box-shadow: 0 0 28px rgba(16, 185, 129, 0.22); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; margin-bottom: 16px;">
                             ✓
                         </div>
-                        <h3 style="font-size: 1.35rem; font-weight: 700; color: #ffffff; margin-bottom: 10px;">
+                        <h3 style="font-size: 1.35rem; font-weight: 700; color: var(--text-primary); margin-bottom: 10px;">
                             Заявка #${data.request_id} принята!
                         </h3>
                         <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6; margin-bottom: 24px;">
@@ -290,11 +290,11 @@ async function submitServerRequest(event) {
                             Менеджер напишет вам по контакту: <b>${payload.contact}</b>.
                         </p>
 
-                        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px; margin-bottom: 24px; text-align: left;">
+                        <div style="background: var(--surface-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px; margin-bottom: 24px; text-align: left;">
                             <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px;">
                                 Хотите ускорить подключение или уточнить локацию?
                             </div>
-                            <div style="font-weight: 600; color: #fff; margin-bottom: 12px;">
+                            <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 12px;">
                                 Напишите менеджеру напрямую:
                             </div>
                             <a href="${data.manager_url || 'https://t.me/sidneyvpn'}" target="_blank" class="btn btn-primary btn-block">
@@ -522,7 +522,7 @@ function toggleFaq(triggerBtn) {
     triggerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 }
 
-// ── Ambient Monochrome Background (Cursor Glow + Drifting Nodes) ────
+// ── Ambient Tech Background (Cursor Glow + Topology Nodes) ──────────
 
 function initAmbientBackground() {
     const glow = document.getElementById('bgCursorGlow');
@@ -564,14 +564,20 @@ function initAmbientBackground() {
     let sparks = [];
     let lastScrollY = window.scrollY || 0;
     let scrollDelta = 0;
-    const COUNT = 54;
+    const COUNT = 56;
+    const NODE_COLORS = [
+        '125, 211, 252', // Sky cyan
+        '125, 211, 252',
+        '165, 180, 252', // Soft indigo
+        '226, 232, 240', // Cool slate white
+    ];
 
     window.addEventListener('pointerdown', (e) => {
         const cx = e.clientX;
         const cy = e.clientY;
         const now = performance.now();
 
-        // Dual eased monochrome shockwave rings
+        // Dual eased tech shockwave rings
         rings.push({
             x: cx,
             y: cy,
@@ -579,8 +585,9 @@ function initAmbientBackground() {
             duration: 580,
             startR: 4,
             maxR: 72,
-            startAlpha: 0.42,
-            lineWidth: 1.2,
+            startAlpha: 0.44,
+            lineWidth: 1.25,
+            color: '56, 189, 248',
         });
         rings.push({
             x: cx,
@@ -588,12 +595,13 @@ function initAmbientBackground() {
             start: now + 85,
             duration: 720,
             startR: 6,
-            maxR: 104,
-            startAlpha: 0.22,
-            lineWidth: 0.75,
+            maxR: 108,
+            startAlpha: 0.26,
+            lineWidth: 0.8,
+            color: '129, 140, 248',
         });
 
-        // Subtle monochrome micro-sparks radiating from click point
+        // Subtle micro-sparks radiating from click point
         const sparkCount = 9;
         for (let i = 0; i < sparkCount; i++) {
             const angle = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.45;
@@ -606,6 +614,7 @@ function initAmbientBackground() {
                 r: 0.8 + Math.random() * 0.9,
                 alpha: 0.65 + Math.random() * 0.25,
                 decay: 0.925,
+                color: i % 2 === 0 ? '125, 211, 252' : '165, 180, 252',
             });
         }
 
@@ -640,14 +649,16 @@ function initAmbientBackground() {
     const createParticles = () => {
         particles = Array.from({ length: COUNT }, () => {
             const depth = 0.5 + Math.random() * 1.1;
+            const color = NODE_COLORS[Math.floor(Math.random() * NODE_COLORS.length)];
             return {
                 x: Math.random() * width,
                 y: Math.random() * height,
-                r: 0.65 + depth * 0.75,
+                r: 0.75 + depth * 0.8,
                 depth,
+                color,
                 vx: (Math.random() - 0.5) * 0.18,
-                vy: -0.10 - Math.random() * 0.20,
-                alpha: 0.12 + Math.random() * 0.26,
+                vy: -0.09 - Math.random() * 0.19,
+                alpha: 0.16 + Math.random() * 0.28,
                 phase: Math.random() * Math.PI * 2,
             };
         });
@@ -663,7 +674,7 @@ function initAmbientBackground() {
         if (hasMoved && glow) {
             glowX += (mouseX - glowX) * 0.16;
             glowY += (mouseY - glowY) * 0.16;
-            glow.style.transform = `translate3d(${glowX - 100}px, ${glowY - 100}px, 0)`;
+            glow.style.transform = `translate3d(${glowX}px, ${glowY}px, 0)`;
         }
 
         ctx.clearRect(0, 0, width, height);
@@ -678,11 +689,12 @@ function initAmbientBackground() {
                 x: src.x,
                 y: src.y,
                 start: now,
-                duration: 900,
+                duration: 1050,
                 startR: 2,
-                maxR: 36,
-                startAlpha: 0.24,
-                lineWidth: 0.8,
+                maxR: 40,
+                startAlpha: 0.28,
+                lineWidth: 0.85,
+                color: Math.random() > 0.35 ? '56, 189, 248' : '52, 211, 153',
             });
             lastRingTime = now;
         }
@@ -703,7 +715,7 @@ function initAmbientBackground() {
             const alpha = ring.startAlpha * Math.pow(1 - t, 1.6);
             if (alpha < 0.008) continue;
 
-            ctx.strokeStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+            ctx.strokeStyle = `rgba(${ring.color}, ${alpha.toFixed(3)})`;
             ctx.lineWidth = ring.lineWidth;
             ctx.beginPath();
             ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
@@ -721,7 +733,7 @@ function initAmbientBackground() {
                 sparks.splice(i, 1);
                 continue;
             }
-            ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha.toFixed(3)})`;
+            ctx.fillStyle = `rgba(${s.color}, ${s.alpha.toFixed(3)})`;
             ctx.beginPath();
             ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
             ctx.fill();
@@ -742,8 +754,8 @@ function initAmbientBackground() {
                 const dx = p.x - mouseX;
                 const dy = p.y - mouseY;
                 const dist = Math.hypot(dx, dy);
-                if (dist < 110) {
-                    boost = (1 - dist / 110) * 0.65;
+                if (dist < 120) {
+                    boost = (1 - dist / 120) * 0.65;
                     p.x += (dx / (dist || 1)) * 0.35;
                     p.y += (dy / (dist || 1)) * 0.35;
                 }
@@ -751,41 +763,41 @@ function initAmbientBackground() {
 
             const pulse = 0.75 + 0.25 * Math.sin(p.phase);
             const a = Math.min(0.92, p.alpha * pulse + boost);
-            if (p.depth > 1.25 || boost > 0.2) {
-                ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.16).toFixed(3)})`;
+            if (p.depth > 1.2 || boost > 0.18) {
+                ctx.fillStyle = `rgba(${p.color}, ${(a * 0.18).toFixed(3)})`;
                 ctx.beginPath();
-                ctx.arc(p.x, p.y, p.r * 2.8, 0, Math.PI * 2);
+                ctx.arc(p.x, p.y, p.r * 3.0, 0, Math.PI * 2);
                 ctx.fill();
             }
-            ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
+            ctx.fillStyle = `rgba(${p.color}, ${a.toFixed(3)})`;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
             ctx.fill();
         }
 
-        // Draw faint ambient links + brighter constellation links near the cursor
-        ctx.lineWidth = 0.65;
+        // Draw faint ambient topology links + brighter constellation links near the cursor
+        ctx.lineWidth = 0.7;
         for (let i = 0; i < particles.length; i++) {
             const a = particles[i];
             const dMouseA = hasMoved ? Math.hypot(a.x - mouseX, a.y - mouseY) : Infinity;
-            const nearCursor = dMouseA < 120;
+            const nearCursor = dMouseA < 130;
 
             for (let j = i + 1; j < particles.length; j++) {
                 const b = particles[j];
                 const dAB = Math.hypot(a.x - b.x, a.y - b.y);
-                if (nearCursor && dAB < 105) {
-                    const proximity = (1 - dMouseA / 120) * (1 - dAB / 105);
-                    const lineAlpha = proximity * 0.34;
+                if (nearCursor && dAB < 115) {
+                    const proximity = (1 - dMouseA / 130) * (1 - dAB / 115);
+                    const lineAlpha = proximity * 0.42;
                     if (lineAlpha > 0.01) {
-                        ctx.strokeStyle = `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`;
+                        ctx.strokeStyle = `rgba(56, 189, 248, ${lineAlpha.toFixed(3)})`;
                         ctx.beginPath();
                         ctx.moveTo(a.x, a.y);
                         ctx.lineTo(b.x, b.y);
                         ctx.stroke();
                     }
-                } else if (dAB < 82) {
-                    const ambientAlpha = (1 - dAB / 82) * 0.045;
-                    ctx.strokeStyle = `rgba(255, 255, 255, ${ambientAlpha.toFixed(3)})`;
+                } else if (dAB < 92) {
+                    const ambientAlpha = (1 - dAB / 92) * 0.075;
+                    ctx.strokeStyle = `rgba(125, 211, 252, ${ambientAlpha.toFixed(3)})`;
                     ctx.beginPath();
                     ctx.moveTo(a.x, a.y);
                     ctx.lineTo(b.x, b.y);

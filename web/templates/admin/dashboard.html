@@ -12,13 +12,13 @@
           Панель администратора
         </h1>
         {% if marzban_online %}
-          <span class="badge badge-white">● Marzban Online</span>
+          <span class="badge badge-success">● Marzban Online</span>
         {% else %}
-          <span class="badge badge-outline">○ Marzban Offline</span>
+          <span class="badge badge-danger">○ Marzban Offline</span>
         {% endif %}
       </div>
       <div style="color: var(--text-muted); font-size: 0.88rem;">
-        Авторизован как: <b style="color: #ffffff;">{{ admin_user }}</b>
+        Авторизован как: <b style="color: var(--text-primary);">{{ admin_user }}</b>
       </div>
     </div>
 
@@ -35,7 +35,7 @@
         + Промокод
       </button>
 
-      <a href="/admin-panel/logout" class="btn btn-secondary btn-sm" style="color: #ff6b6b;">
+      <a href="/admin-panel/logout" class="btn btn-danger btn-sm">
         Выйти
       </a>
     </div>
@@ -126,7 +126,7 @@
           <tr>
             <td style="font-family: var(--font-mono);">#{{ sub.id }}</td>
             <td>
-              <div style="font-weight: 600; color: #fff; font-family: var(--font-mono);">
+              <div style="font-weight: 600; color: var(--text-primary); font-family: var(--font-mono);">
                 {{ sub.marzban_username }}
               </div>
               <div style="font-size: 0.75rem; color: var(--text-muted);">
@@ -139,9 +139,9 @@
             </td>
             <td>
               {% if sub.status == 'active' %}
-                <span class="badge badge-white">active</span>
+                <span class="badge badge-success">active</span>
               {% else %}
-                <span class="badge badge-outline">{{ sub.status }}</span>
+                <span class="badge badge-warning">{{ sub.status }}</span>
               {% endif %}
             </td>
             <td>
@@ -173,7 +173,7 @@
                   Вкл
                 </button>
                 {% endif %}
-                <button type="button" class="btn btn-icon" style="color:#ff6b6b;" title="Удалить" onclick="adminDeleteSub({{ sub.id }})">
+                <button type="button" class="btn btn-icon btn-icon-danger" title="Удалить" onclick="adminDeleteSub({{ sub.id }})">
                   ✕
                 </button>
               </div>
@@ -251,7 +251,7 @@
         <tbody>
           {% for promo in promo_codes %}
           <tr>
-            <td style="font-weight: 700; font-family: var(--font-mono); color: #fff;">
+            <td style="font-weight: 700; font-family: var(--font-mono); color: var(--text-primary);">
               {{ promo.code }}
             </td>
             <td>
@@ -265,14 +265,14 @@
             <td>{{ promo.max_uses }}</td>
             <td>
               {% if promo.is_active %}
-                <span class="badge badge-white">Активен</span>
+                <span class="badge badge-success">Активен</span>
               {% else %}
-                <span class="badge badge-outline">Неактивен</span>
+                <span class="badge badge-danger">Неактивен</span>
               {% endif %}
             </td>
             <td style="color: var(--text-muted);">{{ promo.description or '—' }}</td>
             <td>
-              <button type="button" class="btn btn-icon" style="color: #ff6b6b;" onclick="adminDeletePromo('{{ promo.code }}')">
+              <button type="button" class="btn btn-icon btn-icon-danger" onclick="adminDeletePromo('{{ promo.code }}')">
                 ✕
               </button>
             </td>
@@ -316,11 +316,11 @@
             </td>
             <td>
               {% if p.status == 'paid' %}
-                <span class="badge badge-white">Оплачен</span>
+                <span class="badge badge-success">Оплачен</span>
               {% elif p.status == 'pending' %}
-                <span class="badge badge-outline">Ожидание</span>
+                <span class="badge badge-warning">Ожидание</span>
               {% else %}
-                <span class="badge badge-outline">{{ p.status }}</span>
+                <span class="badge badge-danger">{{ p.status }}</span>
               {% endif %}
             </td>
             <td>{{ p.created_at.strftime('%d.%m.%Y %H:%M') if p.created_at else '—' }}</td>
@@ -353,19 +353,19 @@
         Сейчас выдача ссылок в боте работает в стандартном режиме через Marzban (как вы и просили). 
         Когда вы купите собственный домен, вы сможете в один клик переключить выдачу ссылок так, чтобы клиенты получали красивые адреса:
         <br>
-        <code style="background: var(--bg-secondary); padding: 4px 8px; border-radius: 4px; font-family: var(--font-mono); color: #fff;">
+        <code style="background: var(--bg-input); border: 1px solid var(--border-subtle); padding: 4px 8px; border-radius: 4px; font-family: var(--font-mono); color: var(--accent-cyan-light);">
           https://ваш-домен.com/sub/username
         </code>
       </p>
 
-      <div style="background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px; margin-bottom: 24px;">
-        <div style="font-weight: 700; color: #fff; margin-bottom: 10px;">
+      <div style="background: var(--surface-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px; margin-bottom: 24px;">
+        <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 10px;">
           Пошаговая инструкция при покупке домена:
         </div>
         <ol style="color: var(--text-secondary); line-height: 1.8; padding-left: 20px;">
           <li>В панели регистратора домена добавьте <b>A-запись</b>, указывающую на IP вашего сервера: <code>your-server-ip</code>.</li>
           <li>В файле конфигурации <code>.env</code> укажите:
-            <pre style="background: #000; padding: 10px; border-radius: 6px; margin: 8px 0; color: #a1a1aa; font-family: var(--font-mono);">
+            <pre style="background: var(--bg-primary); border: 1px solid var(--border-subtle); padding: 10px; border-radius: 6px; margin: 8px 0; color: var(--accent-cyan-light); font-family: var(--font-mono);">
 SITE_DOMAIN=https://ваш-домен.com
 USE_SITE_SUBSCRIPTION=true</pre>
           </li>
@@ -374,14 +374,14 @@ USE_SITE_SUBSCRIPTION=true</pre>
       </div>
 
       <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 14px 20px; border-radius: var(--radius-md); flex: 1;">
+        <div style="background: var(--surface-inset); border: 1px solid var(--border-subtle); padding: 14px 20px; border-radius: var(--radius-md); flex: 1;">
           <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Marzban URL</div>
-          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: #fff; margin-top: 4px;">{{ settings.marzban_base_url }}</div>
+          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: var(--text-primary); margin-top: 4px;">{{ settings.marzban_base_url }}</div>
         </div>
 
-        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 14px 20px; border-radius: var(--radius-md); flex: 1;">
+        <div style="background: var(--surface-inset); border: 1px solid var(--border-subtle); padding: 14px 20px; border-radius: var(--radius-md); flex: 1;">
           <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Префикс подписок сейчас</div>
-          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: #fff; margin-top: 4px;">{{ settings.subscription_url_prefix }}</div>
+          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: var(--text-primary); margin-top: 4px;">{{ settings.subscription_url_prefix }}</div>
         </div>
       </div>
     </div>
@@ -425,7 +425,7 @@ USE_SITE_SUBSCRIPTION=true</pre>
                 <td>
                   <b>{{ r.contact }}</b>
                   {% if r.contact.startswith('@') %}
-                    <a href="https://t.me/{{ r.contact.lstrip('@') }}" target="_blank" style="margin-left: 6px; color: #fff; text-decoration: underline; font-size: 0.8rem;">Открыть в TG</a>
+                    <a href="https://t.me/{{ r.contact.lstrip('@') }}" target="_blank" class="contact-highlight" style="margin-left: 6px; font-size: 0.8rem;">Открыть в TG</a>
                   {% endif %}
                 </td>
                 <td>{{ r.country or "—" }}</td>
