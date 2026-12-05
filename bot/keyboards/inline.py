@@ -16,19 +16,43 @@ def main_menu_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(
                     text="🛒 Оплатить подписку",
                     web_app=WebAppInfo(url=f"{base_url}/app?tab=pay"),
+                    style="success",
                 ),
+            ],
+            [
                 InlineKeyboardButton(
                     text="👤 Мой профиль ",
                     web_app=WebAppInfo(url=f"{base_url}/app"),
+                    style="success",
                 ),
             ],
             [
-                InlineKeyboardButton(text="📊 Моя подписка", callback_data="my_sub"),
-                InlineKeyboardButton(text="👥 Реферальная", callback_data="referral"),
+                InlineKeyboardButton(
+                    text="📊 Моя подписка",
+                    callback_data="my_sub",
+                    #style="primary",
+                ),
             ],
             [
-                InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_activate"),
-                InlineKeyboardButton(text="ℹ️ О сервисе", callback_data="about"),
+                InlineKeyboardButton(
+                    text="👥 Реферальная",
+                    callback_data="referral",
+                    #style="primary",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🎟 Промокод",
+                    callback_data="promo_activate",
+                    #style="danger",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="ℹ️ О сервисе",
+                    callback_data="about",
+                    #style="danger",
+                ),
             ],
         ]
     
