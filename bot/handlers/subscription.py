@@ -565,7 +565,7 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
                     f"📊 Трафик: {format_bytes(traffic_bytes)}\n\n"
                     f"🔗 Ссылка подписки:\n"
                     f"<code>{sub_url}</code>\n\n"
-                    f"📱 Нажми «📱 Инструкция» для подключения.",
+                    f"📱 Отправь /howto для инструкции по подключению.",
                     parse_mode="HTML",
                     reply_markup=main_menu_kb(),
                 )
@@ -677,7 +677,7 @@ async def _activate_vpn(
             f"📊 Трафик: {format_bytes(total_traffic)}\n\n"
             f"🔗 <b>Ссылка подписки</b> (скопируй и вставь в Happ):\n"
             f"<code>{sub_url}</code>\n\n"
-            f"📱 Нажми «📱 Инструкция» чтобы узнать как подключить."
+            f"📱 Отправь /howto, чтобы узнать как подключить."
         )
 
         await message.answer(text, parse_mode="HTML", reply_markup=main_menu_kb())

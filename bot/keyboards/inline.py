@@ -25,16 +25,10 @@ def main_menu_kb() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(text="📊 Моя подписка", callback_data="my_sub"),
-                InlineKeyboardButton(text="🔄 Продлить", callback_data="extend"),
-            ],
-            [
-                InlineKeyboardButton(text="📱 Инструкция", callback_data="howto"),
                 InlineKeyboardButton(text="👥 Реферальная", callback_data="referral"),
             ],
             [
                 InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_activate"),
-            ],
-            [
                 InlineKeyboardButton(text="ℹ️ О сервисе", callback_data="about"),
             ],
         ]
@@ -105,7 +99,12 @@ def subscription_kb(sub_url: str) -> InlineKeyboardMarkup:
                 )
             ],
             [
-                InlineKeyboardButton(text="🔄 Продлить подписку", callback_data="extend"),
+                InlineKeyboardButton(
+                    text="👤 Мой профиль",
+                    web_app=WebAppInfo(
+                        url=f"{settings.site_domain.rstrip('/')}/app"
+                    ),
+                ),
             ],
             [
                 InlineKeyboardButton(text="📊 Использование трафика", callback_data="usage"),

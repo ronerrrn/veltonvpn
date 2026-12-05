@@ -116,5 +116,5 @@ def format_activation_message(result: ActivationResult) -> str:
         f"<code>{result.subscription_url}</code>",
     ]
     if result.created:
-        lines += ["", "📱 Нажми «📱 Инструкция», чтобы узнать, как подключить."]
+        lines += ["", "📱 Отправь /howto, чтобы узнать, как подключить."]
     return "\n".join(lines)

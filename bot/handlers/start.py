@@ -38,7 +38,6 @@ HELP_TEXT = """
 /profile — Мой профиль
 /promo — Активировать промокод
 /paysupport — Поддержка по оплате
-/howto — Инструкция по подключению
 
 👨‍💻 <b>Поддержка:</b>
 Если у тебя возникли вопросы или проблемы — напиши нашему менеджеру: @sidneyvpn
@@ -57,7 +56,7 @@ BOT_COMMANDS = [
     BotCommand(command="sub", description="📊 Моя подписка"),
     BotCommand(command="profile", description="👤 Мой профиль"),
     BotCommand(command="promo", description="🎟 Активировать промокод"),
-    BotCommand(command="howto", description="📱 Инструкция подключения"),
+    #BotCommand(command="howto", description="📱 Инструкция подключения"),
     BotCommand(command="paysupport", description="💳 Поддержка по оплате"),
     BotCommand(command="admin", description="🔧 Админ-панель"),
 ]
