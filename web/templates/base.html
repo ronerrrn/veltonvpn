@@ -6,15 +6,18 @@
   <title>{% block title %}VelTon  {% endblock %}</title>
   <link rel="icon" type="image/png" href="/static/favicon.png">
   <meta name="description" content="VelTon — быстрый и безопасный доступ в интернет на протоколе VLESS Reality. Стабильное соединение, защита данных и высокая скорость.">
-  <link rel="stylesheet" href="/static/css/main.css?v=3.9">
+  <link rel="stylesheet" href="/static/css/main.css?v=4.1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600;700;800;900&family=Unbounded:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
   {% block extra_head %}{% endblock %}
 </head>
 <body>
-    <!-- Interactive Elastic Grid Background -->
-  <canvas id="elasticGridCanvas" class="elastic-grid-canvas" aria-hidden="true"></canvas>
+  <!-- Reading Progress Bar -->
+  <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
+
+  <!-- Interactive Elastic Grid Background (раскомментируйте canvas и script ниже, чтобы вернуть сетку) -->
+  <!-- <canvas id="elasticGridCanvas" class="elastic-grid-canvas" aria-hidden="true"></canvas> -->
 
   <!-- Header -->
   <header class="header">
@@ -69,9 +72,16 @@
 
   <div class="toast-container"></div>
 
+  <button type="button" id="backToTop" class="back-to-top" aria-label="Наверх" title="Наверх">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+      <path d="M12 19V5M5 12l7-7 7 7"/>
+    </svg>
+  </button>
+
   <script src="/static/js/qrcode.min.js"></script>
-  <script src="/static/js/main.js?v=3.0"></script>
-  <script src="/static/js/elastic-grid.js?v=1.0"></script>
+  <script src="/static/js/main.js?v=3.2"></script>
+  <!-- Раскомментируйте строку ниже, чтобы вернуть эластичную сетку -->
+  <!-- <script src="/static/js/elastic-grid.js?v=1.0"></script> -->
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

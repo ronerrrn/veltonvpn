@@ -6,7 +6,7 @@
   <div class="container">
     <div class="hero-badge-wrap">
       <span class="badge badge-outline">
-        <svg width="8" height="8" viewBox="0 0 8 8" fill="#fff"><circle cx="4" cy="4" r="3"/></svg>
+        <span class="live-dot" aria-hidden="true"></span>
         VLESS Reality · No Logs
       </span>
     </div>
@@ -62,12 +62,20 @@
       <p class="section-desc">В каждый тариф включен полный пакет функций без урезания скорости и лимитов</p>
     </div>
 
+    <div class="currency-switch-wrap scroll-reveal">
+      <div class="currency-switch" role="tablist" aria-label="Валюта оплаты">
+        <button type="button" class="currency-btn active" data-currency="rub" onclick="setTariffCurrency('rub')">₽ RUB</button>
+        <button type="button" class="currency-btn" data-currency="stars" onclick="setTariffCurrency('stars')">⭐ Stars</button>
+        <button type="button" class="currency-btn" data-currency="usd" onclick="setTariffCurrency('usd')">$ USD</button>
+      </div>
+    </div>
+
     <div class="plans-grid">
       <!-- 1 Month -->
       <div class="plan-card scroll-reveal stagger-1">
         <div class="plan-name">1 Месяц</div>
         <div class="plan-price-wrap">
-          <div class="plan-price">135 ₽</div>
+          <div class="plan-price" data-rub="135 ₽" data-stars="85 ⭐" data-usd="$1.69">135 ₽</div>
           <div class="plan-period">/ 30 дней</div>
         </div>
         <div class="plan-alt-prices">85 ⭐ · $1.69 USD</div>
@@ -105,7 +113,7 @@
         </div>
         <div class="plan-name">3 Месяца</div>
         <div class="plan-price-wrap">
-          <div class="plan-price">339 ₽</div>
+          <div class="plan-price" data-rub="339 ₽" data-stars="210 ⭐" data-usd="$4.19">339 ₽</div>
           <div class="plan-period">/ 90 дней</div>
         </div>
         <div class="plan-alt-prices">210 ⭐ · $4.19 USD  <br /> (экономия 16%)</div>
@@ -140,7 +148,7 @@
       <div class="plan-card scroll-reveal stagger-3">
         <div class="plan-name">6 Месяцев</div>
         <div class="plan-price-wrap">
-          <div class="plan-price">609 ₽</div>
+          <div class="plan-price" data-rub="609 ₽" data-stars="365 ⭐" data-usd="$7.49">609 ₽</div>
           <div class="plan-period">/ 180 дней</div>
         </div>
         <div class="plan-alt-prices">365 ⭐ · $7.49 USD (экономия 25%)</div>
@@ -178,7 +186,7 @@
         </div>
         <div class="plan-name">12 Месяцев</div>
         <div class="plan-price-wrap">
-          <div class="plan-price">1079 ₽</div>
+          <div class="plan-price" data-rub="1079 ₽" data-stars="610 ⭐" data-usd="$13.49">1079 ₽</div>
           <div class="plan-period">/ 365 дней</div>
         </div>
         <div class="plan-alt-prices">610 ⭐ · $13.49 USD (экономия 33%)</div>
@@ -573,33 +581,61 @@
       <h2 class="section-title">Часто задаваемые вопросы</h2>
     </div>
 
-    <div style="display: flex; flex-direction: column; gap: 16px;">
-      <div class="feature-card scroll-reveal stagger-1" style="padding: 24px;">
-        <h4 style="font-weight: 700; margin-bottom: 8px;">Почему VLESS Reality лучше?</h4>
-        <p class="feature-desc">
-          Это современный протокол с TLS-шифрованием. Он обеспечивает стабильное соединение, высокую скорость и совместимость с большинством приложений, а передаваемые данные надёжно защищены.
-        </p>
+    <div class="faq-list">
+      <div class="faq-item open scroll-reveal stagger-1">
+        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="true">
+          <span>Почему VLESS Reality лучше?</span>
+          <span class="faq-icon" aria-hidden="true">+</span>
+        </button>
+        <div class="faq-body">
+          <div class="faq-body-inner">
+            <p>
+              Это современный протокол с TLS-шифрованием. Он обеспечивает стабильное соединение, высокую скорость и совместимость с большинством приложений, а передаваемые данные надёжно защищены.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <div class="feature-card scroll-reveal stagger-2" style="padding: 24px;">
-        <h4 style="font-weight: 700; margin-bottom: 8px;">Как выдается подписка и ссылка на подключение?</h4>
-        <p class="feature-desc">
-          После оплаты вы получаете уникальную подписочную ссылку. Вы можете открыть ее прямо на этом сайте или в Telegram боте, скопировать или отсканировать QR-код на смартфоне. Приложение само загрузит актуальные серверы.
-        </p>
+      <div class="faq-item scroll-reveal stagger-2">
+        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
+          <span>Как выдается подписка и ссылка на подключение?</span>
+          <span class="faq-icon" aria-hidden="true">+</span>
+        </button>
+        <div class="faq-body">
+          <div class="faq-body-inner">
+            <p>
+              После оплаты вы получаете уникальную подписочную ссылку. Вы можете открыть ее прямо на этом сайте или в Telegram боте, скопировать или отсканировать QR-код на смартфоне. Приложение само загрузит актуальные серверы.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <div class="feature-card scroll-reveal stagger-3" style="padding: 24px;">
-        <h4 style="font-weight: 700; margin-bottom: 8px;">Можно ли использовать одну подписку на телефоне и компьютере?</h4>
-        <p class="feature-desc">
-          Да! Вы можете настроить одну подписку на всех своих устройствах — на iPhone, Android, ноутбуке и планшете.
-        </p>
+      <div class="faq-item scroll-reveal stagger-3">
+        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
+          <span>Можно ли использовать одну подписку на телефоне и компьютере?</span>
+          <span class="faq-icon" aria-hidden="true">+</span>
+        </button>
+        <div class="faq-body">
+          <div class="faq-body-inner">
+            <p>
+              Да! Вы можете настроить одну подписку на всех своих устройствах — на iPhone, Android, ноутбуке и планшете.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <div class="feature-card scroll-reveal stagger-4" style="padding: 24px;">
-        <h4 style="font-weight: 700; margin-bottom: 8px;">Ведутся ли логи активности?</h4>
-        <p class="feature-desc">
-          Нет. Мы соблюдаем строгую политику No-Logs. Мы не знаем, какие сайты вы посещаете, и физически не храним историю сетевых запросов.
-        </p>
+      <div class="faq-item scroll-reveal stagger-4">
+        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
+          <span>Ведутся ли логи активности?</span>
+          <span class="faq-icon" aria-hidden="true">+</span>
+        </button>
+        <div class="faq-body">
+          <div class="faq-body-inner">
+            <p>
+              Нет. Мы соблюдаем строгую политику No-Logs. Мы не знаем, какие сайты вы посещаете, и физически не храним историю сетевых запросов.
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   </div>

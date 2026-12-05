@@ -97,6 +97,7 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 24px;
   height: 72px;
 }
 
@@ -108,7 +109,7 @@ button, input, select, textarea {
   font-weight: 700;
   font-size: 1.1rem;
   letter-spacing: -0.01em;
-  margin-left: 110px; /*сдвиг лого*/
+  flex-shrink: 0;
 }
 
 .logo-icon {
@@ -373,8 +374,20 @@ button, input, select, textarea {
 
 .plans-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(4, 1fr);
   gap: 20px;
+}
+
+@media (max-width: 1060px) {
+  .plans-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .plans-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .plan-card {
@@ -1454,10 +1467,273 @@ body.disable-animations * {
     opacity: 1 !important;
   }
 }
+
 /* ═══════════════════════════════════════════════════════════════════
-   INTERACTIVE ELASTIC GRID MESH BACKGROUND
+   MONOCHROME ENHANCEMENTS: SCROLL PROGRESS, SPOTLIGHT & TELEMETRY LAB
    ═══════════════════════════════════════════════════════════════════ */
 
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.45), #ffffff);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+  z-index: 9999;
+  pointer-events: none;
+  transition: width 0.08s linear;
+}
+
+/* Pulsing live dot in Hero badge */
+.live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7);
+  animation: livePulse 2s infinite;
+}
+
+@keyframes livePulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.65); }
+  70% { box-shadow: 0 0 0 7px rgba(255, 255, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}
+
+/* Subtle cursor spotlight on cards */
+.plan-card,
+.feature-card,
+.dedicated-card {
+  --mouse-x: 50%;
+  --mouse-y: 50%;
+  position: relative;
+}
+
+.plan-card::before,
+.feature-card::before,
+.dedicated-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    420px circle at var(--mouse-x) var(--mouse-y),
+    rgba(255, 255, 255, 0.055),
+    transparent 45%
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.plan-card:hover::before,
+.feature-card:hover::before,
+.dedicated-card:hover::before {
+  opacity: 1;
+}
+
+.plan-card > *:not(.plan-badge),
+.feature-card > *,
+.dedicated-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Tariff currency switcher */
+.currency-switch-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 36px;
+}
+
+.currency-switch {
+  display: inline-flex;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  padding: 4px;
+  gap: 4px;
+}
+
+.currency-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 7px 16px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.currency-btn:hover {
+  color: var(--text-primary);
+}
+
+.currency-btn.active {
+  background: #ffffff;
+  color: #000000;
+}
+
+/* Interactive FAQ Accordion */
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.faq-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  transition: border-color var(--transition-fast);
+  overflow: hidden;
+}
+
+.faq-item:hover,
+.faq-item.open {
+  border-color: var(--border-medium);
+}
+
+.faq-trigger {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 22px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.faq-icon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  transition: transform 0.25s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.faq-item.open .faq-icon {
+  transform: rotate(45deg);
+  background: #ffffff;
+  color: #000000;
+  border-color: #ffffff;
+}
+
+.faq-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.28s ease;
+}
+
+.faq-item.open .faq-body {
+  grid-template-rows: 1fr;
+}
+
+.faq-body-inner {
+  overflow: hidden;
+}
+
+.faq-body-inner p {
+  padding: 0 24px 22px;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.65;
+}
+
+/* Smooth anchor scroll offset for sticky header */
+section[id] {
+  scroll-margin-top: 88px;
+}
+
+/* Active navigation link indicator */
+.nav-link {
+  position: relative;
+}
+
+.nav-link.active {
+  color: var(--text-primary);
+}
+
+.nav-link.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: 2px;
+  background: var(--text-primary);
+  border-radius: 2px;
+}
+
+/* Floating Back-to-Top button */
+.back-to-top {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(17, 17, 20, 0.9);
+  border: 1px solid var(--border-medium);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 90;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  backdrop-filter: blur(10px);
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.back-to-top.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.back-to-top:hover {
+  background: #ffffff;
+  color: #000000;
+  border-color: #ffffff;
+  transform: translateY(-2px);
+}
+
+/* Subtle stat item hover highlight */
+.hero-stats .stat-item {
+  transition: transform 0.2s ease;
+}
+
+.hero-stats .stat-item:hover {
+  transform: translateY(-2px);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   INTERACTIVE ELASTIC GRID MESH BACKGROUND (ЗАКОММЕНТИРОВАНО)
+   Раскомментируйте этот блок (вместе с canvas и script в base.html),
+   чтобы вернуть эластичную сетку.
+   ═══════════════════════════════════════════════════════════════════
 .elastic-grid-canvas {
     position: fixed;
     inset: 0;
@@ -1468,15 +1744,14 @@ body.disable-animations * {
     display: block;
 }
 
-/* Поднимаем основной контент и футер над canvas (у .header уже z-index: 100) */
 main,
 .footer {
     position: relative;
     z-index: 1;
 }
 
-/* Делаем фон футера слегка полупрозрачным, чтобы сетка мягко просвечивала */
 .footer {
     background: rgba(0, 0, 0, 0.82);
     backdrop-filter: blur(8px);
 }
+*/

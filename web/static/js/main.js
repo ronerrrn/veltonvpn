@@ -385,8 +385,149 @@ function initRippleEffects() {
     });
 }
 
+// ── Scroll Progress Bar & Card Spotlight ────────────────────────────
+
+function initScrollProgress() {
+    const bar = document.getElementById('scrollProgress');
+    if (!bar) return;
+
+    const update = () => {
+        const scrollTop = window.scrollY || document.documentElement.scrollTop;
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = docHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)) : 0;
+        bar.style.width = `${pct}%`;
+    };
+
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+}
+
+function initCardSpotlights() {
+    const cards = document.querySelectorAll('.plan-card, .feature-card, .dedicated-card');
+    cards.forEach(card => {
+        card.addEventListener('mousemove', (e) => {
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+            card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+        });
+    });
+}
+
+// ── Back to Top Button ──────────────────────────────────────────────
+
+function initBackToTop() {
+    const btn = document.getElementById('backToTop');
+    if (!btn) return;
+
+    const toggle = () => {
+        btn.classList.toggle('visible', window.scrollY > 420);
+    };
+
+    window.addEventListener('scroll', toggle, { passive: true });
+    toggle();
+
+    btn.addEventListener('click', () => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+}
+
+// ── Active Nav Link Scroll-Spy ──────────────────────────────────────
+
+function initNavScrollSpy() {
+    const links = Array.from(document.querySelectorAll('.nav-links .nav-link[href^="/#"]'));
+    if (!links.length) return;
+
+    const sections = links
+        .map(link => {
+            const id = link.getAttribute('href').replace('/#', '');
+            return { link, el: document.getElementById(id) };
+        })
+        .filter(item => item.el);
+
+    if (!sections.length) return;
+
+    const update = () => {
+        const scrollPos = window.scrollY + 140;
+        let current = null;
+        for (const item of sections) {
+            if (item.el.offsetTop <= scrollPos) {
+                current = item;
+            }
+        }
+        sections.forEach(item => {
+            item.link.classList.toggle('active', item === current);
+        });
+    };
+
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+}
+
+// ── Hero Stats Count-Up ─────────────────────────────────────────────
+
+function initHeroStatCountUp() {
+    const vals = document.querySelectorAll('.hero-stats .stat-val');
+    if (!vals.length) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    vals.forEach(el => {
+        const raw = el.textContent.trim();
+        const match = raw.match(/^(\d+(?:\.\d+)?)(.*)$/);
+        if (!match) return;
+
+        const target = parseFloat(match[1]);
+        if (target === 0) return;
+
+        const suffix = match[2];
+        const decimals = (match[1].split('.')[1] || '').length;
+        const duration = 750;
+        const start = performance.now();
+
+        const tick = (now) => {
+            const progress = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            const current = (target * eased).toFixed(decimals);
+            el.textContent = `${current}${suffix}`;
+            if (progress < 1) {
+                requestAnimationFrame(tick);
+            } else {
+                el.textContent = raw;
+            }
+        };
+
+        requestAnimationFrame(tick);
+    });
+}
+
+// ── Tariff Currency Switcher ────────────────────────────────────────
+
+function setTariffCurrency(currency) {
+    document.querySelectorAll('.currency-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.currency === currency);
+    });
+
+    document.querySelectorAll('.plan-price[data-rub]').forEach(el => {
+        const value = el.dataset[currency];
+        if (value) el.textContent = value;
+    });
+}
+
+// ── FAQ Accordion ───────────────────────────────────────────────────
+
+function toggleFaq(triggerBtn) {
+    const item = triggerBtn.closest('.faq-item');
+    if (!item) return;
+    const isOpen = item.classList.toggle('open');
+    triggerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
 // Initialize on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
     initScrollReveal();
     initRippleEffects();
+    initScrollProgress();
+    initCardSpotlights();
+    initBackToTop();
+    initNavScrollSpy();
+    initHeroStatCountUp();
 });
