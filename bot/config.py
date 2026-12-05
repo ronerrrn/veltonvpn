@@ -9,6 +9,7 @@ from decimal import Decimal
 class Settings(BaseSettings):
     # Telegram
     bot_token: str = ""
+    bot_username: str = "VelTonVPN_bot"  # fallback if Bot API is unreachable
     admin_ids: List[int] = Field(default_factory=list)
 
     # Web & Admin Panel

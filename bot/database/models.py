@@ -33,6 +33,10 @@ class User(Base):
     is_blocked = Column(Boolean, default=False)
     referral_code = Column(String(32), unique=True, nullable=True)
     referred_by = Column(BigInteger, nullable=True)
+    # Set once the referral bonus has been credited for this user.
+    referral_bonus_awarded = Column(Boolean, default=False)
+    # Referral days accumulated by this user, applied on the next activation.
+    pending_bonus_days = Column(Integer, default=0)
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
 
@@ -100,6 +104,8 @@ class PromoCode(Base):
     # State
     is_active = Column(Boolean, default=True)
     expires_at = Column(DateTime, nullable=True)
+    # Personal promo: when set, only this Telegram user can redeem the code.
+    bound_telegram_id = Column(BigInteger, nullable=True, index=True)
     created_by = Column(BigInteger, nullable=True)  # admin telegram_id
     created_at = Column(DateTime, default=func.now())
 
@@ -126,6 +132,25 @@ class PromoUsage(Base):
     promo_code_id = Column(Integer, nullable=False, index=True)
     telegram_id = Column(BigInteger, nullable=False, index=True)
     used_at = Column(DateTime, default=func.now())
+
+
+class ReferralBonus(Base):
+    """Referral days credited for a specific payment (idempotency guard)."""
+
+    __tablename__ = "referral_bonuses"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    payment_id = Column(Integer, nullable=False, unique=True, index=True)
+    invited_telegram_id = Column(BigInteger, nullable=False, index=True)
+    referrer_telegram_id = Column(BigInteger, nullable=False, index=True)
+    days = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=func.now())
+
+    def __repr__(self) -> str:
+        return (
+            f"<ReferralBonus payment={self.payment_id} "
+            f"days={self.days} referrer={self.referrer_telegram_id}>"
+        )
 
 
 class ServerRequest(Base):

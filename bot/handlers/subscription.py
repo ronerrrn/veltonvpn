@@ -28,6 +28,12 @@ from bot.keyboards.inline import (
 from bot.services.marzban import marzban
 from bot.services.payment import cryptobot
 from bot.services.platega import platega, transaction_matches_payment
+from bot.services.referral import (
+    FIRST_PAYMENT_BONUS_DAYS,
+    RENEWAL_BONUS_DAYS_PER_MONTH,
+    apply_pending_referral_bonus,
+    reward_referral_for_payment,
+)
 from bot.utils.helpers import (
     format_bytes,
     format_remaining_time,
@@ -176,6 +182,8 @@ async def process_stars_payment(message: Message) -> None:
         action=action,
         message=message,
         tg_username=message.from_user.username,
+        paid=True,
+        payment_id=payment_id,
     )
 
 
@@ -272,6 +280,8 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
                 action=action,
                 message=callback.message,  # type: ignore[arg-type]
                 tg_username=callback.from_user.username,
+                paid=True,
+                payment_id=payment_id,
             )
             await callback.answer("✅ Оплата подтверждена!", show_alert=True)
         else:
@@ -488,6 +498,14 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
         )
         return
 
+    # Personal promo codes only work for the user they were issued to
+    if promo.bound_telegram_id and promo.bound_telegram_id != message.from_user.id:
+        await message.answer(
+            "❌ Этот промокод персональный и не может быть использован другим пользователем.",
+            reply_markup=main_menu_kb(),
+        )
+        return
+
     if not promo.is_valid:
         if promo.used_count >= promo.max_uses:
             reason = "Промокод уже использован максимальное количество раз."
@@ -603,6 +621,8 @@ async def _activate_vpn(
     action: str,
     message: Message,
     tg_username: str | None = None,
+    paid: bool = False,
+    payment_id: int | None = None,
 ) -> None:
     """Create or extend VPN user after successful payment."""
     plan = PLANS[plan_key]
@@ -618,7 +638,9 @@ async def _activate_vpn(
                     extra_days=plan["days"],
                     extra_traffic_bytes=total_traffic,
                 )
-                new_expires = existing.expires_at + timedelta(days=plan["days"])  # type: ignore[operator]
+                now = datetime.utcnow()
+                base_date = max(existing.expires_at or now, now)
+                new_expires = base_date + timedelta(days=plan["days"])
                 from bot.database import async_session
                 from bot.database.models import Subscription
                 from sqlalchemy import update
@@ -638,10 +660,23 @@ async def _activate_vpn(
                 if sub_url and sub_url != existing.subscription_url:
                     await crud.update_subscription_url(existing.id, sub_url)
 
+                bonus_days = await apply_pending_referral_bonus(telegram_id)
+                if paid:
+                    await reward_referral_for_payment(
+                        telegram_id, payment_id, plan_key
+                    )
+
+                bonus_line = (
+                    f"🎁 +{bonus_days} дн. за приглашённых друзей\n\n"
+                    if bonus_days
+                    else ""
+                )
+                final_expires = new_expires + timedelta(days=bonus_days)
                 text = (
                     f"✅ <b>Подписка продлена!</b>\n\n"
-                    f"📅 Новый срок: до {new_expires.strftime('%d.%m.%Y')}\n"
+                    f"📅 Новый срок: до {final_expires.strftime('%d.%m.%Y')}\n"
                     f"📊 Добавлено: {format_bytes(total_traffic)} трафика\n\n"
+                    f"{bonus_line}"
                     f"🔗 Ссылка подписки (не изменилась):\n"
                     f"<code>{sub_url}</code>"
                 )
@@ -670,11 +705,22 @@ async def _activate_vpn(
             expires_at=expires_at,
         )
 
+        bonus_days = await apply_pending_referral_bonus(telegram_id)
+        if paid:
+            await reward_referral_for_payment(telegram_id, payment_id, plan_key)
+        expires_at = expires_at + timedelta(days=bonus_days)
+        bonus_line = (
+            f"🎁 +{bonus_days} дн. за приглашённых друзей\n\n"
+            if bonus_days
+            else ""
+        )
+
         text = (
             f"🎉 <b>Velton подключён!</b>\n\n"
             f"{plan['emoji']} Тариф: {plan['name']}\n"
             f"📅 Действует до: {expires_at.strftime('%d.%m.%Y')}\n"
             f"📊 Трафик: {format_bytes(total_traffic)}\n\n"
+            f"{bonus_line}"
             f"🔗 <b>Ссылка подписки</b> (скопируй и вставь в Happ):\n"
             f"<code>{sub_url}</code>\n\n"
             f"📱 Отправь /howto, чтобы узнать как подключить."
@@ -839,6 +885,8 @@ async def show_profile(callback: CallbackQuery) -> None:
     paid_payments = [p for p in payments if p.status == "paid"]
     total_spent_stars = sum(p.amount for p in paid_payments if p.currency == "XTR")
     total_spent_usd = sum(p.amount for p in paid_payments if p.currency in ("USD", "USDT"))
+    rewarded_referrals = await crud.count_rewarded_referrals(callback.from_user.id)
+    pending_days = await crud.get_pending_bonus_days(callback.from_user.id)
 
     text = (
         f"👤 <b>Твой профиль</b>\n\n"
@@ -852,7 +900,8 @@ async def show_profile(callback: CallbackQuery) -> None:
         f"   Всего оплачено: {len(paid_payments)}\n"
         f"   Stars: ⭐{int(total_spent_stars)}\n"
         f"   USD: ${total_spent_usd:.2f}\n\n"
-        f"👥 <b>Рефералы:</b> {referrals}\n"
+        f"👥 <b>Рефералы:</b> {referrals} (оплатили: {rewarded_referrals})\n"
+        f"🎁 Бонусных дней накоплено: {pending_days}\n"
         f"🔗 Реф. код: <code>{user.referral_code if user else '—'}</code>"
     )
 
@@ -875,17 +924,30 @@ async def show_referral(callback: CallbackQuery) -> None:
         return
 
     referrals = await crud.count_referrals(callback.from_user.id)
+    rewarded = await crud.count_rewarded_referrals(callback.from_user.id)
+    pending_days = await crud.get_pending_bonus_days(callback.from_user.id)
     bot_info = await callback.bot.get_me()  # type: ignore[union-attr]
-    ref_link = f"https://t.me/{bot_info.username}?start=ref_{user.referral_code}"
+    ref_code = user.referral_code or str(callback.from_user.id)
+    ref_link = f"https://t.me/{bot_info.username}?start=ref_{ref_code}"
+
+    pending_line = ""
+    if pending_days:
+        pending_line = (
+            f"\n⏳ Накоплено бонусных дней: <b>{pending_days}</b> "
+            f"(добавятся при следующей активации подписки)"
+        )
 
     text = (
         f"👥 <b>Реферальная программа</b>\n\n"
-        f"Приглашай друзей и получай бонусы! 🎁\n\n"
+        f"Приглашай друзей и получай <b>+{FIRST_PAYMENT_BONUS_DAYS} дней</b> "
+        f"за первую оплату друга, а затем "
+        f"<b>+{RENEWAL_BONUS_DAYS_PER_MONTH} дней</b> за каждый оплаченный "
+        f"месяц его подписки! 🎁\n\n"
         f"🔗 Твоя реферальная ссылка:\n"
         f"<code>{ref_link}</code>\n\n"
-        f"👥 Приглашено друзей: <b>{referrals}</b>\n\n"
-        f"💡 <i>Поделись ссылкой с друзьями — "
-        f"за каждого друга тебе будет начислен бонус!</i>"
+        f"👥 Приглашено друзей: <b>{referrals}</b>\n"
+        f"✅ Оформили подписку: <b>{rewarded}</b>"
+        f"{pending_line}"
     )
 
     await callback.message.edit_text(  # type: ignore[union-attr]

@@ -4,11 +4,20 @@ from datetime import datetime, timedelta
 from typing import Optional, List
 import secrets
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database import async_session
-from bot.database.models import Payment, PromoCode, PromoUsage, ServerRequest, Subscription, User
+from bot.database.models import (
+    Payment,
+    PromoCode,
+    PromoUsage,
+    ReferralBonus,
+    ServerRequest,
+    Subscription,
+    User,
+)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -46,6 +55,9 @@ async def get_or_create_user(
             user.username = username
             user.first_name = first_name
             user.last_name = last_name
+            # Users created before the referral feature may not have a code yet
+            if not user.referral_code:
+                user.referral_code = secrets.token_urlsafe(8)
             await session.commit()
 
         return user
@@ -70,9 +82,188 @@ async def get_user_by_referral(code: str) -> Optional[User]:
 async def count_referrals(telegram_id: int) -> int:
     async with async_session() as session:
         result = await session.execute(
-            select(User).where(User.referred_by == telegram_id)
+            select(func.count())
+            .select_from(User)
+            .where(User.referred_by == telegram_id)
         )
-        return len(result.scalars().all())
+        return int(result.scalar_one() or 0)
+
+
+async def count_rewarded_referrals(telegram_id: int) -> int:
+    """Number of invited users whose first payment already paid a bonus."""
+    async with async_session() as session:
+        result = await session.execute(
+            select(func.count())
+            .select_from(User)
+            .where(
+                User.referred_by == telegram_id,
+                User.referral_bonus_awarded.is_(True),
+            )
+        )
+        return int(result.scalar_one() or 0)
+
+
+async def attach_referrer(telegram_id: int, referrer_id: int) -> bool:
+    """Attach a referrer to an existing user if they don't have one yet."""
+    if telegram_id == referrer_id:
+        return False
+    async with async_session() as session:
+        result = await session.execute(
+            update(User)
+            .where(
+                User.telegram_id == telegram_id,
+                User.referred_by.is_(None),
+            )
+            .values(referred_by=referrer_id)
+        )
+        await session.commit()
+        return result.rowcount == 1
+
+
+async def get_pending_bonus_days(telegram_id: int) -> int:
+    async with async_session() as session:
+        result = await session.execute(
+            select(func.coalesce(User.pending_bonus_days, 0)).where(
+                User.telegram_id == telegram_id
+            )
+        )
+        return int(result.scalar_one_or_none() or 0)
+
+
+async def claim_referral_bonus(
+    invited_telegram_id: int,
+    days: int,
+    payment_id: Optional[int] = None,
+) -> Optional[int]:
+    """Award the one-time referral bonus for an invited user's first payment.
+
+    The ``referral_bonus_awarded`` flag is flipped atomically so that two
+    payment callbacks can never credit the same friend twice. The bonus is
+    added to the referrer's pending days in the same transaction.
+    """
+    async with async_session() as session:
+        claimed = await session.execute(
+            update(User)
+            .where(
+                User.telegram_id == invited_telegram_id,
+                User.referred_by.isnot(None),
+                or_(
+                    User.referral_bonus_awarded.is_(None),
+                    User.referral_bonus_awarded.is_(False),
+                ),
+            )
+            .values(referral_bonus_awarded=True)
+        )
+        if claimed.rowcount != 1:
+            await session.rollback()
+            return None
+
+        result = await session.execute(
+            select(User.referred_by).where(
+                User.telegram_id == invited_telegram_id
+            )
+        )
+        referrer_id = result.scalar_one_or_none()
+        if not referrer_id:
+            await session.rollback()
+            return None
+
+        await session.execute(
+            update(User)
+            .where(User.telegram_id == referrer_id)
+            .values(
+                pending_bonus_days=func.coalesce(User.pending_bonus_days, 0) + days
+            )
+        )
+        if payment_id:
+            session.add(
+                ReferralBonus(
+                    payment_id=payment_id,
+                    invited_telegram_id=invited_telegram_id,
+                    referrer_telegram_id=int(referrer_id),
+                    days=days,
+                )
+            )
+        await session.commit()
+        return int(referrer_id)
+
+
+async def claim_payment_referral_bonus(
+    payment_id: int,
+    invited_telegram_id: int,
+    referrer_id: int,
+    days: int,
+) -> bool:
+    """Credit a repeat-payment referral bonus exactly once per payment.
+
+    Returns ``True`` when the bonus was credited. The unique ``payment_id``
+    constraint plus a single transaction prevents double crediting when the
+    bot and web callbacks race each other.
+    """
+    async with async_session() as session:
+        existing = await session.execute(
+            select(ReferralBonus.id).where(ReferralBonus.payment_id == payment_id)
+        )
+        if existing.scalar_one_or_none() is not None:
+            return False
+
+        session.add(
+            ReferralBonus(
+                payment_id=payment_id,
+                invited_telegram_id=invited_telegram_id,
+                referrer_telegram_id=referrer_id,
+                days=days,
+            )
+        )
+        await session.execute(
+            update(User)
+            .where(User.telegram_id == referrer_id)
+            .values(
+                pending_bonus_days=func.coalesce(User.pending_bonus_days, 0) + days
+            )
+        )
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            return False
+        return True
+
+
+async def claim_pending_bonus_days(telegram_id: int) -> int:
+    """Atomically take the accumulated bonus days off the user's balance."""
+    async with async_session() as session:
+        result = await session.execute(
+            select(func.coalesce(User.pending_bonus_days, 0)).where(
+                User.telegram_id == telegram_id
+            )
+        )
+        days = int(result.scalar_one_or_none() or 0)
+        if days <= 0:
+            return 0
+
+        taken = await session.execute(
+            update(User)
+            .where(
+                User.telegram_id == telegram_id,
+                func.coalesce(User.pending_bonus_days, 0) == days,
+            )
+            .values(pending_bonus_days=0)
+        )
+        await session.commit()
+        return days if taken.rowcount == 1 else 0
+
+
+async def add_pending_bonus_days(telegram_id: int, days: int) -> None:
+    async with async_session() as session:
+        await session.execute(
+            update(User)
+            .where(User.telegram_id == telegram_id)
+            .values(
+                pending_bonus_days=func.coalesce(User.pending_bonus_days, 0) + days
+            )
+        )
+        await session.commit()
 
 
 async def get_all_users() -> List[User]:
@@ -302,6 +493,7 @@ async def create_promo_code(
     reward_traffic_gb: int = 500,
     expires_at: Optional[datetime] = None,
     created_by: Optional[int] = None,
+    bound_telegram_id: Optional[int] = None,
 ) -> PromoCode:
     async with async_session() as session:
         promo = PromoCode(
@@ -316,6 +508,7 @@ async def create_promo_code(
             is_active=True,
             expires_at=expires_at,
             created_by=created_by,
+            bound_telegram_id=bound_telegram_id,
         )
         session.add(promo)
         await session.commit()
@@ -356,13 +549,58 @@ async def use_promo_code(promo_id: int, telegram_id: int) -> None:
         await session.commit()
 
 
-async def list_promo_codes(active_only: bool = False) -> List[PromoCode]:
+async def list_promo_codes(
+    active_only: bool = False,
+    include_personal: bool = False,
+) -> List[PromoCode]:
     async with async_session() as session:
         query = select(PromoCode).order_by(PromoCode.created_at.desc())
         if active_only:
             query = query.where(PromoCode.is_active == True)  # noqa: E712
+        if not include_personal:
+            # Personal trial codes are created automatically for every new
+            # user — keep them out of the admin lists to avoid clutter.
+            query = query.where(PromoCode.bound_telegram_id.is_(None))
         result = await session.execute(query)
         return list(result.scalars().all())
+
+
+async def get_personal_promo(telegram_id: int) -> Optional[PromoCode]:
+    """Return the personal (bound) promo code of a user, if any."""
+    async with async_session() as session:
+        result = await session.execute(
+            select(PromoCode)
+            .where(PromoCode.bound_telegram_id == telegram_id)
+            .order_by(PromoCode.created_at.desc())
+        )
+        return result.scalars().first()
+
+
+async def create_trial_promo_code(
+    telegram_id: int,
+    days: int = 3,
+    traffic_gb: int = 500,
+) -> PromoCode:
+    """Create a one-time personal trial promo bound to a single user."""
+    existing = await get_personal_promo(telegram_id)
+    if existing:
+        return existing
+
+    code = f"TRIAL-{telegram_id}"
+    suffix = 0
+    while await get_promo_code(code) is not None:
+        suffix += 1
+        code = f"TRIAL-{telegram_id}-{suffix}"
+
+    return await create_promo_code(
+        code=code,
+        reward_type="days",
+        max_uses=1,
+        description=f"Пробный период {days} дн. (персональный)",
+        reward_days=days,
+        reward_traffic_gb=traffic_gb,
+        bound_telegram_id=telegram_id,
+    )
 
 
 async def delete_promo_code(code: str) -> bool:

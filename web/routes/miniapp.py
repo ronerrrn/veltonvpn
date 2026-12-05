@@ -17,6 +17,7 @@ from bot.services.activation import activate_subscription
 from bot.services.marzban import marzban
 from bot.services.payment import cryptobot
 from bot.services.platega import platega, transaction_matches_payment
+from bot.utils.bot_info import get_bot_username
 
 router = APIRouter(prefix="/api/miniapp", tags=["miniapp"])
 
@@ -121,12 +122,14 @@ async def _activate_subscription_from_miniapp(
     telegram_id: int,
     plan_key: str,
     tg_username: Optional[str] = None,
+    payment_id: Optional[int] = None,
 ) -> None:
     """Создать или продлить подписку в Marzban и БД после оплаты из Mini App."""
     await activate_subscription(
         telegram_id=telegram_id,
         plan_key=plan_key,
         tg_username=tg_username,
+        payment_id=payment_id,
     )
 
 
@@ -149,6 +152,8 @@ async def get_miniapp_profile(
     )
 
     referrals_count = await crud.count_referrals(tg_id)
+    rewarded_referrals = await crud.count_rewarded_referrals(tg_id)
+    pending_bonus_days = await crud.get_pending_bonus_days(tg_id)
     sub = await crud.get_active_subscription(tg_id)
 
     sub_payload: Dict[str, Any] = {
@@ -245,14 +250,17 @@ async def get_miniapp_profile(
 
     display_name = f"@{username}" if username else first_name
     ref_code = user.referral_code or str(tg_id)
+    bot_username = await get_bot_username()
 
     return {
         "user": {
             "id": tg_id,
             "name": display_name,
             "avatarLetter": first_name[0].upper(),
-            "referralUrl": f"https://t.me/VelTonVPN_bot?start=ref_{ref_code}",
+            "referralUrl": f"https://t.me/{bot_username}?start=ref_{ref_code}",
             "referralsCount": referrals_count,
+            "referralsRewarded": rewarded_referrals,
+            "pendingBonusDays": pending_bonus_days,
         },
         "subscription": sub_payload,
         "payments": payments_payload,
@@ -383,6 +391,7 @@ async def check_miniapp_crypto_payment(
         telegram_id=tg_id,
         plan_key=payment.plan_key,
         tg_username=tg_user.get("username"),
+        payment_id=payment.id,
     )
     return {"paid": True, "message": "Оплата подтверждена! Подписка активна."}
 

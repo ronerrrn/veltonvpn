@@ -10,6 +10,7 @@ from loguru import logger
 
 from bot.config import PLANS, settings
 from bot.database import crud
+from bot.utils.bot_info import get_bot_username
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -76,7 +77,7 @@ class CryptoBotService:
                 "description": f"VelTon VPN — {plan['name']}",
                 "payload": f"{payment.id}:{telegram_id}:{plan_key}",
                 "paid_btn_name": "callback",
-                "paid_btn_url": f"https://t.me/VelTonVPN_bot",
+                "paid_btn_url": f"https://t.me/{await get_bot_username()}",
                 "expires_in": 3600,  # 1 hour
             },
         )

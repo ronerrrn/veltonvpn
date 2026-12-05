@@ -7,6 +7,10 @@ from typing import Optional
 from bot.config import PLANS, get_total_traffic_bytes
 from bot.database import crud
 from bot.services.marzban import marzban
+from bot.services.referral import (
+    apply_pending_referral_bonus,
+    reward_referral_for_payment,
+)
 from bot.utils.helpers import format_bytes, generate_vpn_username
 
 
@@ -22,12 +26,14 @@ class ActivationResult:
     expires_at: datetime
     subscription_url: str
     marzban_username: str
+    bonus_days: int = 0
 
 
 async def activate_subscription(
     telegram_id: int,
     plan_key: str,
     tg_username: Optional[str] = None,
+    payment_id: Optional[int] = None,
 ) -> ActivationResult:
     """Create a new subscription or extend the active one.
 
@@ -60,15 +66,19 @@ async def activate_subscription(
         if sub_url and sub_url != existing.subscription_url:
             await crud.update_subscription_url(existing.id, sub_url)
 
+        bonus_days = await apply_pending_referral_bonus(telegram_id)
+        await reward_referral_for_payment(telegram_id, payment_id, plan_key)
+
         return ActivationResult(
             created=False,
             plan_key=plan_key,
             plan_name=plan["name"],
             days=plan["days"],
             traffic_bytes=total_traffic,
-            expires_at=new_expires,
+            expires_at=new_expires + timedelta(days=bonus_days),
             subscription_url=sub_url,
             marzban_username=existing.marzban_username,
+            bonus_days=bonus_days,
         )
 
     vpn_username = generate_vpn_username(telegram_id, tg_username)
@@ -90,15 +100,19 @@ async def activate_subscription(
         expires_at=expires_at,
     )
 
+    bonus_days = await apply_pending_referral_bonus(telegram_id)
+    await reward_referral_for_payment(telegram_id, payment_id, plan_key)
+
     return ActivationResult(
         created=True,
         plan_key=plan_key,
         plan_name=plan["name"],
         days=plan["days"],
         traffic_bytes=total_traffic,
-        expires_at=expires_at,
+        expires_at=expires_at + timedelta(days=bonus_days),
         subscription_url=sub_url,
         marzban_username=vpn_username,
+        bonus_days=bonus_days,
     )
 
 
@@ -111,6 +125,10 @@ def format_activation_message(result: ActivationResult) -> str:
         f"Тариф: {result.plan_name}",
         f"📅 Действует до: {result.expires_at.strftime('%d.%m.%Y')}",
         f"📊 Трафик: {format_bytes(result.traffic_bytes)}",
+    ]
+    if result.bonus_days:
+        lines.append(f"🎁 +{result.bonus_days} дн. за приглашённых друзей")
+    lines += [
         "",
         "🔗 <b>Ссылка подписки</b> (скопируй и вставь в Happ):",
         f"<code>{result.subscription_url}</code>",

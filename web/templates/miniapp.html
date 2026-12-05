@@ -810,7 +810,7 @@
         <div class="card-title">Пригласить друга</div>
         <div class="card-desc" id="ref-count" style="margin-top: 0;">Приглашено: 0</div>
       </div>
-      <div class="card-desc">Делитесь ссылкой и получайте бонусы к подписке</div>
+      <div class="card-desc">За первую оплату друга — <strong>+10 дней</strong>, затем <strong>+5 дней</strong> за каждый оплаченный месяц его подписки</div>
       <div class="copy-box">
         <div class="copy-text" id="ref-link">—</div>
         <button class="btn-small" onclick="copyText('ref-link', this)">Копировать</button>
@@ -879,7 +879,9 @@
         name: '@preview_mode',
         avatarLetter: 'V',
         referralUrl: 'https://t.me/VelTonVPN_bot?start=ref_demo',
-        referralsCount: 0
+        referralsCount: 0,
+        referralsRewarded: 0,
+        pendingBonusDays: 0
       },
       subscription: {
         isActive: true,
@@ -986,7 +988,11 @@
       document.getElementById('user-id').textContent = `ID: ${user.id}`;
       document.getElementById('user-avatar').textContent = user.avatarLetter;
       document.getElementById('ref-link').textContent = user.referralUrl;
-      document.getElementById('ref-count').textContent = `Приглашено: ${user.referralsCount ?? 0}`;
+      const rewarded = user.referralsRewarded ?? 0;
+      const pendingBonus = user.pendingBonusDays ?? 0;
+      document.getElementById('ref-count').textContent =
+        `Приглашено: ${user.referralsCount ?? 0} • Оформили: ${rewarded}` +
+        (pendingBonus ? ` • Бонус: +${pendingBonus} дн.` : '');
       document.getElementById('os-download-label').textContent = `Скачать Happ для ${userOS.name}`;
 
       const statusDot = document.getElementById('status-dot');

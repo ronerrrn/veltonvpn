@@ -3,6 +3,7 @@
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.types import BotCommand, CallbackQuery, Message
+from loguru import logger
 
 from bot.database import crud
 from bot.keyboards.inline import main_menu_kb, about_kb
@@ -75,11 +76,16 @@ async def cmd_start(message: Message) -> None:
         if ref_code.startswith("ref_"):
             ref_code = ref_code[4:]
             referrer = await crud.get_user_by_referral(ref_code)
+            if not referrer and ref_code.isdigit():
+                referrer = await crud.get_user(int(ref_code))
             if referrer and referrer.telegram_id != message.from_user.id:
                 referred_by = referrer.telegram_id
 
+    # Determine whether this is the user's first contact with the bot
+    was_new = await crud.get_user(message.from_user.id) is None
+
     # Register or update user
-    await crud.get_or_create_user(
+    user = await crud.get_or_create_user(
         telegram_id=message.from_user.id,
         username=message.from_user.username,
         first_name=message.from_user.first_name,
@@ -88,7 +94,33 @@ async def cmd_start(message: Message) -> None:
         referred_by=referred_by,
     )
 
-    await message.answer(WELCOME_TEXT, reply_markup=main_menu_kb(), parse_mode="HTML")
+    # Late attribution: an existing user who never paid can still be attached
+    # to the referrer when they follow the referral link for the first time.
+    if referred_by and not was_new and not user.referred_by:
+        referrer_user = await crud.get_user(referred_by)
+        # Prevent mutual (A→B→A) referral chains
+        if referrer_user and referrer_user.referred_by != message.from_user.id:
+            payments = await crud.get_payments(message.from_user.id)
+            if not any(p.status == "paid" for p in payments):
+                await crud.attach_referrer(message.from_user.id, referred_by)
+
+    text = WELCOME_TEXT
+
+    # First /start — hand out a personal 3-day trial promo code
+    if was_new:
+        try:
+            promo = await crud.create_trial_promo_code(message.from_user.id, days=3)
+            text += (
+                "\n🎁 <b>Подарок за первый запуск!</b>\n\n"
+                "Твой персональный промокод на <b>3 дня</b> бесплатно:\n"
+                f"<code>{promo.code}</code>\n\n"
+                "Он действует только для тебя и только один раз.\n"
+                "Активируй его через «🎟 Промокод» или команду /promo 👇"
+            )
+        except Exception as exc:  # never block registration on promo errors
+            logger.error(f"Trial promo creation failed for {message.from_user.id}: {exc}")
+
+    await message.answer(text, reply_markup=main_menu_kb(), parse_mode="HTML")
 
 
 @router.message(Command("help"))
@@ -202,6 +234,8 @@ async def cmd_profile(message: Message) -> None:
     subs = await crud.get_subscriptions(message.from_user.id)
     payments = await crud.get_payments(message.from_user.id)
     referrals = await crud.count_referrals(message.from_user.id)
+    rewarded_referrals = await crud.count_rewarded_referrals(message.from_user.id)
+    pending_days = await crud.get_pending_bonus_days(message.from_user.id)
 
     active_sub = next((s for s in subs if s.status == "active"), None)
     paid_payments = [p for p in payments if p.status == "paid"]
@@ -213,7 +247,8 @@ async def cmd_profile(message: Message) -> None:
         f"📅 Зарегистрирован: {user.created_at.strftime('%d.%m.%Y') if user else '—'}\n\n"
         f"📊 Подписка: {'✅ Активна' if active_sub else '❌ Нет'}\n"
         f"💰 Платежей: {len(paid_payments)}\n"
-        f"👥 Рефералов: {referrals}\n"
+        f"👥 Рефералов: {referrals} (оплатили: {rewarded_referrals})\n"
+        f"🎁 Бонусных дней накоплено: {pending_days}\n"
         f"🔗 Реф. код: <code>{user.referral_code if user else '—'}</code>"
     )
     await message.answer(text, reply_markup=back_kb(), parse_mode="HTML")

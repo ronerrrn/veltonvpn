@@ -217,6 +217,7 @@ class PlategaService:
                     telegram_id=payment.telegram_id,
                     plan_key=payment.plan_key,
                     tg_username=tg_username,
+                    payment_id=payment.id,
                 )
             except Exception as exc:
                 logger.exception(f"Platega activation failed for payment {payment_id}: {exc}")
