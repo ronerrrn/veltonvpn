@@ -452,7 +452,7 @@ async def admin_advertiser_toggle_start(
     action = "включить" if mode == "add" else "отключить"
     await callback.message.edit_text(  # type: ignore[union-attr]
         f"📣 <b>Рекламодатели</b>\n\n"
-        f"Отправь Telegram ID пользователя, которому нужно {action} "
+        f"Отправь Telegram ID или <code>@username</code> пользователя, которому нужно {action} "
         f"программу 50%.\n\n"
         f"Для отмены напиши /cancel",
         parse_mode="HTML",
@@ -464,34 +464,36 @@ async def admin_advertiser_toggle_start(
 async def admin_advertiser_toggle_apply(
     message: Message, state: FSMContext
 ) -> None:
-    """Apply advertiser status to the given Telegram ID."""
+    """Apply advertiser status to the given Telegram ID or @username."""
     if not message.from_user or not is_admin(message.from_user.id):
         return
 
-    if message.text and message.text.strip() == "/cancel":
+    raw = (message.text or "").strip()
+    if raw == "/cancel":
         await state.clear()
         await message.answer("❌ Отменено.", reply_markup=admin_kb())
         return
 
-    try:
-        target_id = int((message.text or "").strip())
-    except (ValueError, TypeError):
-        await message.answer("❌ Введи корректный Telegram ID (числом).")
+    if not raw:
+        await message.answer("❌ Введи Telegram ID или @username.")
         return
 
+    user = await crud.resolve_user(raw)
     data = await state.get_data()
     enabled = data.get("mode") == "add"
     await state.clear()
 
-    target = await crud.set_advertiser(target_id, enabled)
-    if not target:
+    if not user:
         await message.answer(
-            f"❌ Пользователь <code>{target_id}</code> не найден. "
+            f"❌ Пользователь <code>{html.escape(raw)}</code> не найден. "
             f"Он должен сначала нажать /start в боте.",
             parse_mode="HTML",
             reply_markup=admin_advertisers_kb(),
         )
         return
+
+    target_id = user.telegram_id
+    await crud.set_advertiser(target_id, enabled)
 
     if enabled:
         try:
@@ -506,9 +508,10 @@ async def admin_advertiser_toggle_apply(
         except Exception:
             pass
 
+    label = f"@{user.username}" if user.username else f"<code>{target_id}</code>"
     action = "включена" if enabled else "отключена"
     await message.answer(
-        f"✅ Программа 50% {action} для <code>{target_id}</code>.",
+        f"✅ Программа 50% {action} для {label} (<code>{target_id}</code>).",
         parse_mode="HTML",
         reply_markup=admin_advertisers_kb(),
     )
@@ -544,22 +547,22 @@ async def cmd_advertiser(message: Message) -> None:
         )
         return
 
-    try:
-        target_id = int(parts[1])
-    except ValueError:
-        await message.answer("❌ Использование: /advertiser <telegram_id>")
-        return
-
-    user = await crud.get_user(target_id)
+    user = await crud.resolve_user(parts[1])
     if not user:
-        await message.answer(f"❌ Пользователь <code>{target_id}</code> не найден.")
+        await message.answer(
+            f"❌ Пользователь <code>{html.escape(parts[1])}</code> не найден. "
+            "Он должен сначала нажать /start в боте.",
+            parse_mode="HTML",
+        )
         return
 
+    target_id = user.telegram_id
     enabled = not bool(user.is_advertiser)
     await crud.set_advertiser(target_id, enabled)
+    label = f"@{user.username}" if user.username else f"<code>{target_id}</code>"
     action = "включена" if enabled else "отключена"
     await message.answer(
-        f"✅ Программа 50% {action} для <code>{target_id}</code>.",
+        f"✅ Программа 50% {action} для {label} (<code>{target_id}</code>).",
         parse_mode="HTML",
         reply_markup=admin_kb(),
     )
@@ -903,6 +906,75 @@ async def admin_bonus_withdrawal_history(callback: CallbackQuery) -> None:
         text, reply_markup=keyboard, parse_mode="HTML"
     )
     await callback.answer()
+
+
+@router.message(Command("bonus"))
+async def cmd_bonus(message: Message) -> None:
+    """Admin command: /bonus <telegram_id> [amount] to view, credit, or deduct bonuses."""
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) < 2:
+        await message.answer(
+            "🎁 <b>Управление бонусами</b>\n\n"
+            "• <code>/bonus &lt;id или @username&gt;</code> — проверить баланс\n"
+            "• <code>/bonus &lt;id или @username&gt; &lt;сумма&gt;</code> — начислить или списать (например <code>500</code> или <code>-500</code>)",
+            parse_mode="HTML",
+        )
+        return
+
+    user = await crud.resolve_user(parts[1])
+    if not user:
+        await message.answer(
+            f"❌ Пользователь <code>{html.escape(parts[1])}</code> не найден.",
+            parse_mode="HTML",
+        )
+        return
+    target_id = user.telegram_id
+
+    if len(parts) == 2:
+        balance = await crud.get_bonus_balance(target_id)
+        await message.answer(
+            f"🎁 Баланс пользователя <code>{target_id}</code>: <b>{balance} б.</b> ({balance} ₽)",
+            parse_mode="HTML",
+        )
+        return
+
+    try:
+        amount = int(parts[2])
+    except ValueError:
+        await message.answer("❌ Сумма должна быть целым числом (например <code>500</code> или <code>-500</code>).", parse_mode="HTML")
+        return
+
+    if amount == 0:
+        await message.answer("❌ Сумма не может быть 0.")
+        return
+
+    if amount > 0:
+        await crud.add_bonus_balance(target_id, amount)
+        action_text = f"Начислено <b>+{amount} б.</b>"
+    else:
+        ok = await crud.spend_bonus_balance(target_id, abs(amount))
+        if not ok:
+            balance = await crud.get_bonus_balance(target_id)
+            await message.answer(
+                f"❌ Недостаточно бонусов для списания (текущий баланс: <b>{balance} б.</b>).",
+                parse_mode="HTML",
+            )
+            return
+        action_text = f"Списано <b>{amount} б.</b>"
+
+    new_balance = await crud.get_bonus_balance(target_id)
+    logger.info(
+        f"Admin {message.from_user.id} updated bonus for {target_id}: "
+        f"delta={amount}, new_balance={new_balance}"
+    )
+    await message.answer(
+        f"✅ {action_text} пользователю <code>{target_id}</code>.\n"
+        f"Текущий баланс: <b>{new_balance} б.</b> ({new_balance} ₽)",
+        parse_mode="HTML",
+    )
 
 
 # ═══════════════════════════════════════════════════════════════

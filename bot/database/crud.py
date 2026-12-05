@@ -74,6 +74,27 @@ async def get_user(telegram_id: int) -> Optional[User]:
         return result.scalar_one_or_none()
 
 
+async def get_user_by_username(username: str) -> Optional[User]:
+    clean = username.strip().lstrip("@").lower()
+    if not clean:
+        return None
+    async with async_session() as session:
+        result = await session.execute(
+            select(User).where(func.lower(User.username) == clean)
+        )
+        return result.scalar_one_or_none()
+
+
+async def resolve_user(identifier: str) -> Optional[User]:
+    """Find user by Telegram ID or @username."""
+    raw = (identifier or "").strip()
+    if not raw:
+        return None
+    if raw.isdigit():
+        return await get_user(int(raw))
+    return await get_user_by_username(raw)
+
+
 async def get_user_by_referral(code: str) -> Optional[User]:
     async with async_session() as session:
         result = await session.execute(

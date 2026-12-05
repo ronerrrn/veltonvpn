@@ -861,7 +861,15 @@
       <div class="radio-circle"></div>
     </div>
 
-    <div class="card hidden" id="bonus-pay-box" style="margin-bottom: 12px; padding: 12px 14px; display: none;">
+    <div class="method-item" id="method-bonus" data-method="bonus" onclick="selectMethod(this, 'bonus')" style="display: none;">
+      <div>
+        <div class="method-title">Бонусный баланс</div>
+        <div class="method-sub" id="method-bonus-sub">Доступно: 0 б. (1 б. = 1 ₽)</div>
+      </div>
+      <div class="radio-circle"></div>
+    </div>
+
+    <div class="card" id="bonus-pay-box" style="margin-bottom: 12px; padding: 12px 14px; display: none;">
       <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
         <div>
           <div style="font-weight:700;font-size:14px;">Списать бонусы</div>
@@ -971,6 +979,7 @@
     function formatPlanPrice(plan, method) {
       if (method === 'stars') return `${plan.stars} ★`;
       if (method === 'cryptobot') return `$${Number(plan.usd).toFixed(2)}`;
+      if (method === 'bonus') return `${Number(plan.rub).toLocaleString('ru-RU')} б.`;
       return `${Number(plan.rub).toLocaleString('ru-RU')} ₽`;
     }
 
@@ -978,6 +987,7 @@
       const months = Math.max(1, Math.round(plan.days / 30));
       if (method === 'stars') return `${Math.round(plan.stars / months)} ★ / мес`;
       if (method === 'cryptobot') return `$${(plan.usd / months).toFixed(2)} / мес`;
+      if (method === 'bonus') return `${Math.round(plan.rub / months)} б. / мес`;
       return `${Math.round(plan.rub / months)} ₽ / мес`;
     }
 
@@ -1011,7 +1021,33 @@
     function updatePayCta(plan) {
       const box = document.getElementById('bonus-pay-box');
       const sub = document.getElementById('bonus-pay-sub');
+      const methodBonus = document.getElementById('method-bonus');
+      const methodBonusSub = document.getElementById('method-bonus-sub');
       const cta = document.getElementById('pay-cta');
+      const planRub = Number(plan.rub);
+
+      if (methodBonus) {
+        methodBonus.style.display = state.bonusBalance > 0 ? 'flex' : 'none';
+        if (methodBonusSub && state.bonusBalance > 0) {
+          methodBonusSub.textContent = state.bonusBalance >= planRub
+            ? `Доступно: ${state.bonusBalance} б. • Оплата 100%`
+            : `Доступно: ${state.bonusBalance} б. (для скидки выберите СБП)`;
+        }
+      }
+
+      if (state.selectedMethod === 'bonus') {
+        if (box) box.style.display = 'none';
+        if (state.bonusBalance >= planRub) {
+          cta.disabled = false;
+          cta.textContent = `Оплатить бонусами (${planRub} б.)`;
+        } else {
+          cta.disabled = true;
+          cta.textContent = `Недостаточно бонусов (${state.bonusBalance} / ${planRub} б.)`;
+        }
+        return;
+      }
+
+      cta.disabled = false;
       const canUseBonus = state.selectedMethod === 'sbp' && state.bonusBalance > 0;
 
       if (box) {
@@ -1019,7 +1055,6 @@
       }
 
       if (canUseBonus) {
-        const planRub = Number(plan.rub);
         const discount = Math.min(state.bonusBalance, planRub);
         const left = Math.max(0, planRub - discount);
         if (sub) {
