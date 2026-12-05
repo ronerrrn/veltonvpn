@@ -563,7 +563,7 @@ function initAmbientBackground() {
     let rings = [];
     let lastScrollY = window.scrollY || 0;
     let scrollDelta = 0;
-    const COUNT = 44;
+    const COUNT = 54;
 
     window.addEventListener('scroll', () => {
         const currentY = window.scrollY || 0;
@@ -604,9 +604,9 @@ function initAmbientBackground() {
 
     const frame = (now) => {
         if (hasMoved && glow) {
-            glowX += (mouseX - glowX) * 0.08;
-            glowY += (mouseY - glowY) * 0.08;
-            glow.style.transform = `translate3d(${glowX - 320}px, ${glowY - 320}px, 0)`;
+            glowX += (mouseX - glowX) * 0.12;
+            glowY += (mouseY - glowY) * 0.12;
+            glow.style.transform = `translate3d(${glowX - 160}px, ${glowY - 160}px, 0)`;
         }
 
         ctx.clearRect(0, 0, width, height);
@@ -651,43 +651,54 @@ function initAmbientBackground() {
                 const dx = p.x - mouseX;
                 const dy = p.y - mouseY;
                 const dist = Math.hypot(dx, dy);
-                if (dist < 160) {
-                    boost = (1 - dist / 160) * 0.48;
-                    p.x += (dx / (dist || 1)) * 0.3;
-                    p.y += (dy / (dist || 1)) * 0.3;
+                if (dist < 135) {
+                    boost = (1 - dist / 135) * 0.55;
+                    p.x += (dx / (dist || 1)) * 0.35;
+                    p.y += (dy / (dist || 1)) * 0.35;
                 }
             }
 
             const pulse = 0.75 + 0.25 * Math.sin(p.phase);
-            const a = Math.min(0.8, p.alpha * pulse + boost);
+            const a = Math.min(0.88, p.alpha * pulse + boost);
+            if (p.depth > 1.25 || boost > 0.2) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.14).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r * 2.8, 0, Math.PI * 2);
+                ctx.fill();
+            }
             ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
             ctx.fill();
         }
 
-        // Draw subtle constellation links near the cursor
-        if (hasMoved) {
-            ctx.lineWidth = 0.65;
-            for (let i = 0; i < particles.length; i++) {
-                const a = particles[i];
-                const dMouseA = Math.hypot(a.x - mouseX, a.y - mouseY);
-                if (dMouseA > 190) continue;
+        // Draw faint ambient links + brighter constellation links near the cursor
+        ctx.lineWidth = 0.65;
+        for (let i = 0; i < particles.length; i++) {
+            const a = particles[i];
+            const dMouseA = hasMoved ? Math.hypot(a.x - mouseX, a.y - mouseY) : Infinity;
+            const nearCursor = dMouseA < 150;
 
-                for (let j = i + 1; j < particles.length; j++) {
-                    const b = particles[j];
-                    const dAB = Math.hypot(a.x - b.x, a.y - b.y);
-                    if (dAB < 120) {
-                        const proximity = (1 - dMouseA / 190) * (1 - dAB / 120);
-                        const lineAlpha = proximity * 0.22;
-                        if (lineAlpha > 0.01) {
-                            ctx.strokeStyle = `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`;
-                            ctx.beginPath();
-                            ctx.moveTo(a.x, a.y);
-                            ctx.lineTo(b.x, b.y);
-                            ctx.stroke();
-                        }
+            for (let j = i + 1; j < particles.length; j++) {
+                const b = particles[j];
+                const dAB = Math.hypot(a.x - b.x, a.y - b.y);
+                if (nearCursor && dAB < 115) {
+                    const proximity = (1 - dMouseA / 150) * (1 - dAB / 115);
+                    const lineAlpha = proximity * 0.28;
+                    if (lineAlpha > 0.01) {
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`;
+                        ctx.beginPath();
+                        ctx.moveTo(a.x, a.y);
+                        ctx.lineTo(b.x, b.y);
+                        ctx.stroke();
                     }
+                } else if (dAB < 82) {
+                    const ambientAlpha = (1 - dAB / 82) * 0.04;
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${ambientAlpha.toFixed(3)})`;
+                    ctx.beginPath();
+                    ctx.moveTo(a.x, a.y);
+                    ctx.lineTo(b.x, b.y);
+                    ctx.stroke();
                 }
             }
         }
