@@ -551,6 +551,10 @@ function initAmbientBackground() {
             glow.classList.remove('active');
             hasMoved = false;
         });
+
+        window.addEventListener('pointerdown', (e) => {
+            rings.push({ x: e.clientX, y: e.clientY, r: 4, maxR: 76, alpha: 0.32, speed: 1.35 });
+        }, { passive: true });
     }
 
     if (!canvas || reducedMotion) return;
@@ -604,9 +608,9 @@ function initAmbientBackground() {
 
     const frame = (now) => {
         if (hasMoved && glow) {
-            glowX += (mouseX - glowX) * 0.12;
-            glowY += (mouseY - glowY) * 0.12;
-            glow.style.transform = `translate3d(${glowX - 160}px, ${glowY - 160}px, 0)`;
+            glowX += (mouseX - glowX) * 0.16;
+            glowY += (mouseY - glowY) * 0.16;
+            glow.style.transform = `translate3d(${glowX - 100}px, ${glowY - 100}px, 0)`;
         }
 
         ctx.clearRect(0, 0, width, height);
@@ -617,14 +621,14 @@ function initAmbientBackground() {
         // Emit an occasional subtle server-ping ring from a random node
         if (now - lastRingTime > 2400 && particles.length) {
             const src = particles[Math.floor(Math.random() * particles.length)];
-            rings.push({ x: src.x, y: src.y, r: 2, maxR: 34, alpha: 0.24 });
+            rings.push({ x: src.x, y: src.y, r: 2, maxR: 34, alpha: 0.24, speed: 0.45 });
             lastRingTime = now;
         }
 
         for (let i = rings.length - 1; i >= 0; i--) {
             const ring = rings[i];
-            ring.r += 0.45;
-            ring.alpha *= 0.965;
+            ring.r += ring.speed || 0.45;
+            ring.alpha *= 0.955;
             if (ring.r >= ring.maxR || ring.alpha < 0.01) {
                 rings.splice(i, 1);
                 continue;
@@ -651,17 +655,17 @@ function initAmbientBackground() {
                 const dx = p.x - mouseX;
                 const dy = p.y - mouseY;
                 const dist = Math.hypot(dx, dy);
-                if (dist < 135) {
-                    boost = (1 - dist / 135) * 0.55;
+                if (dist < 110) {
+                    boost = (1 - dist / 110) * 0.65;
                     p.x += (dx / (dist || 1)) * 0.35;
                     p.y += (dy / (dist || 1)) * 0.35;
                 }
             }
 
             const pulse = 0.75 + 0.25 * Math.sin(p.phase);
-            const a = Math.min(0.88, p.alpha * pulse + boost);
+            const a = Math.min(0.92, p.alpha * pulse + boost);
             if (p.depth > 1.25 || boost > 0.2) {
-                ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.14).toFixed(3)})`;
+                ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.16).toFixed(3)})`;
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, p.r * 2.8, 0, Math.PI * 2);
                 ctx.fill();
@@ -677,14 +681,14 @@ function initAmbientBackground() {
         for (let i = 0; i < particles.length; i++) {
             const a = particles[i];
             const dMouseA = hasMoved ? Math.hypot(a.x - mouseX, a.y - mouseY) : Infinity;
-            const nearCursor = dMouseA < 150;
+            const nearCursor = dMouseA < 120;
 
             for (let j = i + 1; j < particles.length; j++) {
                 const b = particles[j];
                 const dAB = Math.hypot(a.x - b.x, a.y - b.y);
-                if (nearCursor && dAB < 115) {
-                    const proximity = (1 - dMouseA / 150) * (1 - dAB / 115);
-                    const lineAlpha = proximity * 0.28;
+                if (nearCursor && dAB < 105) {
+                    const proximity = (1 - dMouseA / 120) * (1 - dAB / 105);
+                    const lineAlpha = proximity * 0.34;
                     if (lineAlpha > 0.01) {
                         ctx.strokeStyle = `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`;
                         ctx.beginPath();
@@ -693,7 +697,7 @@ function initAmbientBackground() {
                         ctx.stroke();
                     }
                 } else if (dAB < 82) {
-                    const ambientAlpha = (1 - dAB / 82) * 0.04;
+                    const ambientAlpha = (1 - dAB / 82) * 0.045;
                     ctx.strokeStyle = `rgba(255, 255, 255, ${ambientAlpha.toFixed(3)})`;
                     ctx.beginPath();
                     ctx.moveTo(a.x, a.y);

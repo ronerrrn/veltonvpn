@@ -1794,21 +1794,21 @@ main,
 
 .bg-cursor-glow {
   position: fixed;
-  width: 320px;
-  height: 320px;
+  width: 200px;
+  height: 200px;
   top: 0;
   left: 0;
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(255, 255, 255, 0.095) 0%,
-    rgba(255, 255, 255, 0.032) 42%,
-    rgba(255, 255, 255, 0) 70%
+    rgba(255, 255, 255, 0.135) 0%,
+    rgba(255, 255, 255, 0.045) 45%,
+    rgba(255, 255, 255, 0) 72%
   );
   transform: translate3d(-999px, -999px, 0);
   will-change: transform;
   opacity: 0;
-  transition: opacity 0.35s ease;
+  transition: opacity 0.3s ease;
 }
 
 .bg-cursor-glow.active {
