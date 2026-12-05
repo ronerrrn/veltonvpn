@@ -4,7 +4,6 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 from bot.config import PLANS, settings
 
-
 # ═══════════════════════════════════════════════════════════════
 #  MAIN MENU
 # ═══════════════════════════════════════════════════════════════
@@ -176,9 +175,55 @@ def admin_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="🎁 Выдать подписку", callback_data="admin:grant"),
                 InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin:promo"),
             ],
+            [
+                InlineKeyboardButton(text="📣 Рекламодатели", callback_data="admin:advertisers"),
+            ],
             [InlineKeyboardButton(text="◀️ Главное меню", callback_data="back_main")],
         ]
     )
+
+
+def admin_advertisers_kb() -> InlineKeyboardMarkup:
+    """Advertiser (50% revenue share) management menu."""
+    rows = [
+        [
+            InlineKeyboardButton(
+                text="➕ Включить программу 50%",
+                callback_data="admin:adv_add",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="➖ Отключить программу",
+                callback_data="admin:adv_remove",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="📋 Список и заработок",
+                callback_data="admin:adv_list",
+            )
+        ],
+    ]
+    if settings.advertiser_payouts_enabled:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="💸 Заявки на выплату",
+                    callback_data="admin:adv_payouts",
+                )
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="📜 История выплат",
+                    callback_data="admin:adv_payout_history",
+                )
+            ]
+        )
+    rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="admin:back")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def admin_promo_kb() -> InlineKeyboardMarkup:
@@ -197,6 +242,61 @@ def admin_promo_kb() -> InlineKeyboardMarkup:
         ]
         
     )
+
+def advertiser_referral_kb(
+    show_withdraw: bool = True,
+    show_history: bool = True,
+) -> InlineKeyboardMarkup:
+    """Keyboard for the advertiser's partner screen."""
+    rows = []
+    if show_withdraw:
+        rows.append(
+            [InlineKeyboardButton(text="💸 Запросить выплату", callback_data="adv_withdraw")]
+        )
+    if show_history:
+        rows.append(
+            [InlineKeyboardButton(text="📜 История выплат", callback_data="adv_history")]
+        )
+    rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="back_main")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+ADVERTISER_CURRENCY_LABELS = {
+    "RUB": "₽ Рубли (RUB)",
+    "XTR": "⭐ Stars",
+    "USDT": "$ USDT",
+    "USD": "$ USD",
+}
+
+
+def advertiser_withdraw_currency_kb(currencies) -> InlineKeyboardMarkup:
+    """Currency picker for an advertiser withdrawal request."""
+    rows = []
+    for currency in currencies:
+        cur = str(currency).upper()
+        label = ADVERTISER_CURRENCY_LABELS.get(cur, cur)
+        rows.append(
+            [InlineKeyboardButton(text=label, callback_data=f"adv_cur:{cur}")]
+        )
+    rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="referral")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def advertiser_withdraw_cancel_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="❌ Отмена", callback_data="referral")]
+        ]
+    )
+
+
+def advertiser_history_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="◀️ Назад", callback_data="referral")]
+        ]
+    )
+
 
 def about_kb() -> InlineKeyboardMarkup:
     """Меню с тремя документами."""

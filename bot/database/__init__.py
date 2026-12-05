@@ -37,6 +37,10 @@ def _apply_light_migrations(sync_conn) -> None:
             sync_conn.exec_driver_sql(
                 "ALTER TABLE users ADD COLUMN pending_bonus_days INTEGER DEFAULT 0"
             )
+        if "is_advertiser" not in columns:
+            sync_conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN is_advertiser BOOLEAN DEFAULT 0"
+            )
 
 
 async def init_db() -> None:

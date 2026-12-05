@@ -109,13 +109,18 @@ def verify_telegram_init_data(
 
 def _format_amount(amount: float, currency: str) -> str:
     cur = (currency or "").upper()
+
+    def short_number(value: float) -> str:
+        text = f"{value:,.2f}".rstrip("0").rstrip(".")
+        return text.replace(",", " ")
+
     if cur == "RUB":
-        return f"{int(amount):,} ₽".replace(",", " ")
+        return f"{short_number(amount)} ₽"
     if cur in ("XTR", "STARS"):
-        return f"{int(amount)} ★"
+        return f"{short_number(amount)} ★"
     if cur in ("USD", "USDT"):
         return f"${amount:.2f}"
-    return f"{amount} {cur}".strip()
+    return f"{short_number(amount)} {cur}".strip()
 
 
 async def _activate_subscription_from_miniapp(
@@ -252,6 +257,44 @@ async def get_miniapp_profile(
     ref_code = user.referral_code or str(tg_id)
     bot_username = await get_bot_username()
 
+    is_advertiser = bool(user.is_advertiser)
+    advertiser_totals = (
+        await crud.get_advertiser_totals(tg_id) if is_advertiser else {}
+    )
+    advertiser_payers = (
+        await crud.count_advertiser_payers(tg_id) if is_advertiser else 0
+    )
+    advertiser_pending = {}
+    advertiser_paid = {}
+    advertiser_available = {}
+    advertiser_payouts: List[Dict[str, Any]] = []
+    if is_advertiser and settings.advertiser_payouts_enabled:
+        advertiser_pending = await crud.get_advertiser_payout_totals(
+            tg_id, statuses=["pending"]
+        )
+        advertiser_paid = await crud.get_advertiser_payout_totals(
+            tg_id, statuses=["paid"]
+        )
+        advertiser_available = await crud.get_advertiser_available_totals(tg_id)
+        for payout in await crud.get_advertiser_payouts(tg_id, limit=20):
+            advertiser_payouts.append(
+                {
+                    "id": payout.id,
+                    "amount": _format_amount(payout.amount, payout.currency),
+                    "status": payout.status,
+                    "createdAt": (
+                        payout.created_at.strftime("%d.%m.%Y")
+                        if payout.created_at
+                        else "—"
+                    ),
+                    "paidAt": (
+                        payout.paid_at.strftime("%d.%m.%Y")
+                        if payout.paid_at
+                        else ""
+                    ),
+                }
+            )
+
     return {
         "user": {
             "id": tg_id,
@@ -261,6 +304,14 @@ async def get_miniapp_profile(
             "referralsCount": referrals_count,
             "referralsRewarded": rewarded_referrals,
             "pendingBonusDays": pending_bonus_days,
+            "isAdvertiser": is_advertiser,
+            "advertiserPayers": advertiser_payers,
+            "advertiserEarnings": advertiser_totals,
+            "advertiserPending": advertiser_pending,
+            "advertiserPaid": advertiser_paid,
+            "advertiserAvailable": advertiser_available,
+            "advertiserPayouts": advertiser_payouts,
+            "advertiserPayoutsEnabled": settings.advertiser_payouts_enabled,
         },
         "subscription": sub_payload,
         "payments": payments_payload,

@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     web_host: str = "0.0.0.0"
     web_port: int = 8080
     web_admin_username: str = "admin"
-    web_admin_password: str = "admin123"
+    web_admin_password: str = "<REDACTED_PASSWORD>"
     web_secret_key: str = "<REDACTED_SECRET>"
     site_domain: str = "https://veltonvpn.win"  # Later when domain is purchased, e.g. "https://veltonvpn.com"
     use_site_subscription: bool = True  # False until domain is connected
@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     # Links
     support_chat_url: str = "https://t.me/sidneyvpn"
     channel_url: str = "https://t.me/veltonww"
+
+    # Advertiser program
+    # Set to false to hide withdrawal requests/payout buttons without code changes.
+    advertiser_payouts_enabled: bool = True
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 

@@ -18,6 +18,7 @@ from aiogram.types import (
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
 from bot.keyboards.inline import (
+    advertiser_referral_kb,
     back_kb,
     howto_kb,
     main_menu_kb,
@@ -29,9 +30,11 @@ from bot.services.marzban import marzban
 from bot.services.payment import cryptobot
 from bot.services.platega import platega, transaction_matches_payment
 from bot.services.referral import (
+    ADVERTISER_COMMISSION_PERCENT,
     FIRST_PAYMENT_BONUS_DAYS,
     RENEWAL_BONUS_DAYS_PER_MONTH,
     apply_pending_referral_bonus,
+    format_money,
     reward_referral_for_payment,
 )
 from bot.utils.helpers import (
@@ -929,6 +932,62 @@ async def show_referral(callback: CallbackQuery) -> None:
     bot_info = await callback.bot.get_me()  # type: ignore[union-attr]
     ref_code = user.referral_code or str(callback.from_user.id)
     ref_link = f"https://t.me/{bot_info.username}?start=ref_{ref_code}"
+
+    if user.is_advertiser:
+        totals = await crud.get_advertiser_totals(callback.from_user.id)
+        payers = await crud.count_advertiser_payers(callback.from_user.id)
+        payouts_enabled = settings.advertiser_payouts_enabled
+        pending_totals: dict = {}
+        paid_totals: dict = {}
+        available_totals: dict = {}
+
+        def money_lines(values: dict, empty: str = "• —") -> str:
+            if not values:
+                return empty
+            return "\n".join(
+                f"• {format_money(total, currency)}"
+                for currency, total in sorted(values.items())
+            )
+
+        if payouts_enabled:
+            pending_totals = await crud.get_advertiser_payout_totals(
+                callback.from_user.id, statuses=["pending"]
+            )
+            paid_totals = await crud.get_advertiser_payout_totals(
+                callback.from_user.id, statuses=["paid"]
+            )
+            available_totals = await crud.get_advertiser_available_totals(
+                callback.from_user.id
+            )
+
+        text = (
+            f"💼 <b>Партнёрская программа VelTon</b>\n\n"
+            f"Ты получаешь <b>{ADVERTISER_COMMISSION_PERCENT}%</b> с каждой "
+            f"оплаты приглашённых пользователей.\n\n"
+            f"🔗 Твоя ссылка:\n"
+            f"<code>{ref_link}</code>\n\n"
+            f"👥 Приглашено: <b>{referrals}</b>\n"
+            f"✅ Оплатили: <b>{payers}</b>\n\n"
+            f"💰 <b>Начислено:</b>\n{money_lines(totals)}"
+        )
+        if payouts_enabled:
+            text += (
+                f"\n\n⏳ <b>В заявках:</b>\n{money_lines(pending_totals)}"
+                f"\n\n✅ <b>Выплачено:</b>\n{money_lines(paid_totals)}"
+                f"\n\n💵 <b>Доступно к выводу:</b>\n"
+                f"{money_lines(available_totals, '• Нет доступных сумм')}"
+            )
+
+        await callback.message.edit_text(  # type: ignore[union-attr]
+            text,
+            reply_markup=advertiser_referral_kb(
+                show_withdraw=bool(available_totals) and payouts_enabled,
+                show_history=payouts_enabled,
+            ),
+            parse_mode="HTML",
+        )
+        await callback.answer()
+        return
 
     pending_line = ""
     if pending_days:

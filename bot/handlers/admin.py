@@ -1,17 +1,30 @@
 """VelTon VPN Bot — Admin handlers."""
 
+import html
 from datetime import datetime, timedelta
 
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
-from bot.keyboards.inline import admin_kb, admin_promo_kb, back_kb, main_menu_kb
+from bot.keyboards.inline import (
+    admin_advertisers_kb,
+    admin_kb,
+    admin_promo_kb,
+    back_kb,
+    main_menu_kb,
+)
 from bot.services.marzban import marzban
+from bot.services.referral import format_money
 from bot.utils.helpers import format_bytes, generate_vpn_username
 from loguru import logger
 
@@ -44,6 +57,10 @@ class PromoCreateState(StatesGroup):
 
 class PromoDeleteState(StatesGroup):
     waiting_code = State()
+
+
+class AdvertiserState(StatesGroup):
+    waiting_user_id = State()
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -367,6 +384,379 @@ async def admin_grant_plan(message: Message, state: FSMContext) -> None:
     except Exception as e:
         logger.error(f"Grant error: {e}")
         await message.answer(f"❌ Ошибка: {e}", reply_markup=admin_kb())
+
+
+# ═══════════════════════════════════════════════════════════════
+#  ADVERTISERS (50% REVENUE SHARE)
+# ═══════════════════════════════════════════════════════════════
+
+async def _advertisers_overview() -> str:
+    advertisers = await crud.get_advertisers()
+    if not advertisers:
+        return "📣 <b>Рекламодатели</b>\n\nПока никого нет."
+
+    lines = [f"📣 <b>Рекламодатели</b> ({len(advertisers)}):", ""]
+    for advertiser in advertisers:
+        totals = await crud.get_advertiser_totals(advertiser.telegram_id)
+        payers = await crud.count_advertiser_payers(advertiser.telegram_id)
+        name = f"@{advertiser.username}" if advertiser.username else (
+            advertiser.first_name or str(advertiser.telegram_id)
+        )
+        if totals:
+            money = ", ".join(
+                format_money(total, currency)
+                for currency, total in sorted(totals.items())
+            )
+        else:
+            money = "0"
+        lines.append(
+            f"• {name} (<code>{advertiser.telegram_id}</code>) — "
+            f"{payers} чел., {money}"
+        )
+    return "\n".join(lines)
+
+
+@router.callback_query(F.data == "admin:advertisers")
+async def admin_advertisers_menu(callback: CallbackQuery) -> None:
+    """Advertiser program management menu."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Нет доступа", show_alert=True)
+        return
+
+    advertisers = await crud.get_advertisers()
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        "📣 <b>Рекламодатели — 50% с оплат</b>\n\n"
+        "Рекламодатель получает 50% от каждой оплаты приглашённых им "
+        "пользователей (вместо бонусных дней).\n\n"
+        f"Сейчас включено: <b>{len(advertisers)}</b>\n\n"
+        "Включи программу по Telegram ID 👇",
+        reply_markup=admin_advertisers_kb(),
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.in_({"admin:adv_add", "admin:adv_remove"}))
+async def admin_advertiser_toggle_start(
+    callback: CallbackQuery, state: FSMContext
+) -> None:
+    """Ask for the Telegram ID to enable/disable the advertiser program."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Нет доступа", show_alert=True)
+        return
+
+    mode = "add" if callback.data == "admin:adv_add" else "remove"
+    await state.set_state(AdvertiserState.waiting_user_id)
+    await state.update_data(mode=mode)
+
+    action = "включить" if mode == "add" else "отключить"
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        f"📣 <b>Рекламодатели</b>\n\n"
+        f"Отправь Telegram ID пользователя, которому нужно {action} "
+        f"программу 50%.\n\n"
+        f"Для отмены напиши /cancel",
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+@router.message(AdvertiserState.waiting_user_id)
+async def admin_advertiser_toggle_apply(
+    message: Message, state: FSMContext
+) -> None:
+    """Apply advertiser status to the given Telegram ID."""
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+
+    if message.text and message.text.strip() == "/cancel":
+        await state.clear()
+        await message.answer("❌ Отменено.", reply_markup=admin_kb())
+        return
+
+    try:
+        target_id = int((message.text or "").strip())
+    except (ValueError, TypeError):
+        await message.answer("❌ Введи корректный Telegram ID (числом).")
+        return
+
+    data = await state.get_data()
+    enabled = data.get("mode") == "add"
+    await state.clear()
+
+    target = await crud.set_advertiser(target_id, enabled)
+    if not target:
+        await message.answer(
+            f"❌ Пользователь <code>{target_id}</code> не найден. "
+            f"Он должен сначала нажать /start в боте.",
+            parse_mode="HTML",
+            reply_markup=admin_advertisers_kb(),
+        )
+        return
+
+    if enabled:
+        try:
+            await message.bot.send_message(  # type: ignore[union-attr]
+                target_id,
+                "💼 <b>Тебе включена партнёрская программа VelTon!</b>\n\n"
+                "Ты получаешь <b>50%</b> с каждой оплаты приглашённых "
+                "по твоей ссылке пользователей.\n\n"
+                "Ссылка и статистика — в разделе «👥 Реферальная».",
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+
+    action = "включена" if enabled else "отключена"
+    await message.answer(
+        f"✅ Программа 50% {action} для <code>{target_id}</code>.",
+        parse_mode="HTML",
+        reply_markup=admin_advertisers_kb(),
+    )
+
+
+@router.callback_query(F.data == "admin:adv_list")
+async def admin_advertisers_list(callback: CallbackQuery) -> None:
+    """Show advertisers and their earnings."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Нет доступа", show_alert=True)
+        return
+
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        await _advertisers_overview(),
+        reply_markup=admin_advertisers_kb(),
+        parse_mode="HTML",
+    )
+    await callback.answer()
+
+
+@router.message(Command("advertiser"))
+async def cmd_advertiser(message: Message) -> None:
+    """Quick toggle: /advertiser <telegram_id> or list without args."""
+    if not message.from_user or not is_admin(message.from_user.id):
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) < 2:
+        await message.answer(
+            await _advertisers_overview(),
+            reply_markup=admin_advertisers_kb(),
+            parse_mode="HTML",
+        )
+        return
+
+    try:
+        target_id = int(parts[1])
+    except ValueError:
+        await message.answer("❌ Использование: /advertiser <telegram_id>")
+        return
+
+    user = await crud.get_user(target_id)
+    if not user:
+        await message.answer(f"❌ Пользователь <code>{target_id}</code> не найден.")
+        return
+
+    enabled = not bool(user.is_advertiser)
+    await crud.set_advertiser(target_id, enabled)
+    action = "включена" if enabled else "отключена"
+    await message.answer(
+        f"✅ Программа 50% {action} для <code>{target_id}</code>.",
+        parse_mode="HTML",
+        reply_markup=admin_kb(),
+    )
+
+
+# ═══════════════════════════════════════════════════════════════
+#  ADVERTISER PAYOUTS (WITHDRAWAL REQUESTS)
+# ═══════════════════════════════════════════════════════════════
+
+PAYOUT_STATUS_LABELS = {
+    "pending": "⏳ В обработке",
+    "paid": "✅ Выплачено",
+    "rejected": "❌ Отклонено",
+}
+
+
+def _format_payout(payout, show_requisites: bool = True) -> str:
+    created = (
+        payout.created_at.strftime("%d.%m.%Y %H:%M")
+        if payout.created_at
+        else "—"
+    )
+    lines = [
+        f"<b>#{payout.id}</b> — <code>{payout.advertiser_telegram_id}</code>",
+        f"  {format_money(payout.amount, payout.currency)} • {created}",
+    ]
+    if show_requisites:
+        requisites = html.escape(payout.requisites or "—")
+        lines.append(f"  Реквизиты: <code>{requisites}</code>")
+    return "\n".join(lines)
+
+
+async def _pending_payouts_view():
+    """Return (text, keyboard) for pending advertiser payouts."""
+    payouts = await crud.get_pending_advertiser_payouts(limit=20)
+    keyboard = admin_advertisers_kb()
+
+    if not payouts:
+        return (
+            "💸 <b>Заявки на выплату</b>\n\n"
+            "Новых заявок нет.",
+            keyboard,
+        )
+
+    lines = ["💸 <b>Заявки на выплату</b>", ""]
+    rows = []
+    for payout in payouts:
+        lines.append(_format_payout(payout))
+        lines.append("")
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"✅ #{payout.id} Выплачено",
+                    callback_data=f"admin:adv_pay:{payout.id}:paid",
+                ),
+                InlineKeyboardButton(
+                    text=f"❌ #{payout.id}",
+                    callback_data=f"admin:adv_pay:{payout.id}:rejected",
+                ),
+            ]
+        )
+    rows.append(
+        [InlineKeyboardButton(text="◀️ Назад", callback_data="admin:advertisers")]
+    )
+
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@router.callback_query(F.data == "admin:adv_payouts")
+async def admin_advertiser_payouts(callback: CallbackQuery) -> None:
+    """List pending payout requests with approve/reject buttons."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Нет доступа", show_alert=True)
+        return
+
+    text, keyboard = await _pending_payouts_view()
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=keyboard, parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("admin:adv_pay:"))
+async def admin_advertiser_payout_action(callback: CallbackQuery) -> None:
+    """Mark a payout as paid or rejected and notify the advertiser."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Нет доступа", show_alert=True)
+        return
+
+    parts = (callback.data or "").split(":")
+    if len(parts) != 4:
+        await callback.answer("Некорректная кнопка", show_alert=True)
+        return
+
+    try:
+        payout_id = int(parts[2])
+    except ValueError:
+        await callback.answer("Некорректная заявка", show_alert=True)
+        return
+
+    action = parts[3]
+    if action not in {"paid", "rejected"}:
+        await callback.answer("Некорректное действие", show_alert=True)
+        return
+    status = action
+
+    payout = await crud.get_advertiser_payout(payout_id)
+    if not payout:
+        await callback.answer("Заявка не найдена", show_alert=True)
+        return
+
+    updated = await crud.set_advertiser_payout_status(
+        payout_id,
+        status,
+        admin_id=callback.from_user.id,
+    )
+    if not updated:
+        await callback.answer(
+            "Заявка уже обработана или не в статусе «в обработке»",
+            show_alert=True,
+        )
+        text, keyboard = await _pending_payouts_view()
+        await callback.message.edit_text(  # type: ignore[union-attr]
+            text, reply_markup=keyboard, parse_mode="HTML"
+        )
+        return
+
+    amount = format_money(payout.amount, payout.currency)
+    if status == "paid":
+        advertiser_text = (
+            "✅ <b>Выплата выполнена</b>\n\n"
+            f"Заявка <b>#{payout_id}</b> на сумму <b>{amount}</b> выплачена.\n"
+            "Спасибо за сотрудничество!"
+        )
+    else:
+        advertiser_text = (
+            "❌ <b>Заявка на выплату отклонена</b>\n\n"
+            f"Заявка <b>#{payout_id}</b> на сумму <b>{amount}</b> отклонена.\n"
+            "Если это ошибка — свяжись с поддержкой."
+        )
+
+    if callback.bot:
+        try:
+            await callback.bot.send_message(
+                payout.advertiser_telegram_id,
+                advertiser_text,
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+
+    logger.info(
+        f"Advertiser payout {status}: id={payout_id} "
+        f"advertiser={payout.advertiser_telegram_id} by={callback.from_user.id}"
+    )
+
+    text, keyboard = await _pending_payouts_view()
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=keyboard, parse_mode="HTML"
+    )
+    await callback.answer("✅ Готово" if status == "paid" else "❌ Отклонено")
+
+
+@router.callback_query(F.data == "admin:adv_payout_history")
+async def admin_advertiser_payout_history(callback: CallbackQuery) -> None:
+    """Show all advertiser payouts."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Нет доступа", show_alert=True)
+        return
+
+    payouts = await crud.get_all_advertiser_payouts(limit=50)
+    if not payouts:
+        text = "📜 <b>История выплат</b>\n\nВыплат пока не было."
+    else:
+        lines = [f"📜 <b>История выплат</b> ({len(payouts)}):", ""]
+        for payout in payouts:
+            status = PAYOUT_STATUS_LABELS.get(payout.status, payout.status)
+            pay_date = (
+                payout.paid_at.strftime("%d.%m.%Y")
+                if payout.paid_at
+                else "—"
+            )
+            lines.append(
+                f"{status} — <b>#{payout.id}</b> "
+                f"<code>{payout.advertiser_telegram_id}</code>\n"
+                f"  {format_money(payout.amount, payout.currency)} • "
+                f"создана {payout.created_at.strftime('%d.%m.%Y') if payout.created_at else '—'}"
+                f" • выплачена {pay_date}"
+            )
+        text = "\n".join(lines)
+
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text,
+        reply_markup=admin_advertisers_kb(),
+        parse_mode="HTML",
+    )
+    await callback.answer()
 
 
 # ═══════════════════════════════════════════════════════════════

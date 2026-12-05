@@ -11,7 +11,7 @@ from loguru import logger
 
 from bot.config import settings
 from bot.database import init_db
-from bot.handlers import start, subscription, admin
+from bot.handlers import start, subscription, advertiser, admin
 
 
 # ── Logging ──────────────────────────────────────────────────
@@ -94,6 +94,7 @@ async def main() -> None:
     # Register routers
     dp.include_router(start.router)
     dp.include_router(subscription.router)
+    dp.include_router(advertiser.router)
     dp.include_router(admin.router)
 
     # Start polling

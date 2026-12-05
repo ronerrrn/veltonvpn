@@ -810,11 +810,14 @@
         <div class="card-title">Пригласить друга</div>
         <div class="card-desc" id="ref-count" style="margin-top: 0;">Приглашено: 0</div>
       </div>
-      <div class="card-desc">За первую оплату друга — <strong>+10 дней</strong>, затем <strong>+5 дней</strong> за каждый оплаченный месяц его подписки</div>
+      <div class="card-desc" id="ref-desc">За первую оплату друга — <strong>+10 дней</strong>, затем <strong>+5 дней</strong> за каждый оплаченный месяц его подписки</div>
       <div class="copy-box">
         <div class="copy-text" id="ref-link">—</div>
         <button class="btn-small" onclick="copyText('ref-link', this)">Копировать</button>
       </div>
+      <div class="card-desc" id="ref-earnings" style="display: none; margin-top: 8px;"></div>
+      <div class="card-desc" id="ref-payouts" style="display: none; margin-top: 8px;"></div>
+      <div id="payout-history" style="display: none; margin-top: 10px;"></div>
     </div>
 
     <div class="card">
@@ -881,7 +884,15 @@
         referralUrl: 'https://t.me/VelTonVPN_bot?start=ref_demo',
         referralsCount: 0,
         referralsRewarded: 0,
-        pendingBonusDays: 0
+        pendingBonusDays: 0,
+        isAdvertiser: false,
+        advertiserPayers: 0,
+        advertiserEarnings: {},
+        advertiserPending: {},
+        advertiserPaid: {},
+        advertiserAvailable: {},
+        advertiserPayouts: [],
+        advertiserPayoutsEnabled: true
       },
       subscription: {
         isActive: true,
@@ -990,9 +1001,67 @@
       document.getElementById('ref-link').textContent = user.referralUrl;
       const rewarded = user.referralsRewarded ?? 0;
       const pendingBonus = user.pendingBonusDays ?? 0;
-      document.getElementById('ref-count').textContent =
-        `Приглашено: ${user.referralsCount ?? 0} • Оформили: ${rewarded}` +
-        (pendingBonus ? ` • Бонус: +${pendingBonus} дн.` : '');
+      const refDesc = document.getElementById('ref-desc');
+      const refEarnings = document.getElementById('ref-earnings');
+      const refPayouts = document.getElementById('ref-payouts');
+      const payoutHistory = document.getElementById('payout-history');
+      const formatTotals = (totals) => {
+        const parts = Object.keys(totals || {}).sort().map((cur) => {
+          const amount = Number(totals[cur] || 0);
+          if (cur === 'RUB') return `${amount.toFixed(2)} ₽`;
+          if (cur === 'XTR' || cur === 'STARS') return `${amount.toFixed(2)} ⭐`;
+          if (cur === 'USD' || cur === 'USDT') return `$${amount.toFixed(2)}`;
+          return `${amount.toFixed(2)} ${cur}`;
+        });
+        return parts.length ? parts.join(' • ') : '—';
+      };
+      if (user.isAdvertiser) {
+        refDesc.innerHTML = '<strong>50%</strong> с каждой оплаты приглашённых пользователей';
+        document.getElementById('ref-count').textContent =
+          `Приглашено: ${user.referralsCount ?? 0} • Оплатили: ${user.advertiserPayers ?? 0}`;
+        refEarnings.style.display = 'block';
+        refEarnings.innerHTML =
+          `<strong>Начислено:</strong> ${formatTotals(user.advertiserEarnings)}`;
+
+        if (user.advertiserPayoutsEnabled === false) {
+          refPayouts.style.display = 'none';
+          payoutHistory.style.display = 'none';
+        } else {
+          refPayouts.style.display = 'block';
+          refPayouts.innerHTML =
+            `<div><strong>⏳ В заявках:</strong> ${formatTotals(user.advertiserPending)}</div>` +
+            `<div><strong>✅ Выплачено:</strong> ${formatTotals(user.advertiserPaid)}</div>` +
+            `<div><strong>💵 Доступно к выводу:</strong> ${formatTotals(user.advertiserAvailable)}</div>`;
+
+          const payouts = user.advertiserPayouts || [];
+          const statusLabels = {
+            pending: '⏳ В обработке',
+            paid: '✅ Выплачено',
+            rejected: '❌ Отклонено'
+          };
+          if (payouts.length) {
+            const rows = payouts.map((p) =>
+              `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);">` +
+              `<span>#${p.id} • ${p.createdAt}</span>` +
+              `<span>${p.amount} • ${statusLabels[p.status] || p.status}</span>` +
+              `</div>`
+            ).join('');
+            payoutHistory.style.display = 'block';
+            payoutHistory.innerHTML =
+              `<div style="font-weight:700;margin-bottom:4px;">История выплат</div>${rows}`;
+          } else {
+            payoutHistory.style.display = 'none';
+          }
+        }
+      } else {
+        refDesc.innerHTML = 'За первую оплату друга — <strong>+10 дней</strong>, затем <strong>+5 дней</strong> за каждый оплаченный месяц его подписки';
+        refEarnings.style.display = 'none';
+        refPayouts.style.display = 'none';
+        payoutHistory.style.display = 'none';
+        document.getElementById('ref-count').textContent =
+          `Приглашено: ${user.referralsCount ?? 0} • Оформили: ${rewarded}` +
+          (pendingBonus ? ` • Бонус: +${pendingBonus} дн.` : '');
+      }
       document.getElementById('os-download-label').textContent = `Скачать Happ для ${userOS.name}`;
 
       const statusDot = document.getElementById('status-dot');

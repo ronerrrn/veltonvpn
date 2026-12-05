@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database import async_session
 from bot.database.models import (
+    AdvertiserEarning,
+    AdvertiserPayout,
     Payment,
     PromoCode,
     PromoUsage,
@@ -264,6 +266,222 @@ async def add_pending_bonus_days(telegram_id: int, days: int) -> None:
             )
         )
         await session.commit()
+
+
+# ═══════════════════════════════════════════════════════════════
+#  ADVERTISER (50% REVENUE SHARE) PROGRAM
+# ═══════════════════════════════════════════════════════════════
+
+async def set_advertiser(telegram_id: int, enabled: bool = True) -> bool:
+    """Enable or disable the 50% advertiser program for a user."""
+    async with async_session() as session:
+        result = await session.execute(
+            update(User)
+            .where(User.telegram_id == telegram_id)
+            .values(is_advertiser=enabled)
+        )
+        await session.commit()
+        return result.rowcount == 1
+
+
+async def get_advertisers() -> List[User]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(User)
+            .where(User.is_advertiser.is_(True))
+            .order_by(User.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+
+async def add_advertiser_earning(
+    payment_id: int,
+    advertiser_telegram_id: int,
+    invited_telegram_id: int,
+    amount: float,
+    currency: str,
+    percent: int = 50,
+) -> bool:
+    """Record an advertiser commission exactly once per payment."""
+    async with async_session() as session:
+        existing = await session.execute(
+            select(AdvertiserEarning.id).where(
+                AdvertiserEarning.payment_id == payment_id
+            )
+        )
+        if existing.scalar_one_or_none() is not None:
+            return False
+
+        session.add(
+            AdvertiserEarning(
+                payment_id=payment_id,
+                advertiser_telegram_id=advertiser_telegram_id,
+                invited_telegram_id=invited_telegram_id,
+                amount=amount,
+                currency=currency.upper(),
+                percent=percent,
+            )
+        )
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            return False
+        return True
+
+
+async def get_advertiser_earnings(advertiser_id: int) -> List[AdvertiserEarning]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(AdvertiserEarning)
+            .where(AdvertiserEarning.advertiser_telegram_id == advertiser_id)
+            .order_by(AdvertiserEarning.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+
+async def get_advertiser_totals(advertiser_id: int) -> dict:
+    """Total commission per currency, e.g. {"XTR": 120.0, "RUB": 540.0}."""
+    earnings = await get_advertiser_earnings(advertiser_id)
+    totals: dict = {}
+    for earning in earnings:
+        totals[earning.currency] = totals.get(earning.currency, 0.0) + earning.amount
+    return totals
+
+
+async def count_advertiser_payers(advertiser_id: int) -> int:
+    """Number of distinct invited users that generated a commission."""
+    async with async_session() as session:
+        result = await session.execute(
+            select(func.count(func.distinct(AdvertiserEarning.invited_telegram_id)))
+            .select_from(AdvertiserEarning)
+            .where(AdvertiserEarning.advertiser_telegram_id == advertiser_id)
+        )
+        return int(result.scalar_one() or 0)
+
+
+async def get_advertiser_payout_totals(
+    advertiser_id: int,
+    statuses: Optional[List[str]] = None,
+) -> dict:
+    """Total payout amount per currency for the given statuses."""
+    async with async_session() as session:
+        query = select(AdvertiserPayout).where(
+            AdvertiserPayout.advertiser_telegram_id == advertiser_id
+        )
+        if statuses:
+            query = query.where(AdvertiserPayout.status.in_(statuses))
+        result = await session.execute(query)
+        totals: dict = {}
+        for payout in result.scalars().all():
+            totals[payout.currency] = (
+                totals.get(payout.currency, 0.0) + payout.amount
+            )
+        return totals
+
+
+async def get_advertiser_available_totals(advertiser_id: int) -> dict:
+    """Earned minus pending and paid payouts, per currency."""
+    earned = await get_advertiser_totals(advertiser_id)
+    reserved = await get_advertiser_payout_totals(
+        advertiser_id, statuses=["pending", "paid"]
+    )
+    available: dict = {}
+    for currency, amount in earned.items():
+        left = round(amount - reserved.get(currency, 0.0), 2)
+        if left > 0:
+            available[currency] = left
+    return available
+
+
+async def create_advertiser_payout(
+    advertiser_id: int,
+    amount: float,
+    currency: str,
+    requisites: str,
+) -> AdvertiserPayout:
+    async with async_session() as session:
+        payout = AdvertiserPayout(
+            advertiser_telegram_id=advertiser_id,
+            amount=amount,
+            currency=currency.upper(),
+            status="pending",
+            requisites=requisites,
+        )
+        session.add(payout)
+        await session.commit()
+        await session.refresh(payout)
+        return payout
+
+
+async def get_advertiser_payout(payout_id: int) -> Optional[AdvertiserPayout]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(AdvertiserPayout).where(AdvertiserPayout.id == payout_id)
+        )
+        return result.scalar_one_or_none()
+
+
+async def get_pending_advertiser_payouts(limit: int = 100) -> List[AdvertiserPayout]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(AdvertiserPayout)
+            .where(AdvertiserPayout.status == "pending")
+            .order_by(AdvertiserPayout.created_at.asc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+
+async def get_advertiser_payouts(
+    advertiser_id: int, limit: int = 50
+) -> List[AdvertiserPayout]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(AdvertiserPayout)
+            .where(AdvertiserPayout.advertiser_telegram_id == advertiser_id)
+            .order_by(AdvertiserPayout.created_at.desc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+
+async def get_all_advertiser_payouts(limit: int = 50) -> List[AdvertiserPayout]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(AdvertiserPayout)
+            .order_by(AdvertiserPayout.created_at.desc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+
+async def set_advertiser_payout_status(
+    payout_id: int,
+    status: str,
+    admin_id: Optional[int] = None,
+    comment: Optional[str] = None,
+) -> bool:
+    """Change a payout status. Only pending payouts can be processed."""
+    values: dict = {"status": status}
+    if status == "paid":
+        values["paid_at"] = datetime.utcnow()
+    if admin_id:
+        values["created_by"] = admin_id
+    if comment:
+        values["comment"] = comment
+
+    async with async_session() as session:
+        result = await session.execute(
+            update(AdvertiserPayout)
+            .where(
+                AdvertiserPayout.id == payout_id,
+                AdvertiserPayout.status == "pending",
+            )
+            .values(**values)
+        )
+        await session.commit()
+        return result.rowcount == 1
 
 
 async def get_all_users() -> List[User]:

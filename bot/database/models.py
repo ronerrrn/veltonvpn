@@ -37,6 +37,8 @@ class User(Base):
     referral_bonus_awarded = Column(Boolean, default=False)
     # Referral days accumulated by this user, applied on the next activation.
     pending_bonus_days = Column(Integer, default=0)
+    # Advertisers earn a cash commission instead of referral days.
+    is_advertiser = Column(Boolean, default=False)
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
 
@@ -150,6 +152,50 @@ class ReferralBonus(Base):
         return (
             f"<ReferralBonus payment={self.payment_id} "
             f"days={self.days} referrer={self.referrer_telegram_id}>"
+        )
+
+
+class AdvertiserEarning(Base):
+    """50% commission credited to an advertiser for an invited payment."""
+
+    __tablename__ = "advertiser_earnings"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    payment_id = Column(Integer, nullable=False, unique=True, index=True)
+    advertiser_telegram_id = Column(BigInteger, nullable=False, index=True)
+    invited_telegram_id = Column(BigInteger, nullable=False, index=True)
+    amount = Column(Float, nullable=False)
+    currency = Column(String(10), nullable=False)
+    percent = Column(Integer, nullable=False, default=50)
+    created_at = Column(DateTime, default=func.now())
+
+    def __repr__(self) -> str:
+        return (
+            f"<AdvertiserEarning payment={self.payment_id} "
+            f"amount={self.amount} {self.currency} advertiser={self.advertiser_telegram_id}>"
+        )
+
+
+class AdvertiserPayout(Base):
+    """Withdrawal request / payout record for advertisers."""
+
+    __tablename__ = "advertiser_payouts"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    advertiser_telegram_id = Column(BigInteger, nullable=False, index=True)
+    amount = Column(Float, nullable=False)
+    currency = Column(String(10), nullable=False)
+    status = Column(String(20), default="pending", index=True)
+    requisites = Column(Text, nullable=True)
+    comment = Column(Text, nullable=True)
+    created_by = Column(BigInteger, nullable=True)  # admin telegram_id
+    created_at = Column(DateTime, default=func.now())
+    paid_at = Column(DateTime, nullable=True)
+
+    def __repr__(self) -> str:
+        return (
+            f"<AdvertiserPayout id={self.id} advertiser={self.advertiser_telegram_id} "
+            f"amount={self.amount} {self.currency} status={self.status}>"
         )
 
 

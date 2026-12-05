@@ -20,6 +20,18 @@ from bot.utils.notify import send_message
 
 FIRST_PAYMENT_BONUS_DAYS = 10
 RENEWAL_BONUS_DAYS_PER_MONTH = 5
+ADVERTISER_COMMISSION_PERCENT = 50
+
+
+def format_money(amount: float, currency: str) -> str:
+    cur = (currency or "").upper()
+    if cur in ("XTR", "STARS"):
+        return f"{amount:.2f} ⭐"
+    if cur == "RUB":
+        return f"{amount:.2f} ₽"
+    if cur in ("USD", "USDT"):
+        return f"${amount:.2f}"
+    return f"{amount:.2f} {cur}".strip()
 
 
 def _bonus_traffic_bytes(days: int) -> int:
@@ -70,6 +82,51 @@ async def apply_pending_referral_bonus(telegram_id: int) -> int:
         return 0
 
 
+async def _credit_advertiser_commission(
+    invited_telegram_id: int,
+    advertiser_id: int,
+    payment_id: Optional[int],
+) -> Optional[int]:
+    """Credit 50% of a payment to an advertiser. Never raises."""
+    if not payment_id:
+        return None
+
+    payment = await crud.get_payment_by_id(payment_id)
+    if not payment or payment.amount <= 0:
+        return None
+
+    commission = round(payment.amount * ADVERTISER_COMMISSION_PERCENT / 100, 2)
+    credited = await crud.add_advertiser_earning(
+        payment_id=payment_id,
+        advertiser_telegram_id=advertiser_id,
+        invited_telegram_id=invited_telegram_id,
+        amount=commission,
+        currency=payment.currency,
+        percent=ADVERTISER_COMMISSION_PERCENT,
+    )
+    if not credited:
+        return None
+
+    totals = await crud.get_advertiser_totals(advertiser_id)
+    totals_text = "\n".join(
+        f"• {format_money(total, currency)}"
+        for currency, total in sorted(totals.items())
+    )
+    await send_message(
+        advertiser_id,
+        "💼 <b>Партнёрская комиссия 50%</b>\n\n"
+        f"Приглашённый пользователь оплатил подписку.\n"
+        f"Начислено: <b>{format_money(commission, payment.currency)}</b>\n\n"
+        f"Всего заработано:\n{totals_text}",
+    )
+    logger.info(
+        f"Advertiser commission credited: advertiser={advertiser_id} "
+        f"invited={invited_telegram_id} payment={payment_id} "
+        f"amount={commission} {payment.currency}"
+    )
+    return advertiser_id
+
+
 async def reward_referral_for_payment(
     invited_telegram_id: int,
     payment_id: Optional[int],
@@ -77,14 +134,21 @@ async def reward_referral_for_payment(
 ) -> Optional[int]:
     """Credit the referrer after an invited user's paid activation.
 
-    The first payment gives a fixed bonus; every next payment gives 5 days per
-    paid month. Returns the referrer's Telegram ID when a bonus was credited,
-    otherwise ``None``. Never raises.
+    Advertisers receive 50% of the payment in money; regular referrers get
+    the first-payment bonus and then 5 days per paid month. Returns the
+    referrer's Telegram ID when a bonus was credited, otherwise ``None``.
+    Never raises.
     """
     try:
         invited = await crud.get_user(invited_telegram_id)
         if not invited or not invited.referred_by:
             return None
+
+        referrer = await crud.get_user(int(invited.referred_by))
+        if referrer and referrer.is_advertiser:
+            return await _credit_advertiser_commission(
+                invited_telegram_id, int(invited.referred_by), payment_id
+            )
 
         if not invited.referral_bonus_awarded:
             bonus_days = FIRST_PAYMENT_BONUS_DAYS
