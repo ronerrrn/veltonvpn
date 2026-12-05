@@ -235,7 +235,7 @@ async def cmd_profile(message: Message) -> None:
     payments = await crud.get_payments(message.from_user.id)
     referrals = await crud.count_referrals(message.from_user.id)
     rewarded_referrals = await crud.count_rewarded_referrals(message.from_user.id)
-    pending_days = await crud.get_pending_bonus_days(message.from_user.id)
+    bonus_balance = await crud.get_bonus_balance(message.from_user.id)
 
     active_sub = next((s for s in subs if s.status == "active"), None)
     paid_payments = [p for p in payments if p.status == "paid"]
@@ -248,7 +248,7 @@ async def cmd_profile(message: Message) -> None:
         f"📊 Подписка: {'✅ Активна' if active_sub else '❌ Нет'}\n"
         f"💰 Платежей: {len(paid_payments)}\n"
         f"👥 Рефералов: {referrals} (оплатили: {rewarded_referrals})\n"
-        f"🎁 Бонусных дней накоплено: {pending_days}\n"
+        f"🎁 Бонусный баланс: {bonus_balance} б. (1 б. = 1 ₽)\n"
         f"🔗 Реф. код: <code>{user.referral_code if user else '—'}</code>"
     )
     await message.answer(text, reply_markup=back_kb(), parse_mode="HTML")

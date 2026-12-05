@@ -57,31 +57,54 @@ def plans_kb(action: str = "buy") -> InlineKeyboardMarkup:
 #  PAYMENT METHOD
 # ═══════════════════════════════════════════════════════════════
 
-def payment_method_kb(plan_key: str, action: str = "buy") -> InlineKeyboardMarkup:
+def payment_method_kb(
+    plan_key: str,
+    action: str = "buy",
+    bonus_balance: int = 0,
+) -> InlineKeyboardMarkup:
     plan = PLANS[plan_key]
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=f"⭐ Telegram Stars ({plan['stars']} Stars)",
-                    callback_data=f"pay:stars:{action}:{plan_key}",
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text=f"💰 CryptoBot (${plan['usd']} USDT)",
-                    callback_data=f"pay:crypto:{action}:{plan_key}",
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text=f"💳 Рублями ({plan['rub']}₽)",
-                    callback_data=f"pay:rub:{action}:{plan_key}",
-                )
-            ],
-            [InlineKeyboardButton(text="◀️ Назад", callback_data=f"{action}")],
-        ]
-    )
+    plan_rub = int(plan["rub"])
+    rows = []
+
+    if bonus_balance >= plan_rub:
+        rows.append([
+            InlineKeyboardButton(
+                text=f"🎁 Оплатить бонусами (100% — {plan_rub} б.)",
+                callback_data=f"pay:bonus:{action}:{plan_key}",
+            )
+        ])
+    elif bonus_balance > 0:
+        discounted = plan_rub - bonus_balance
+        rows.append([
+            InlineKeyboardButton(
+                text=f"🎁 СБП со скидкой −{bonus_balance} б. ({discounted} ₽)",
+                callback_data=f"pay:rub_bonus:{action}:{plan_key}",
+            )
+        ])
+
+    rows.extend([
+        [
+            InlineKeyboardButton(
+                text=f"⭐ Telegram Stars ({plan['stars']} Stars)",
+                callback_data=f"pay:stars:{action}:{plan_key}",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text=f"💰 CryptoBot (${plan['usd']} USDT)",
+                callback_data=f"pay:crypto:{action}:{plan_key}",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text=f"💳 Рублями ({plan['rub']}₽)",
+                callback_data=f"pay:rub:{action}:{plan_key}",
+            )
+        ],
+        [InlineKeyboardButton(text="◀️ Назад", callback_data=f"{action}")],
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -177,6 +200,7 @@ def admin_kb() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(text="📣 Рекламодатели", callback_data="admin:advertisers"),
+                InlineKeyboardButton(text="🎁 Выводы бонусов", callback_data="admin:bonus_withdrawals"),
             ],
             [InlineKeyboardButton(text="◀️ Главное меню", callback_data="back_main")],
         ]
@@ -294,6 +318,33 @@ def advertiser_history_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="◀️ Назад", callback_data="referral")]
+        ]
+    )
+
+
+def user_referral_kb(can_withdraw: bool = False) -> InlineKeyboardMarkup:
+    rows = []
+    if can_withdraw:
+        rows.append([
+            InlineKeyboardButton(
+                text="💸 Вывести бонусы",
+                callback_data="bonus_withdraw",
+            )
+        ])
+    rows.append([
+        InlineKeyboardButton(
+            text="📜 История выводов",
+            callback_data="bonus_history",
+        )
+    ])
+    rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="back_main")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def bonus_withdraw_cancel_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="❌ Отмена", callback_data="bonus_withdraw_cancel")]
         ]
     )
 

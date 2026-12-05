@@ -92,12 +92,22 @@ class PlategaService:
         plan_key: str,
         tg_username: Optional[str] = None,
         payment_method: Optional[int] = None,
+        use_bonus: bool = False,
     ) -> Dict[str, Any]:
         """Create a Platega payment and return its payment URL."""
         if plan_key not in PLANS:
             raise PlategaError("Неизвестный тариф")
 
         plan = PLANS[plan_key]
+        plan_rub = int(plan["rub"])
+        bonus_to_spend = 0
+        if use_bonus:
+            balance = await crud.get_bonus_balance(telegram_id)
+            candidate = min(balance, max(0, plan_rub - 1))
+            if candidate > 0 and await crud.spend_bonus_balance(telegram_id, candidate):
+                bonus_to_spend = candidate
+
+        final_rub = plan_rub - bonus_to_spend
         method_code = payment_method or settings.platega_sbp_method
         method_name = "platega_sbp" if method_code == 2 else f"platega_{method_code}"
 
@@ -105,8 +115,9 @@ class PlategaService:
             telegram_id=telegram_id,
             plan_key=plan_key,
             method=method_name,
-            amount=float(plan["rub"]),
+            amount=float(final_rub),
             currency="RUB",
+            bonus_spent=bonus_to_spend,
         )
 
         base_url = settings.site_domain.rstrip("/")
@@ -114,7 +125,7 @@ class PlategaService:
         body = {
             "paymentMethod": method_code,
             "paymentDetails": {
-                "amount": int(plan["rub"]),
+                "amount": final_rub,
                 "currency": "RUB",
             },
             "description": f"VelTon VPN — {plan['name']}",
@@ -133,25 +144,29 @@ class PlategaService:
             data = await self._request("POST", "/transaction/process", body)
         except Exception:
             await crud.update_payment_status(payment.id, status="failed")
+            await crud.refund_payment_bonus(payment.id)
             raise
 
         transaction_id = data.get("transactionId") or data.get("id")
         pay_url = data.get("redirect") or data.get("url")
         if not transaction_id or not pay_url:
             await crud.update_payment_status(payment.id, status="failed")
+            await crud.refund_payment_bonus(payment.id)
             raise PlategaError("Platega не вернула ссылку на оплату")
 
         await crud.update_payment_external_id(payment.id, str(transaction_id))
 
         logger.info(
             f"Created Platega payment {payment.id} (tx {transaction_id}) "
-            f"for user {telegram_id}, plan {plan_key}, {plan['rub']} RUB"
+            f"for user {telegram_id}, plan {plan_key}, {final_rub} RUB "
+            f"(bonus_spent={bonus_to_spend})"
         )
         return {
             "payment_id": payment.id,
             "transaction_id": str(transaction_id),
             "pay_url": str(pay_url),
-            "amount": int(plan["rub"]),
+            "amount": final_rub,
+            "bonus_spent": bonus_to_spend,
             "currency": "RUB",
             "expires_in": data.get("expiresIn") or "00:15:00",
         }
@@ -268,6 +283,7 @@ class PlategaService:
                 logger.warning(f"Platega payment {payment_id} already paid, ignoring CANCELED")
                 return
             await crud.update_payment_status(payment_id, status="canceled")
+            await crud.refund_payment_bonus(payment_id)
             return
 
         if status == "CHARGEBACKED":

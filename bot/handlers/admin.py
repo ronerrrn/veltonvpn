@@ -760,6 +760,152 @@ async def admin_advertiser_payout_history(callback: CallbackQuery) -> None:
 
 
 # ═══════════════════════════════════════════════════════════════
+#  USER BONUS WITHDRAWALS (>= 3000 bonuses)
+# ═══════════════════════════════════════════════════════════════
+
+def _format_bonus_withdrawal(w) -> str:
+    created = w.created_at.strftime("%d.%m.%Y %H:%M") if w.created_at else "—"
+    requisites = html.escape(w.requisites or "—")
+    return (
+        f"<b>#{w.id}</b> — <code>{w.telegram_id}</code>\n"
+        f"  {w.amount} б. ({w.amount} ₽) • {created}\n"
+        f"  Реквизиты: <code>{requisites}</code>"
+    )
+
+
+async def _pending_bonus_withdrawals_view():
+    withdrawals = await crud.get_pending_bonus_withdrawals(limit=20)
+    if not withdrawals:
+        return (
+            "🎁 <b>Заявки на вывод бонусов</b>\n\n"
+            "Ожидающих заявок нет.",
+            InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text="📜 История выводов", callback_data="admin:bonus_history")],
+                    [InlineKeyboardButton(text="◀️ Назад", callback_data="admin:back")],
+                ]
+            ),
+        )
+
+    lines = ["🎁 <b>Заявки на вывод бонусов</b>", ""]
+    buttons = []
+    for w in withdrawals:
+        lines.append(_format_bonus_withdrawal(w))
+        lines.append("")
+        buttons.append([
+            InlineKeyboardButton(
+                text=f"✅ #{w.id} Выплачено",
+                callback_data=f"admin:bonus_pay:{w.id}:paid",
+            ),
+            InlineKeyboardButton(
+                text=f"❌ #{w.id} Отклонить",
+                callback_data=f"admin:bonus_pay:{w.id}:rejected",
+            ),
+        ])
+
+    buttons.append([InlineKeyboardButton(text="📜 История выводов", callback_data="admin:bonus_history")])
+    buttons.append([InlineKeyboardButton(text="◀️ Назад", callback_data="admin:back")])
+    return "\n".join(lines).strip(), InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+@router.callback_query(F.data == "admin:bonus_withdrawals")
+async def admin_bonus_withdrawals(callback: CallbackQuery) -> None:
+    """List pending bonus withdrawals."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Нет доступа", show_alert=True)
+        return
+
+    text, keyboard = await _pending_bonus_withdrawals_view()
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=keyboard, parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("admin:bonus_pay:"))
+async def admin_bonus_withdrawal_action(callback: CallbackQuery) -> None:
+    """Approve or reject a user's bonus withdrawal request."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Нет доступа", show_alert=True)
+        return
+
+    parts = (callback.data or "").split(":")
+    if len(parts) < 4:
+        await callback.answer("❌ Неверный формат", show_alert=True)
+        return
+
+    try:
+        withdrawal_id = int(parts[2])
+    except ValueError:
+        await callback.answer("❌ Неверный ID", show_alert=True)
+        return
+
+    status = parts[3]
+    if status not in ("paid", "rejected"):
+        await callback.answer("❌ Неверный статус", show_alert=True)
+        return
+
+    updated = await crud.set_bonus_withdrawal_status(
+        withdrawal_id, status, admin_id=callback.from_user.id
+    )
+    if not updated:
+        await callback.answer("Заявка уже обработана или не найдена", show_alert=True)
+    else:
+        if status == "paid":
+            user_text = (
+                "✅ <b>Выплата бонусов выполнена</b>\n\n"
+                f"Заявка <b>#{withdrawal_id}</b> на сумму <b>{updated.amount} ₽</b> выплачена."
+            )
+        else:
+            user_text = (
+                "❌ <b>Заявка на вывод бонусов отклонена</b>\n\n"
+                f"Заявка <b>#{withdrawal_id}</b> на сумму <b>{updated.amount} б.</b> отклонена.\n"
+                "Бонусы возвращены на твой баланс."
+            )
+        await send_message(updated.telegram_id, user_text)
+        logger.info(
+            f"Bonus withdrawal {status}: id={withdrawal_id} "
+            f"user={updated.telegram_id} by={callback.from_user.id}"
+        )
+        await callback.answer("✅ Выплачено" if status == "paid" else "❌ Отклонено (бонусы возвращены)")
+
+    text, keyboard = await _pending_bonus_withdrawals_view()
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=keyboard, parse_mode="HTML"
+    )
+
+
+@router.callback_query(F.data == "admin:bonus_history")
+async def admin_bonus_withdrawal_history(callback: CallbackQuery) -> None:
+    """Show recent user bonus withdrawals."""
+    if not is_admin(callback.from_user.id):
+        await callback.answer("⛔ Нет доступа", show_alert=True)
+        return
+
+    withdrawals = await crud.get_all_bonus_withdrawals(limit=30)
+    if not withdrawals:
+        text = "📜 <b>История выводов бонусов</b>\n\nЗаявок пока не было."
+    else:
+        lines = [f"📜 <b>История выводов бонусов</b> ({len(withdrawals)}):", ""]
+        for w in withdrawals:
+            status = PAYOUT_STATUS_LABELS.get(w.status, w.status)
+            dt = w.created_at.strftime("%d.%m.%Y") if w.created_at else "—"
+            lines.append(f"{status} — <b>#{w.id}</b> <code>{w.telegram_id}</code>: {w.amount} ₽ ({dt})")
+        text = "\n".join(lines)
+
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="◀️ К заявкам", callback_data="admin:bonus_withdrawals")],
+            [InlineKeyboardButton(text="◀️ Админ-меню", callback_data="admin:back")],
+        ]
+    )
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        text, reply_markup=keyboard, parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+# ═══════════════════════════════════════════════════════════════
 #  USER LIST
 # ═══════════════════════════════════════════════════════════════
 

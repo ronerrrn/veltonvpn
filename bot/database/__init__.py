@@ -41,6 +41,24 @@ def _apply_light_migrations(sync_conn) -> None:
             sync_conn.exec_driver_sql(
                 "ALTER TABLE users ADD COLUMN is_advertiser BOOLEAN DEFAULT 0"
             )
+        if "bonus_balance" not in columns:
+            sync_conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN bonus_balance INTEGER DEFAULT 0"
+            )
+
+    if "payments" in tables:
+        columns = {col["name"] for col in inspector.get_columns("payments")}
+        if "bonus_spent" not in columns:
+            sync_conn.exec_driver_sql(
+                "ALTER TABLE payments ADD COLUMN bonus_spent INTEGER DEFAULT 0"
+            )
+
+    if "referral_bonuses" in tables:
+        columns = {col["name"] for col in inspector.get_columns("referral_bonuses")}
+        if "bonus_amount" not in columns:
+            sync_conn.exec_driver_sql(
+                "ALTER TABLE referral_bonuses ADD COLUMN bonus_amount INTEGER DEFAULT 0"
+            )
 
 
 async def init_db() -> None:

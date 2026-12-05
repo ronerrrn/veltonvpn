@@ -27,6 +27,7 @@ METHOD_LABELS = {
     "crypto": "Криптовалюта",
     "sbp": "СБП",
     "platega_sbp": "СБП",
+    "bonus": "Бонусы",
     "card": "Банковская карта",
     "rub": "СБП / Карта",
 }
@@ -34,7 +35,8 @@ METHOD_LABELS = {
 
 class CreatePaymentRequest(BaseModel):
     plan_key: str
-    method: str  # "sbp", "card", "stars", "cryptobot"
+    method: str  # "sbp", "card", "stars", "cryptobot", "bonus"
+    use_bonus: bool = False
 
 
 class CheckCryptoRequest(BaseModel):
@@ -158,7 +160,7 @@ async def get_miniapp_profile(
 
     referrals_count = await crud.count_referrals(tg_id)
     rewarded_referrals = await crud.count_rewarded_referrals(tg_id)
-    pending_bonus_days = await crud.get_pending_bonus_days(tg_id)
+    bonus_balance = await crud.get_bonus_balance(tg_id)
     sub = await crud.get_active_subscription(tg_id)
 
     sub_payload: Dict[str, Any] = {
@@ -303,7 +305,7 @@ async def get_miniapp_profile(
             "referralUrl": f"https://t.me/{bot_username}?start=ref_{ref_code}",
             "referralsCount": referrals_count,
             "referralsRewarded": rewarded_referrals,
-            "pendingBonusDays": pending_bonus_days,
+            "bonusBalance": bonus_balance,
             "isAdvertiser": is_advertiser,
             "advertiserPayers": advertiser_payers,
             "advertiserEarnings": advertiser_totals,
@@ -333,6 +335,44 @@ async def create_miniapp_payment(
     plan = PLANS[req.plan_key]
     existing_sub = await crud.get_active_subscription(tg_id)
     action = "extend" if existing_sub else "buy"
+
+    # 0. Полная оплата бонусами (100%)
+    if req.method == "bonus":
+        price_rub = int(plan["rub"])
+        if not await crud.spend_bonus_balance(tg_id, price_rub):
+            raise HTTPException(
+                status_code=400,
+                detail="Недостаточно бонусов для полной оплаты тарифа",
+            )
+        payment = await crud.create_payment(
+            telegram_id=tg_id,
+            plan_key=req.plan_key,
+            method="bonus",
+            amount=0.0,
+            currency="RUB",
+            bonus_spent=price_rub,
+            status="paid",
+        )
+        try:
+            await activate_subscription(
+                telegram_id=tg_id,
+                plan_key=req.plan_key,
+                tg_username=tg_user.get("username"),
+                payment_id=payment.id,
+            )
+        except Exception as exc:
+            await crud.update_payment_status(payment.id, status="failed")
+            await crud.refund_payment_bonus(payment.id)
+            raise HTTPException(
+                status_code=500,
+                detail=f"Ошибка активации подписки: {exc}",
+            ) from exc
+
+        return {
+            "mode": "bonus",
+            "payment_id": payment.id,
+            "message": f"Подписка оплачена бонусами ({price_rub} б.)!",
+        }
 
     # 1. Telegram Stars (открывается прямо поверх Mini App)
     if req.method == "stars":
@@ -393,6 +433,7 @@ async def create_miniapp_payment(
                 telegram_id=tg_id,
                 plan_key=req.plan_key,
                 tg_username=tg_user.get("username"),
+                use_bonus=req.use_bonus,
             )
         except Exception as exc:
             raise HTTPException(
@@ -487,6 +528,7 @@ async def check_miniapp_platega_payment(
 
     if status in ("CANCELED", "EXPIRED", "FAILED"):
         await crud.update_payment_status(payment.id, status="canceled")
+        await crud.refund_payment_bonus(payment.id)
         return {"paid": False, "message": "Платёж отменён или истёк. Попробуй снова."}
 
     return {

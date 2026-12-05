@@ -7,10 +7,7 @@ from typing import Optional
 from bot.config import PLANS, get_total_traffic_bytes
 from bot.database import crud
 from bot.services.marzban import marzban
-from bot.services.referral import (
-    apply_pending_referral_bonus,
-    reward_referral_for_payment,
-)
+from bot.services.referral import reward_referral_for_payment
 from bot.utils.helpers import format_bytes, generate_vpn_username
 
 
@@ -66,7 +63,6 @@ async def activate_subscription(
         if sub_url and sub_url != existing.subscription_url:
             await crud.update_subscription_url(existing.id, sub_url)
 
-        bonus_days = await apply_pending_referral_bonus(telegram_id)
         await reward_referral_for_payment(telegram_id, payment_id, plan_key)
 
         return ActivationResult(
@@ -75,10 +71,9 @@ async def activate_subscription(
             plan_name=plan["name"],
             days=plan["days"],
             traffic_bytes=total_traffic,
-            expires_at=new_expires + timedelta(days=bonus_days),
+            expires_at=new_expires,
             subscription_url=sub_url,
             marzban_username=existing.marzban_username,
-            bonus_days=bonus_days,
         )
 
     vpn_username = generate_vpn_username(telegram_id, tg_username)
@@ -100,7 +95,6 @@ async def activate_subscription(
         expires_at=expires_at,
     )
 
-    bonus_days = await apply_pending_referral_bonus(telegram_id)
     await reward_referral_for_payment(telegram_id, payment_id, plan_key)
 
     return ActivationResult(
@@ -109,10 +103,9 @@ async def activate_subscription(
         plan_name=plan["name"],
         days=plan["days"],
         traffic_bytes=total_traffic,
-        expires_at=expires_at + timedelta(days=bonus_days),
+        expires_at=expires_at,
         subscription_url=sub_url,
         marzban_username=vpn_username,
-        bonus_days=bonus_days,
     )
 
 

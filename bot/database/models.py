@@ -35,9 +35,11 @@ class User(Base):
     referred_by = Column(BigInteger, nullable=True)
     # Set once the referral bonus has been credited for this user.
     referral_bonus_awarded = Column(Boolean, default=False)
-    # Referral days accumulated by this user, applied on the next activation.
+    # Referral days accumulated by this user, applied on the next activation (legacy).
     pending_bonus_days = Column(Integer, default=0)
-    # Advertisers earn a cash commission instead of referral days.
+    # Bonus currency balance (1 bonus = 1 RUB), earned from referrals.
+    bonus_balance = Column(Integer, default=0)
+    # Advertisers earn a cash commission instead of referral bonuses.
     is_advertiser = Column(Boolean, default=False)
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
@@ -77,6 +79,7 @@ class Payment(Base):
     method = Column(String(30), nullable=False)
     amount = Column(Float, nullable=False)
     currency = Column(String(10), nullable=False)
+    bonus_spent = Column(Integer, default=0)
     status = Column(String(20), default="pending")
     external_id = Column(String(255), nullable=True)
     telegram_charge_id = Column(String(255), nullable=True)
@@ -137,7 +140,7 @@ class PromoUsage(Base):
 
 
 class ReferralBonus(Base):
-    """Referral days credited for a specific payment (idempotency guard)."""
+    """Referral bonus credited for a specific payment (idempotency guard)."""
 
     __tablename__ = "referral_bonuses"
 
@@ -145,13 +148,35 @@ class ReferralBonus(Base):
     payment_id = Column(Integer, nullable=False, unique=True, index=True)
     invited_telegram_id = Column(BigInteger, nullable=False, index=True)
     referrer_telegram_id = Column(BigInteger, nullable=False, index=True)
-    days = Column(Integer, nullable=False)
+    days = Column(Integer, nullable=False, default=0)
+    bonus_amount = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, default=func.now())
 
     def __repr__(self) -> str:
         return (
             f"<ReferralBonus payment={self.payment_id} "
-            f"days={self.days} referrer={self.referrer_telegram_id}>"
+            f"bonus={self.bonus_amount} referrer={self.referrer_telegram_id}>"
+        )
+
+
+class BonusWithdrawal(Base):
+    """Withdrawal request for regular user bonus balance (1 bonus = 1 RUB)."""
+
+    __tablename__ = "bonus_withdrawals"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    telegram_id = Column(BigInteger, nullable=False, index=True)
+    amount = Column(Integer, nullable=False)
+    status = Column(String(20), default="pending", index=True)
+    requisites = Column(Text, nullable=True)
+    created_by = Column(BigInteger, nullable=True)  # admin telegram_id
+    created_at = Column(DateTime, default=func.now())
+    paid_at = Column(DateTime, nullable=True)
+
+    def __repr__(self) -> str:
+        return (
+            f"<BonusWithdrawal id={self.id} user={self.telegram_id} "
+            f"amount={self.amount} status={self.status}>"
         )
 
 

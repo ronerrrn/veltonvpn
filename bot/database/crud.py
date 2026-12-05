@@ -12,6 +12,7 @@ from bot.database import async_session
 from bot.database.models import (
     AdvertiserEarning,
     AdvertiserPayout,
+    BonusWithdrawal,
     Payment,
     PromoCode,
     PromoUsage,
@@ -266,6 +267,263 @@ async def add_pending_bonus_days(telegram_id: int, days: int) -> None:
             )
         )
         await session.commit()
+
+
+async def get_bonus_balance(telegram_id: int) -> int:
+    async with async_session() as session:
+        result = await session.execute(
+            select(func.coalesce(User.bonus_balance, 0)).where(
+                User.telegram_id == telegram_id
+            )
+        )
+        return int(result.scalar_one_or_none() or 0)
+
+
+async def add_bonus_balance(telegram_id: int, amount: int) -> None:
+    """Credit bonus currency to a user's balance."""
+    if amount <= 0:
+        return
+    async with async_session() as session:
+        await session.execute(
+            update(User)
+            .where(User.telegram_id == telegram_id)
+            .values(
+                bonus_balance=func.coalesce(User.bonus_balance, 0) + amount
+            )
+        )
+        await session.commit()
+
+
+async def spend_bonus_balance(telegram_id: int, amount: int) -> bool:
+    """Atomically deduct bonus currency from a user's balance."""
+    if amount <= 0:
+        return False
+    async with async_session() as session:
+        result = await session.execute(
+            update(User)
+            .where(
+                User.telegram_id == telegram_id,
+                func.coalesce(User.bonus_balance, 0) >= amount,
+            )
+            .values(
+                bonus_balance=func.coalesce(User.bonus_balance, 0) - amount
+            )
+        )
+        await session.commit()
+        return result.rowcount == 1
+
+
+async def claim_referral_bonus_amount(
+    invited_telegram_id: int,
+    bonus_amount: int,
+    payment_id: Optional[int] = None,
+) -> Optional[int]:
+    """Award the one-time first-payment referral bonus in bonus currency."""
+    async with async_session() as session:
+        claimed = await session.execute(
+            update(User)
+            .where(
+                User.telegram_id == invited_telegram_id,
+                User.referred_by.isnot(None),
+                or_(
+                    User.referral_bonus_awarded.is_(None),
+                    User.referral_bonus_awarded.is_(False),
+                ),
+            )
+            .values(referral_bonus_awarded=True)
+        )
+        if claimed.rowcount != 1:
+            await session.rollback()
+            return None
+
+        result = await session.execute(
+            select(User.referred_by).where(
+                User.telegram_id == invited_telegram_id
+            )
+        )
+        referrer_id = result.scalar_one_or_none()
+        if not referrer_id:
+            await session.rollback()
+            return None
+
+        await session.execute(
+            update(User)
+            .where(User.telegram_id == referrer_id)
+            .values(
+                bonus_balance=func.coalesce(User.bonus_balance, 0) + bonus_amount
+            )
+        )
+        if payment_id:
+            session.add(
+                ReferralBonus(
+                    payment_id=payment_id,
+                    invited_telegram_id=invited_telegram_id,
+                    referrer_telegram_id=int(referrer_id),
+                    days=0,
+                    bonus_amount=bonus_amount,
+                )
+            )
+        await session.commit()
+        return int(referrer_id)
+
+
+async def claim_payment_referral_bonus_amount(
+    payment_id: int,
+    invited_telegram_id: int,
+    referrer_id: int,
+    bonus_amount: int,
+) -> bool:
+    """Credit a repeat-payment referral bonus in bonus currency once per payment."""
+    async with async_session() as session:
+        existing = await session.execute(
+            select(ReferralBonus.id).where(ReferralBonus.payment_id == payment_id)
+        )
+        if existing.scalar_one_or_none() is not None:
+            return False
+
+        session.add(
+            ReferralBonus(
+                payment_id=payment_id,
+                invited_telegram_id=invited_telegram_id,
+                referrer_telegram_id=referrer_id,
+                days=0,
+                bonus_amount=bonus_amount,
+            )
+        )
+        await session.execute(
+            update(User)
+            .where(User.telegram_id == referrer_id)
+            .values(
+                bonus_balance=func.coalesce(User.bonus_balance, 0) + bonus_amount
+            )
+        )
+        try:
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            return False
+        return True
+
+
+async def create_bonus_withdrawal(
+    telegram_id: int,
+    amount: int,
+    requisites: str,
+) -> Optional[BonusWithdrawal]:
+    """Atomically reserve bonus_balance and create a pending withdrawal request."""
+    if amount <= 0:
+        return None
+    async with async_session() as session:
+        deducted = await session.execute(
+            update(User)
+            .where(
+                User.telegram_id == telegram_id,
+                func.coalesce(User.bonus_balance, 0) >= amount,
+            )
+            .values(
+                bonus_balance=func.coalesce(User.bonus_balance, 0) - amount
+            )
+        )
+        if deducted.rowcount != 1:
+            await session.rollback()
+            return None
+
+        withdrawal = BonusWithdrawal(
+            telegram_id=telegram_id,
+            amount=amount,
+            requisites=requisites.strip(),
+            status="pending",
+        )
+        session.add(withdrawal)
+        await session.commit()
+        await session.refresh(withdrawal)
+        return withdrawal
+
+
+async def get_bonus_withdrawal(withdrawal_id: int) -> Optional[BonusWithdrawal]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(BonusWithdrawal).where(BonusWithdrawal.id == withdrawal_id)
+        )
+        return result.scalar_one_or_none()
+
+
+async def get_pending_bonus_withdrawals(limit: int = 100) -> List[BonusWithdrawal]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(BonusWithdrawal)
+            .where(BonusWithdrawal.status == "pending")
+            .order_by(BonusWithdrawal.created_at.asc(), BonusWithdrawal.id.asc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+
+async def get_user_bonus_withdrawals(
+    telegram_id: int, limit: int = 20
+) -> List[BonusWithdrawal]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(BonusWithdrawal)
+            .where(BonusWithdrawal.telegram_id == telegram_id)
+            .order_by(BonusWithdrawal.created_at.desc(), BonusWithdrawal.id.desc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+
+async def get_all_bonus_withdrawals(limit: int = 50) -> List[BonusWithdrawal]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(BonusWithdrawal)
+            .order_by(BonusWithdrawal.created_at.desc(), BonusWithdrawal.id.desc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+
+async def set_bonus_withdrawal_status(
+    withdrawal_id: int,
+    status: str,
+    admin_id: Optional[int] = None,
+) -> Optional[BonusWithdrawal]:
+    """Update pending bonus withdrawal status; refund balance if rejected."""
+    async with async_session() as session:
+        now = datetime.utcnow()
+        values: dict = {"status": status}
+        if admin_id is not None:
+            values["created_by"] = admin_id
+        if status == "paid":
+            values["paid_at"] = now
+
+        result = await session.execute(
+            update(BonusWithdrawal)
+            .where(
+                BonusWithdrawal.id == withdrawal_id,
+                BonusWithdrawal.status == "pending",
+            )
+            .values(**values)
+        )
+        if result.rowcount != 1:
+            await session.rollback()
+            return None
+
+        withdrawal_res = await session.execute(
+            select(BonusWithdrawal).where(BonusWithdrawal.id == withdrawal_id)
+        )
+        withdrawal = withdrawal_res.scalar_one_or_none()
+
+        if status == "rejected" and withdrawal:
+            await session.execute(
+                update(User)
+                .where(User.telegram_id == withdrawal.telegram_id)
+                .values(
+                    bonus_balance=func.coalesce(User.bonus_balance, 0) + withdrawal.amount
+                )
+            )
+
+        await session.commit()
+        return withdrawal
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -582,6 +840,8 @@ async def create_payment(
     amount: float,
     currency: str,
     external_id: Optional[str] = None,
+    bonus_spent: int = 0,
+    status: str = "pending",
 ) -> Payment:
     async with async_session() as session:
         payment = Payment(
@@ -591,7 +851,8 @@ async def create_payment(
             amount=amount,
             currency=currency,
             external_id=external_id,
-            status="pending",
+            bonus_spent=bonus_spent,
+            status=status,
         )
         session.add(payment)
         await session.commit()
@@ -660,6 +921,39 @@ async def claim_payment_for_activation(
 async def release_payment_claim(payment_id: int) -> None:
     """Return a failed activation to the pending state for a retry."""
     await update_payment_status(payment_id, status="pending")
+
+
+async def refund_payment_bonus(payment_id: int) -> int:
+    """Atomically refund reserved bonus_spent from a failed/canceled payment."""
+    async with async_session() as session:
+        res = await session.execute(
+            select(Payment.telegram_id, func.coalesce(Payment.bonus_spent, 0)).where(
+                Payment.id == payment_id
+            )
+        )
+        row = res.first()
+        if not row:
+            return 0
+        telegram_id, bonus_spent = int(row[0]), int(row[1] or 0)
+        if bonus_spent <= 0:
+            return 0
+
+        cleared = await session.execute(
+            update(Payment)
+            .where(Payment.id == payment_id, Payment.bonus_spent == bonus_spent)
+            .values(bonus_spent=0, updated_at=datetime.utcnow())
+        )
+        if cleared.rowcount != 1:
+            await session.rollback()
+            return 0
+
+        await session.execute(
+            update(User)
+            .where(User.telegram_id == telegram_id)
+            .values(bonus_balance=func.coalesce(User.bonus_balance, 0) + bonus_spent)
+        )
+        await session.commit()
+        return bonus_spent
 
 
 async def get_payment_by_id(payment_id: int) -> Optional[Payment]:

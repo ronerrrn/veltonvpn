@@ -861,6 +861,16 @@
       <div class="radio-circle"></div>
     </div>
 
+    <div class="card hidden" id="bonus-pay-box" style="margin-bottom: 12px; padding: 12px 14px; display: none;">
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+        <div>
+          <div style="font-weight:700;font-size:14px;">Списать бонусы</div>
+          <div id="bonus-pay-sub" style="font-size:12px;color:var(--muted);">Доступно: 0 б.</div>
+        </div>
+        <input type="checkbox" id="use-bonus-toggle" onchange="onBonusToggle()" style="width:18px;height:18px;accent-color:var(--accent);" />
+      </label>
+    </div>
+
     <button class="cta-button" id="pay-cta" onclick="processPayment()">
       Оплатить 135 ₽
     </button>
@@ -884,7 +894,7 @@
         referralUrl: 'https://t.me/VelTonVPN_bot?start=ref_demo',
         referralsCount: 0,
         referralsRewarded: 0,
-        pendingBonusDays: 0,
+        bonusBalance: 0,
         isAdvertiser: false,
         advertiserPayers: 0,
         advertiserEarnings: {},
@@ -926,6 +936,8 @@
       plans: FALLBACK_DATA.plans,
       selectedPlanKey: '1month',
       selectedMethod: 'sbp',
+      bonusBalance: 0,
+      useBonus: false,
       currentSubUrl: '',
       supportUrl: FALLBACK_DATA.supportUrl
     };
@@ -986,8 +998,48 @@
 
       const activePlan = state.plans.find(p => p.key === state.selectedPlanKey) || state.plans[0];
       if (activePlan) {
-        document.getElementById('pay-cta').textContent = `Оплатить ${formatPlanPrice(activePlan, state.selectedMethod)}`;
+        updatePayCta(activePlan);
       }
+    }
+
+    function onBonusToggle() {
+      state.useBonus = Boolean(document.getElementById('use-bonus-toggle')?.checked);
+      const activePlan = state.plans.find(p => p.key === state.selectedPlanKey) || state.plans[0];
+      if (activePlan) updatePayCta(activePlan);
+    }
+
+    function updatePayCta(plan) {
+      const box = document.getElementById('bonus-pay-box');
+      const sub = document.getElementById('bonus-pay-sub');
+      const cta = document.getElementById('pay-cta');
+      const canUseBonus = state.selectedMethod === 'sbp' && state.bonusBalance > 0;
+
+      if (box) {
+        box.style.display = canUseBonus ? 'block' : 'none';
+      }
+
+      if (canUseBonus) {
+        const planRub = Number(plan.rub);
+        const discount = Math.min(state.bonusBalance, planRub);
+        const left = Math.max(0, planRub - discount);
+        if (sub) {
+          sub.textContent = left === 0
+            ? `Доступно: ${state.bonusBalance} б. • Оплата 100% бонусами`
+            : `Доступно: ${state.bonusBalance} б. • Скидка −${discount} ₽`;
+        }
+        if (state.useBonus) {
+          cta.textContent = left === 0
+            ? `Оплатить бонусами (${planRub} б.)`
+            : `Оплатить ${left} ₽ (списано ${discount} б.)`;
+          return;
+        }
+      } else if (state.useBonus) {
+        state.useBonus = false;
+        const toggle = document.getElementById('use-bonus-toggle');
+        if (toggle) toggle.checked = false;
+      }
+
+      cta.textContent = `Оплатить ${formatPlanPrice(plan, state.selectedMethod)}`;
     }
 
     function renderApp(data) {
@@ -1000,7 +1052,7 @@
       document.getElementById('user-avatar').textContent = user.avatarLetter;
       document.getElementById('ref-link').textContent = user.referralUrl;
       const rewarded = user.referralsRewarded ?? 0;
-      const pendingBonus = user.pendingBonusDays ?? 0;
+      state.bonusBalance = Number(user.bonusBalance ?? 0);
       const refDesc = document.getElementById('ref-desc');
       const refEarnings = document.getElementById('ref-earnings');
       const refPayouts = document.getElementById('ref-payouts');
@@ -1054,13 +1106,12 @@
           }
         }
       } else {
-        refDesc.innerHTML = 'За первую оплату друга — <strong>+10 дней</strong>, затем <strong>+5 дней</strong> за каждый оплаченный месяц его подписки';
+        refDesc.innerHTML = '<strong>+75 бонусов</strong> за первый месяц друга и <strong>+35 бонусов</strong> за каждый следующий (1 б. = 1 ₽). Оплата до 100% или вывод от 3000 б. в боте.';
         refEarnings.style.display = 'none';
         refPayouts.style.display = 'none';
         payoutHistory.style.display = 'none';
         document.getElementById('ref-count').textContent =
-          `Приглашено: ${user.referralsCount ?? 0} • Оформили: ${rewarded}` +
-          (pendingBonus ? ` • Бонус: +${pendingBonus} дн.` : '');
+          `Приглашено: ${user.referralsCount ?? 0} • Оформили: ${rewarded} • Баланс: ${state.bonusBalance} б.`;
       }
       document.getElementById('os-download-label').textContent = `Скачать Happ для ${userOS.name}`;
 
@@ -1183,6 +1234,16 @@
       btn.disabled = true;
       btn.textContent = 'Создаём счёт...';
 
+      let reqMethod = state.selectedMethod;
+      let reqUseBonus = false;
+      if (state.selectedMethod === 'sbp' && state.useBonus && state.bonusBalance > 0) {
+        if (state.bonusBalance >= Number(activePlan.rub)) {
+          reqMethod = 'bonus';
+        } else {
+          reqUseBonus = true;
+        }
+      }
+
       try {
         const res = await fetch('/api/miniapp/pay', {
           method: 'POST',
@@ -1192,7 +1253,8 @@
           },
           body: JSON.stringify({
             plan_key: state.selectedPlanKey,
-            method: state.selectedMethod
+            method: reqMethod,
+            use_bonus: reqUseBonus
           })
         });
 
@@ -1201,7 +1263,17 @@
           throw new Error(data.detail || 'Ошибка создания платежа');
         }
 
-        if (data.mode === 'invoice' && tg.openInvoice) {
+        if (data.mode === 'bonus') {
+          haptic('success');
+          showToast(data.message || 'Подписка оплачена бонусами!');
+          state.useBonus = false;
+          const toggle = document.getElementById('use-bonus-toggle');
+          if (toggle) toggle.checked = false;
+          setTimeout(() => {
+            loadProfile();
+            switchTab('profile');
+          }, 800);
+        } else if (data.mode === 'invoice' && tg.openInvoice) {
           tg.openInvoice(data.url, (status) => {
             if (status === 'paid') {
               haptic('success');
@@ -1227,7 +1299,7 @@
         showToast(err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = `Оплатить ${formatPlanPrice(activePlan, state.selectedMethod)}`;
+        updatePayCta(activePlan);
       }
     }
 
