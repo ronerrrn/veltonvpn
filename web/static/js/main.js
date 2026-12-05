@@ -713,6 +713,88 @@ function initAmbientBackground() {
     requestAnimationFrame(frame);
 }
 
+// ── Mobile Navigation Drawer ────────────────────────────────────────
+
+function initMobileMenu() {
+    const btn = document.getElementById('mobileMenuBtn');
+    const nav = document.getElementById('mobileNav');
+    if (!btn || !nav) return;
+
+    const close = () => {
+        btn.classList.remove('open');
+        nav.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+    };
+
+    btn.addEventListener('click', () => {
+        const isOpen = nav.classList.toggle('open');
+        btn.classList.toggle('open', isOpen);
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+
+    nav.querySelectorAll('.mobile-nav-link').forEach(link => {
+        link.addEventListener('click', close);
+    });
+}
+
+// ── Interactive Onboarding Wizard & OS Detection ────────────────────
+
+const ONBOARD_CLIENT_LABELS = {
+    ios: 'Happ · iOS',
+    android: 'Happ · Android',
+    windows: 'Happ / Incy · Windows',
+    macos: 'Happ / Incy · macOS',
+};
+
+function selectOnboardOs(os) {
+    document.querySelectorAll('.onboard-tab[data-os]').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.os === os);
+    });
+    document.querySelectorAll('.onboard-pane[data-os-pane]').forEach(pane => {
+        pane.classList.toggle('active', pane.dataset.osPane === os);
+    });
+}
+
+function toggleMockupPower() {
+    const mockup = document.getElementById('onboardMockup');
+    const btn = document.getElementById('mockupPowerBtn');
+    const captionText = document.getElementById('mockupCaptionText');
+    if (!mockup || !btn || !captionText) return;
+
+    const isOn = btn.classList.toggle('active');
+    btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    mockup.classList.toggle('is-on', isOn);
+    captionText.textContent = isOn ? 'Защита активна' : 'Отключено';
+}
+
+function initOsDetection() {
+    const tabs = document.querySelectorAll('.onboard-tab[data-os]');
+    if (!tabs.length) return;
+
+    const ua = navigator.userAgent || '';
+    let detected = null;
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+        detected = 'ios';
+    } else if (/Android/i.test(ua)) {
+        detected = 'android';
+    } else if (/Windows/i.test(ua)) {
+        detected = 'windows';
+    } else if (/Macintosh|Mac OS X/i.test(ua)) {
+        detected = 'macos';
+    }
+
+    if (!detected) return;
+    selectOnboardOs(detected);
+    tabs.forEach(tab => {
+        if (tab.dataset.os === detected && !tab.querySelector('.onboard-os-tag')) {
+            const tag = document.createElement('span');
+            tag.className = 'onboard-os-tag';
+            tag.textContent = 'Ваша ОС';
+            tab.appendChild(tag);
+        }
+    });
+}
+
 // Initialize on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
     initScrollReveal();
@@ -723,4 +805,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initNavScrollSpy();
     initHeroStatCountUp();
     initAmbientBackground();
+    initMobileMenu();
+    initOsDetection();
 });
