@@ -403,7 +403,7 @@ function initScrollProgress() {
 }
 
 function initCardSpotlights() {
-    const cards = document.querySelectorAll('.plan-card, .feature-card, .dedicated-card');
+    const cards = document.querySelectorAll('.plan-card, .feature-card, .dedicated-card, .sub-box');
     cards.forEach(card => {
         card.addEventListener('mousemove', (e) => {
             const rect = card.getBoundingClientRect();
@@ -551,10 +551,6 @@ function initAmbientBackground() {
             glow.classList.remove('active');
             hasMoved = false;
         });
-
-        window.addEventListener('pointerdown', (e) => {
-            rings.push({ x: e.clientX, y: e.clientY, r: 4, maxR: 76, alpha: 0.32, speed: 1.35 });
-        }, { passive: true });
     }
 
     if (!canvas || reducedMotion) return;
@@ -565,9 +561,66 @@ function initAmbientBackground() {
     let height = 0;
     let particles = [];
     let rings = [];
+    let sparks = [];
     let lastScrollY = window.scrollY || 0;
     let scrollDelta = 0;
     const COUNT = 54;
+
+    window.addEventListener('pointerdown', (e) => {
+        const cx = e.clientX;
+        const cy = e.clientY;
+        const now = performance.now();
+
+        // Dual eased monochrome shockwave rings
+        rings.push({
+            x: cx,
+            y: cy,
+            start: now,
+            duration: 580,
+            startR: 4,
+            maxR: 72,
+            startAlpha: 0.42,
+            lineWidth: 1.2,
+        });
+        rings.push({
+            x: cx,
+            y: cy,
+            start: now + 85,
+            duration: 720,
+            startR: 6,
+            maxR: 104,
+            startAlpha: 0.22,
+            lineWidth: 0.75,
+        });
+
+        // Subtle monochrome micro-sparks radiating from click point
+        const sparkCount = 9;
+        for (let i = 0; i < sparkCount; i++) {
+            const angle = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.45;
+            const speed = 1.4 + Math.random() * 1.9;
+            sparks.push({
+                x: cx,
+                y: cy,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                r: 0.8 + Math.random() * 0.9,
+                alpha: 0.65 + Math.random() * 0.25,
+                decay: 0.925,
+            });
+        }
+
+        // Physical shockwave push on nearby ambient particles
+        for (const p of particles) {
+            const dx = p.x - cx;
+            const dy = p.y - cy;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 0 && dist < 165) {
+                const force = (1 - dist / 165) * 2.4;
+                p.x += (dx / dist) * force * 4;
+                p.y += (dy / dist) * force * 4;
+            }
+        }
+    }, { passive: true });
 
     window.addEventListener('scroll', () => {
         const currentY = window.scrollY || 0;
@@ -621,23 +674,57 @@ function initAmbientBackground() {
         // Emit an occasional subtle server-ping ring from a random node
         if (now - lastRingTime > 2400 && particles.length) {
             const src = particles[Math.floor(Math.random() * particles.length)];
-            rings.push({ x: src.x, y: src.y, r: 2, maxR: 34, alpha: 0.24, speed: 0.45 });
+            rings.push({
+                x: src.x,
+                y: src.y,
+                start: now,
+                duration: 900,
+                startR: 2,
+                maxR: 36,
+                startAlpha: 0.24,
+                lineWidth: 0.8,
+            });
             lastRingTime = now;
         }
 
         for (let i = rings.length - 1; i >= 0; i--) {
             const ring = rings[i];
-            ring.r += ring.speed || 0.45;
-            ring.alpha *= 0.955;
-            if (ring.r >= ring.maxR || ring.alpha < 0.01) {
+            const elapsed = now - ring.start;
+            if (elapsed < 0) continue;
+
+            const t = elapsed / ring.duration;
+            if (t >= 1) {
                 rings.splice(i, 1);
                 continue;
             }
-            ctx.strokeStyle = `rgba(255, 255, 255, ${ring.alpha.toFixed(3)})`;
-            ctx.lineWidth = 0.8;
+
+            const eased = 1 - Math.pow(1 - t, 3);
+            const r = ring.startR + (ring.maxR - ring.startR) * eased;
+            const alpha = ring.startAlpha * Math.pow(1 - t, 1.6);
+            if (alpha < 0.008) continue;
+
+            ctx.strokeStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = ring.lineWidth;
             ctx.beginPath();
-            ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+            ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
             ctx.stroke();
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+            const s = sparks[i];
+            s.x += s.vx;
+            s.y += s.vy;
+            s.vx *= 0.94;
+            s.vy *= 0.94;
+            s.alpha *= s.decay;
+            if (s.alpha < 0.02) {
+                sparks.splice(i, 1);
+                continue;
+            }
+            ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fill();
         }
 
         for (const p of particles) {

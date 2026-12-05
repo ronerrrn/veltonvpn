@@ -3,17 +3,14 @@
 {% block title %}404 — Страница не найдена{% endblock %}
 
 {% block content %}
-<div class="container" style="padding: 120px 24px; text-align: center;">
-  <div style="font-size: 5rem; font-weight: 800; font-family: var(--font-mono); letter-spacing: -0.05em; color: #ffffff;">
-    404
-  </div>
-  <h1 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 12px;">
-    Страница не найдена
-  </h1>
-  <p style="color: var(--text-secondary); max-width: 440px; margin: 0 auto 32px;">
-    Запрашиваемый адрес или ключ подписки не существует, либо был перемещен.
+<div class="status-page-wrap">
+  <span class="badge badge-outline">Ошибка маршрута</span>
+  <div class="status-code-display">404</div>
+  <h1 class="sub-page-title" style="font-size: 1.65rem;">Страница не найдена</h1>
+  <p style="color: var(--text-secondary); max-width: 440px; margin: 0 auto 32px; line-height: 1.6;">
+    Запрашиваемый адрес или ключ подписки не существует, либо был перемещён.
   </p>
-  <div style="display: flex; justify-content: center; gap: 12px;">
+  <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;">
     <a href="/" class="btn btn-primary">На главную</a>
     <a href="/subscription" class="btn btn-secondary">Проверить подписку</a>
   </div>

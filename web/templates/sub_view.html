@@ -3,12 +3,12 @@
 {% block title %}Подписка VelTon — {{ token }}{% endblock %}
 
 {% block content %}
-<div class="container" style="padding: 60px 24px 100px;">
-  <div class="sub-box" style="max-width: 680px; margin: 0 auto;">
+<div class="container sub-page-wrap">
+  <div class="sub-box scroll-reveal is-revealed" style="max-width: 680px; margin: 0 auto;">
     <div class="sub-header">
       <div>
-        <span class="badge badge-outline" style="margin-bottom: 8px;">Конфигурация VelTon</span>
-        <h1 style="font-size: 1.6rem; font-weight: 800; font-family: var(--font-mono);">
+        <span class="badge badge-outline" style="margin-bottom: 10px;">Конфигурация VelTon</span>
+        <h1 style="font-size: 1.55rem; font-weight: 800; font-family: var(--font-sans);">
           {{ token }}
         </h1>
       </div>
@@ -33,19 +33,15 @@
       </div>
     </div>
 
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 24px 0; padding: 18px 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle);">
-      <div>
-        <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Осталось времени</div>
-        <div style="font-size: 1.5rem; font-weight: 800; font-family: var(--font-mono); margin-top: 4px;">
-          {{ days_left }} дн.
-        </div>
+    <div class="sub-metrics-grid">
+      <div class="sub-metric-tile">
+        <div class="sub-metric-label">Осталось времени</div>
+        <div class="sub-metric-val">{{ days_left }} дн.</div>
       </div>
 
-      <div>
-        <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Действует до</div>
-        <div style="font-size: 1rem; font-weight: 600; font-family: var(--font-mono); margin-top: 8px;">
-          {{ expires_at }}
-        </div>
+      <div class="sub-metric-tile">
+        <div class="sub-metric-label">Действует до</div>
+        <div class="sub-metric-val text">{{ expires_at }}</div>
       </div>
     </div>
 
@@ -55,13 +51,17 @@
       <div class="copy-input-group">
         <input type="text" class="copy-input" value="{{ sub_url }}" readonly>
         <button type="button" class="btn btn-primary btn-sm" onclick="copyToClipboard('{{ sub_url }}')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
           Скопировать
         </button>
       </div>
     </div>
 
     <!-- QR Code -->
-    <div style="text-align: center; margin-top: 28px;">
+    <div class="sub-qr-section">
       <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
         Сканируйте для добавления серверов в Happ или Incy:
       </div>
@@ -70,7 +70,7 @@
       </div>
     </div>
 
-    <div style="display: flex; justify-content: center; gap: 12px; margin-top: 24px;">
+    <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px;">
       <a href="/#platforms" class="btn btn-secondary btn-sm">Инструкция по настройке</a>
       {% if support_url %}
       <a href="{{ support_url }}" target="_blank" class="btn btn-secondary btn-sm">Поддержка в Telegram</a>
