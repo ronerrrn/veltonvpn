@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database import async_session
+from bot.utils.helpers import parse_subscription_query
 from bot.database.models import (
     AdvertiserEarning,
     AdvertiserPayout,
@@ -1221,32 +1222,53 @@ async def get_subscription_by_marzban_username(username: str) -> Optional[Subscr
 
 
 async def find_subscription(query: str) -> Optional[Subscription]:
-    """Find subscription by token in subscription_url, marzban_username, or telegram_id."""
-    clean_query = query.strip()
-    if not clean_query:
+    """Find subscription by marzban_username or matching subscription_url token/path."""
+    parsed = parse_subscription_query(query)
+    if not parsed or not parsed.token_or_user:
         return None
 
+    token_or_user = parsed.token_or_user
+
     async with async_session() as session:
-        # 1. By marzban_username
+        # 1. Exact marzban_username
         result = await session.execute(
-            select(Subscription).where(Subscription.marzban_username == clean_query)
+            select(Subscription)
+            .where(Subscription.marzban_username == token_or_user)
+            .order_by(Subscription.id.desc())
         )
-        sub = result.scalar_one_or_none()
+        sub = result.scalars().first()
         if sub:
             return sub
 
-        # 2. By subscription_url containing query (e.g. token).
-        # Marzban tokens contain "_" and "-" — escape LIKE wildcards so a token
-        # cannot accidentally match a different subscription.
+        # 2. Case-insensitive marzban_username
+        result = await session.execute(
+            select(Subscription)
+            .where(func.lower(Subscription.marzban_username) == token_or_user.lower())
+            .order_by(Subscription.id.desc())
+        )
+        sub = result.scalars().first()
+        if sub:
+            return sub
+
+        # 3. By subscription_url ending with /<token_or_user> (or exact match),
+        # escaping LIKE wildcards so "_" / "%" in tokens match literally.
         escaped = (
-            clean_query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            token_or_user.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         )
         result = await session.execute(
-            select(Subscription).where(
-                Subscription.subscription_url.like(f"%{escaped}%", escape="\\")
+            select(Subscription)
+            .where(
+                or_(
+                    Subscription.subscription_url == parsed.raw,
+                    Subscription.subscription_url == token_or_user,
+                    Subscription.subscription_url.like(f"%/{escaped}", escape="\\"),
+                    Subscription.subscription_url.like(f"%/{escaped}/", escape="\\"),
+                    Subscription.subscription_url.like(f"%/{escaped}?%", escape="\\"),
+                )
             )
+            .order_by(Subscription.id.desc())
         )
-        sub = result.scalar_one_or_none()
+        sub = result.scalars().first()
         if sub:
             return sub
 

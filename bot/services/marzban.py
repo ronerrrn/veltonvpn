@@ -7,11 +7,13 @@ Docs: https://gozargah.github.io/marzban/api-reference
 import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
+from urllib.parse import quote, urlparse
 
 import aiohttp
 from loguru import logger
 
 from bot.config import settings
+from bot.utils.helpers import decode_marzban_token, is_public_site_url
 
 
 class MarzbanAPI:
@@ -64,6 +66,7 @@ class MarzbanAPI:
         path: str,
         json_data: Optional[Dict] = None,
         params: Optional[Dict] = None,
+        _retry_auth: bool = True,
     ) -> Any:
         headers = await self._headers()
         url = f"{self.base_url}{path}"
@@ -78,6 +81,16 @@ class MarzbanAPI:
                 params=params,
                 ssl=False,
             ) as resp:
+                if resp.status == 401 and _retry_auth:
+                    self._token = None
+                    self._token_expires = 0
+                    return await self._request(
+                        method,
+                        path,
+                        json_data=json_data,
+                        params=params,
+                        _retry_auth=False,
+                    )
                 if resp.status >= 400:
                     text = await resp.text()
                     logger.error(f"Marzban API error {resp.status}: {text}")
@@ -173,17 +186,17 @@ class MarzbanAPI:
     async def get_user(self, username: str) -> Optional[Dict[str, Any]]:
         """Get user info from Marzban."""
         try:
-            return await self._request("GET", f"/user/{username}")
+            return await self._request("GET", f"/user/{quote(username, safe='')}")
         except Exception:
             return None
 
     async def modify_user(self, username: str, data: Dict[str, Any]) -> Dict[str, Any]:
         """Modify a Marzban user (extend, change limits, etc.)."""
-        return await self._request("PUT", f"/user/{username}", json_data=data)
+        return await self._request("PUT", f"/user/{quote(username, safe='')}", json_data=data)
 
     async def delete_user(self, username: str) -> None:
         """Delete a user from Marzban."""
-        await self._request("DELETE", f"/user/{username}")
+        await self._request("DELETE", f"/user/{quote(username, safe='')}")
         logger.info(f"Deleted Marzban user: {username}")
 
     async def disable_user(self, username: str) -> Dict[str, Any]:
@@ -196,7 +209,7 @@ class MarzbanAPI:
 
     async def reset_traffic(self, username: str) -> Dict[str, Any]:
         """Reset a user's used traffic to zero."""
-        return await self._request("POST", f"/user/{username}/reset")
+        return await self._request("POST", f"/user/{quote(username, safe='')}/reset")
 
     async def get_user_usage(self, username: str) -> Dict[str, Any]:
         """Get traffic usage for a specific user."""
@@ -241,6 +254,108 @@ class MarzbanAPI:
             },
         )
 
+    def subscription_base_url(self) -> str:
+        """Origin of the Marzban app that serves /sub/<token>."""
+        base = self.base_url.rstrip("/")
+        if base.endswith("/api"):
+            base = base[: -len("/api")]
+        return base.rstrip("/")
+
+    @staticmethod
+    def _normalize_sub_prefix(path_prefix: str) -> str:
+        cleaned = path_prefix.strip("/")
+        return f"/{cleaned}" if cleaned else "/sub"
+
+    async def get_subscription_info(
+        self, token: str, path_prefix: str = "/sub"
+    ) -> Optional[Dict[str, Any]]:
+        """Resolve and verify a subscription token via Marzban's /info endpoint."""
+        base = self.subscription_base_url()
+        if not base or is_public_site_url(base):
+            return None
+
+        prefix = self._normalize_sub_prefix(path_prefix)
+        url = f"{base}{prefix}/{quote(token, safe='')}/info"
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
+                async with session.get(
+                    url,
+                    headers={"Accept": "application/json"},
+                    ssl=False,
+                ) as resp:
+                    if resp.status != 200:
+                        return None
+                    data = await resp.json(content_type=None)
+                    if isinstance(data, dict) and data.get("username"):
+                        return data
+        except Exception:
+            return None
+        return None
+
+    async def _check_subscription_token_endpoint(
+        self, token: str, path_prefix: str = "/sub"
+    ) -> Optional[bool]:
+        """Verify whether Marzban accepts ``token`` at /<prefix>/<token>."""
+        base = self.subscription_base_url()
+        if not base or is_public_site_url(base):
+            return None
+
+        prefix = self._normalize_sub_prefix(path_prefix)
+        url = f"{base}{prefix}/{quote(token, safe='')}"
+        last_rejected = False
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
+                for headers in (
+                    {"Accept": "text/html"},
+                    {"User-Agent": "v2rayNG/1.8.0"},
+                ):
+                    async with session.get(url, headers=headers, ssl=False) as resp:
+                        if resp.status == 200:
+                            return True
+                        if resp.status in (400, 401, 404, 422):
+                            last_rejected = True
+                        else:
+                            last_rejected = False
+                return False if last_rejected else None
+        except Exception:
+            return None
+
+    async def resolve_by_token(
+        self, token: str, path_prefix: str = "/sub"
+    ) -> Optional[Dict[str, Any]]:
+        """Resolve a Marzban subscription token to a username, user dict, and verification status."""
+        info = await self.get_subscription_info(token, path_prefix)
+        if info and info.get("username"):
+            username = str(info["username"]).strip()
+            user = await self.get_user(username)
+            return {"username": username, "user": user or info, "verified": True}
+
+        decoded_username = decode_marzban_token(token)
+        if not decoded_username:
+            return None
+
+        user = await self.get_user(decoded_username)
+        actual_prefix = path_prefix
+        raw_sub_url = ((user or {}).get("subscription_url") or "").strip()
+        if raw_sub_url:
+            sub_path = urlparse(raw_sub_url).path if "://" in raw_sub_url else raw_sub_url
+            sub_path = sub_path.rstrip("/")
+            if sub_path.endswith(f"/{token}"):
+                return {"username": decoded_username, "user": user, "verified": True}
+            if "/" in sub_path.lstrip("/"):
+                actual_prefix = "/" + sub_path.lstrip("/").rsplit("/", 1)[0]
+
+        if actual_prefix != path_prefix:
+            info = await self.get_subscription_info(token, actual_prefix)
+            if info and info.get("username"):
+                username = str(info["username"]).strip()
+                if username != decoded_username:
+                    user = await self.get_user(username)
+                return {"username": username, "user": user or info, "verified": True}
+
+        endpoint_ok = await self._check_subscription_token_endpoint(token, actual_prefix)
+        return {"username": decoded_username, "user": user, "verified": endpoint_ok}
+
     async def get_subscription_url(self, username: str) -> Optional[str]:
         """Get the real subscription link for a user.
 
@@ -251,8 +366,6 @@ class MarzbanAPI:
         if user:
             sub_url = (user.get("subscription_url") or "").strip()
             if sub_url:
-                from urllib.parse import urlparse
-
                 parsed = urlparse(sub_url)
                 # Marzban already returns a complete URL — keep it untouched
                 if parsed.scheme and parsed.netloc:

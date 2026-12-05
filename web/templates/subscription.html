@@ -50,6 +50,12 @@
       <div>
         {% if sub_data.status == 'active' %}
           <span class="badge badge-white">Активна</span>
+        {% elif sub_data.status == 'expired' %}
+          <span class="badge badge-outline">Истекла</span>
+        {% elif sub_data.status == 'limited' %}
+          <span class="badge badge-outline">Лимит исчерпан</span>
+        {% elif sub_data.status == 'on_hold' %}
+          <span class="badge badge-outline">Ожидает активации</span>
         {% else %}
           <span class="badge badge-outline">Приостановлена</span>
         {% endif %}
@@ -71,7 +77,13 @@
     <div class="sub-metrics-grid">
       <div class="sub-metric-tile">
         <div class="sub-metric-label">Осталось дней</div>
-        <div class="sub-metric-val">{{ sub_data.days_left }} дн.</div>
+        <div class="sub-metric-val">
+          {% if sub_data.days_left is not none %}
+            {{ sub_data.days_left }} дн.
+          {% else %}
+            ∞
+          {% endif %}
+        </div>
       </div>
 
       <div class="sub-metric-tile">
@@ -90,7 +102,7 @@
       <label class="form-label">Ссылка для импорта в приложение:</label>
       <div class="copy-input-group">
         <input type="text" id="subUrlInput" class="copy-input" value="{{ sub_data.sub_url }}" readonly>
-        <button type="button" class="btn btn-primary btn-sm" onclick="copyToClipboard('{{ sub_data.sub_url }}')">
+        <button type="button" class="btn btn-primary btn-sm" data-url="{{ sub_data.sub_url }}" onclick="copyToClipboard(this.dataset.url)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -127,7 +139,7 @@
 <script>
   document.addEventListener('DOMContentLoaded', function() {
     new QRCode("subQrcode", {
-      text: "{{ sub_data.sub_url }}",
+      text: {{ sub_data.sub_url | tojson }},
       width: 180,
       height: 180
     });

@@ -1,6 +1,7 @@
 """VelTon VPN — Page routes (HTML views)."""
 
-from datetime import datetime
+from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import Optional
 from fastapi import APIRouter, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -9,6 +10,10 @@ from bot.config import PLANS, settings
 from bot.database import crud
 from bot.database.models import Subscription
 from bot.services.marzban import marzban
+from bot.services.subscription_lookup import (
+    build_public_sub_url,
+    resolve_subscription_for_query,
+)
 from bot.utils.helpers import format_bytes, format_remaining_time
 from web.auth import (
     clear_admin_cookie,
@@ -89,60 +94,86 @@ async def subscription_page(request: Request, q: Optional[str] = None):
     templates = request.app.state.templates
     sub_data = None
     error_msg = None
+    q_clean = (q or "").strip()
 
-    if q:
-        sub = await crud.find_subscription(q.strip())
-        if sub:
-            # Try fetching live Marzban stats
-            marzban_user = None
-            try:
-                marzban_user = await marzban.get_user(sub.marzban_username)
-            except Exception:
-                pass
-
+    if q_clean:
+        sub, marzban_user = await resolve_subscription_for_query(
+            q_clean,
+            allow_marzban_only_by_token=True,
+            allow_marzban_only_by_username=False,
+        )
+        if sub or marzban_user:
+            username = (
+                sub.marzban_username
+                if sub
+                else str((marzban_user or {}).get("username") or "")
+            )
             used_traffic = 0
-            limit_traffic = sub.traffic_limit_bytes or (settings.default_traffic_limit_gb * 1024**3)
-            expires_at = sub.expires_at
+            limit_traffic = (
+                sub.traffic_limit_bytes
+                if (sub and sub.traffic_limit_bytes is not None)
+                else (settings.default_traffic_limit_gb * 1024**3)
+            )
+            expires_at = sub.expires_at if sub else None
+            sub_status = sub.status if sub else "active"
 
             if marzban_user:
                 used_traffic = marzban_user.get("used_traffic", 0) or 0
                 if marzban_user.get("data_limit"):
                     limit_traffic = marzban_user["data_limit"]
+                elif not sub and "data_limit" in marzban_user:
+                    limit_traffic = 0
                 if marzban_user.get("expire"):
-                    expires_at = datetime.fromtimestamp(marzban_user["expire"])
+                    expires_at = datetime.fromtimestamp(
+                        marzban_user["expire"], tz=timezone.utc
+                    ).replace(tzinfo=None)
+                elif not sub and marzban_user.get("expire") is None:
+                    expires_at = None
+                if marzban_user.get("status"):
+                    sub_status = marzban_user["status"]
 
-            traffic_percent = min(100, int((used_traffic / limit_traffic * 100))) if limit_traffic > 0 else 0
-            days_left = max(0, (expires_at - datetime.utcnow()).days) if expires_at else 0
+            if limit_traffic > 0:
+                traffic_percent = min(100, int((used_traffic / limit_traffic * 100)))
+                limit_traffic_str = format_bytes(limit_traffic)
+            else:
+                traffic_percent = 0
+                limit_traffic_str = "∞ (Безлимит)"
 
-            # Sub URL — prefer the real token-based link returned by Marzban
-            sub_url = sub.subscription_url or ""
-            marzban_sub_url = ((marzban_user or {}).get("subscription_url") or "").strip()
-            if marzban_sub_url.startswith(("http://", "https://")):
-                sub_url = marzban_sub_url
-            elif marzban_sub_url:
-                sub_url = f"{settings.subscription_url_prefix.rstrip('/')}/{marzban_sub_url.lstrip('/')}"
-            if not sub_url:
-                sub_url = f"{settings.subscription_url_prefix.rstrip('/')}/sub/{sub.marzban_username}"
+            days_left = (
+                max(0, (expires_at - datetime.utcnow()).days)
+                if expires_at
+                else None
+            )
+            sub_url = build_public_sub_url(
+                sub,
+                marzban_user,
+                username,
+                fallback_base_url=str(request.base_url),
+            )
+            sub_obj = sub or SimpleNamespace(
+                marzban_username=username,
+                plan_key="Персональный",
+            )
 
             sub_data = {
-                "sub": sub,
+                "sub": sub_obj,
                 "marzban_user": marzban_user,
                 "used_traffic_str": format_bytes(used_traffic),
-                "limit_traffic_str": format_bytes(limit_traffic),
+                "limit_traffic_str": limit_traffic_str,
                 "traffic_percent": traffic_percent,
                 "expires_at_str": expires_at.strftime("%d.%m.%Y %H:%M") if expires_at else "Бессрочно",
                 "days_left": days_left,
                 "sub_url": sub_url,
-                "status": sub.status,
+                "status": sub_status,
             }
         else:
-            error_msg = f"Подписка по запросу «{q}» не найдена."
+            error_msg = f"Подписка по запросу «{q_clean}» не найдена."
 
     return templates.TemplateResponse(
         request=request,
         name="subscription.html",
         context={
-            "query": q or "",
+            "query": q_clean,
             "sub_data": sub_data,
             "error_msg": error_msg,
             "channel_url": settings.channel_url,

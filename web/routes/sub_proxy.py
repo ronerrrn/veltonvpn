@@ -13,7 +13,7 @@ import base64
 import binascii
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, quote, unquote, urlparse
@@ -23,9 +23,9 @@ from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from bot.config import settings
-from bot.database import crud
 from bot.services.marzban import marzban
-from bot.utils.helpers import format_bytes, format_remaining_time
+from bot.services.subscription_lookup import resolve_subscription_for_query
+from bot.utils.helpers import format_bytes, format_remaining_time, is_public_site_url
 
 router = APIRouter(tags=["subscription-proxy"])
 
@@ -211,33 +211,6 @@ def _add_happ_descriptions(content: bytes) -> bytes:
     return content
 
 
-def _marzban_subscription_base() -> str:
-    """Origin of the Marzban app that serves /sub/<token>.
-
-    We must never fetch our own public /sub/... URL — that would loop forever.
-    """
-    base = settings.marzban_base_url.rstrip("/")
-    if base.endswith("/api"):
-        base = base[: -len("/api")]
-    return base.rstrip("/")
-
-
-def _is_public_site_url(url: str) -> bool:
-    """True if the URL points at this website (i.e. back to this same endpoint)."""
-    parsed = urlparse(url)
-    site = urlparse(settings.site_domain)
-    if not parsed.hostname or not site.hostname:
-        return False
-
-    def default_port(p) -> int:
-        return p.port or (443 if p.scheme == "https" else 80)
-
-    return (
-        parsed.hostname.lower() == site.hostname.lower()
-        and default_port(parsed) == default_port(site)
-    )
-
-
 @router.get("/sub/{token_or_user}")
 async def serve_subscription(
     token_or_user: str,
@@ -246,8 +219,12 @@ async def serve_subscription(
     accept: Optional[str] = Header(default=""),
 ):
     """Serve VPN subscription for either VPN clients or browsers."""
-    # Find subscription by token or username
-    sub = await crud.find_subscription(token_or_user)
+    # Find DB-registered subscription by token, URL, or username
+    sub, marzban_user_info = await resolve_subscription_for_query(
+        token_or_user,
+        allow_marzban_only_by_token=False,
+        allow_marzban_only_by_username=False,
+    )
 
     # Detect if request is from a browser or VPN client
     ua = (user_agent or "").lower()
@@ -271,13 +248,7 @@ async def serve_subscription(
     # Marzban sub url resolution.
     # Always build the upstream URL from Marzban itself (internal origin), because
     # the URL stored in the DB may point back to this very endpoint.
-    username = sub.marzban_username
-    marzban_user_info = None
     marzban_sub_url = None
-    try:
-        marzban_user_info = await marzban.get_user(username)
-    except Exception:
-        pass
 
     sub_path = ((marzban_user_info or {}).get("subscription_url") or "").strip()
     if sub_path:
@@ -286,8 +257,8 @@ async def serve_subscription(
             sub_path = urlparse(sub_path).path
         if not sub_path.startswith("/"):
             sub_path = "/" + sub_path
-        marzban_sub_url = f"{_marzban_subscription_base()}{sub_path}"
-    elif sub.subscription_url and not _is_public_site_url(sub.subscription_url):
+        marzban_sub_url = f"{marzban.subscription_base_url()}{sub_path}"
+    elif sub.subscription_url and not is_public_site_url(sub.subscription_url):
         marzban_sub_url = sub.subscription_url
 
     # If this is a VPN client requesting configs
@@ -356,7 +327,9 @@ async def serve_subscription(
             data_limit = limit_from_panel
         expire_ts = marzban_user_info.get("expire")
         if expire_ts:
-            expires_at = datetime.fromtimestamp(expire_ts)
+            expires_at = datetime.fromtimestamp(
+                expire_ts, tz=timezone.utc
+            ).replace(tzinfo=None)
         status_str = marzban_user_info.get("status", status_str)
 
     traffic_percent = min(100, int((used_traffic / data_limit * 100))) if data_limit > 0 else 0

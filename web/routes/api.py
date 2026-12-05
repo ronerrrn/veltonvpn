@@ -1,6 +1,6 @@
 """VelTon VPN — REST API routes."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import secrets
 from typing import Optional
 from pydantic import BaseModel
@@ -9,6 +9,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
 from bot.services.marzban import marzban
+from bot.services.subscription_lookup import (
+    build_public_sub_url,
+    resolve_subscription_for_query,
+)
 from bot.utils.helpers import format_bytes, generate_vpn_username
 from web.auth import require_admin
 
@@ -247,28 +251,50 @@ async def lookup_subscription(
     admin_user: str = Depends(require_admin),
 ):
     """Lookup subscription details by key or username (admin only)."""
-    sub = await crud.find_subscription(q)
-    if not sub:
+    sub, marzban_user = await resolve_subscription_for_query(
+        q,
+        allow_marzban_only_by_token=True,
+        allow_marzban_only_by_username=True,
+    )
+    if not sub and not marzban_user:
         return {"found": False}
 
-    marzban_user = None
-    try:
-        marzban_user = await marzban.get_user(sub.marzban_username)
-    except Exception:
-        pass
+    username = (
+        sub.marzban_username
+        if sub
+        else str((marzban_user or {}).get("username") or "")
+    )
+    used_traffic = (marzban_user or {}).get("used_traffic", 0) or 0
+    limit_traffic = (
+        sub.traffic_limit_bytes
+        if (sub and sub.traffic_limit_bytes is not None)
+        else (settings.default_traffic_limit_gb * 1024**3)
+    )
+    if marzban_user and marzban_user.get("data_limit"):
+        limit_traffic = marzban_user["data_limit"]
+    elif marzban_user and not sub and "data_limit" in marzban_user:
+        limit_traffic = 0
 
-    used_traffic = marzban_user.get("used_traffic", 0) if marzban_user else 0
-    limit_traffic = sub.traffic_limit_bytes or (settings.default_traffic_limit_gb * 1024**3)
+    expires_at = sub.expires_at if sub else None
+    if marzban_user and marzban_user.get("expire"):
+        expires_at = datetime.fromtimestamp(
+            marzban_user["expire"], tz=timezone.utc
+        ).replace(tzinfo=None)
+    elif marzban_user and not sub and marzban_user.get("expire") is None:
+        expires_at = None
+
+    sub_status = (marzban_user or {}).get("status") or (sub.status if sub else "active")
+    sub_url = build_public_sub_url(sub, marzban_user, username)
 
     return {
         "found": True,
-        "username": sub.marzban_username,
-        "plan_key": sub.plan_key,
-        "status": sub.status,
+        "username": username,
+        "plan_key": sub.plan_key if sub else "Персональный",
+        "status": sub_status,
         "used_traffic_str": format_bytes(used_traffic),
-        "limit_traffic_str": format_bytes(limit_traffic),
-        "expires_at": sub.expires_at.strftime("%d.%m.%Y") if sub.expires_at else "—",
-        "subscription_url": sub.subscription_url,
+        "limit_traffic_str": format_bytes(limit_traffic) if limit_traffic > 0 else "∞",
+        "expires_at": expires_at.strftime("%d.%m.%Y") if expires_at else "—",
+        "subscription_url": sub_url,
     }
 
 

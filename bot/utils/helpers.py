@@ -1,8 +1,13 @@
 """VelTon VPN Bot — Utility helpers."""
 
+import base64
+import binascii
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
+import json
 import re
+from typing import Optional
+from urllib.parse import unquote, urlparse
 
 
 def format_bytes(size_bytes: int) -> str:
@@ -105,4 +110,145 @@ async def resolve_subscription_url(sub) -> str:
             return format_subscription_url(fresh)
 
     return format_subscription_url(raw)
+
+
+@dataclass(frozen=True)
+class ParsedSubscriptionQuery:
+    """Normalized representation of a user-entered subscription query."""
+
+    raw: str
+    token_or_user: str
+    path_prefix: str
+    is_url: bool
+
+
+_SCHEME_HOST_RE = re.compile(r"^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?::\d+)?/")
+_NON_HTTP_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+_MARZBAN_USERNAME_RE = re.compile(r"^[A-Za-z0-9_@.-]{1,128}$")
+_EMPTY_PATH_ONLY_SEGMENTS = {"sub", "subscription", "s"}
+
+
+def _unwrap_deep_link(text: str) -> str:
+    """Extract an embedded HTTP(S) subscription URL from client deep links."""
+    if text.lower().startswith(("http://", "https://")):
+        return text
+    if not _NON_HTTP_SCHEME_RE.match(text):
+        return text
+
+    _, _, rest = text.partition("://")
+    decoded = unquote(rest)
+    for marker in ("https://", "http://"):
+        idx = decoded.lower().find(marker)
+        if idx != -1:
+            return decoded[idx:].strip()
+    return text
+
+
+def parse_subscription_query(query: str) -> Optional[ParsedSubscriptionQuery]:
+    """Extract a token or username and path prefix from a URL or raw query."""
+    cleaned = (query or "").strip().strip("\"'«»<>")
+    if not cleaned:
+        return None
+
+    cleaned = _unwrap_deep_link(cleaned)
+    looks_like_url = (
+        "://" in cleaned
+        or cleaned.startswith("/")
+        or bool(_SCHEME_HOST_RE.match(cleaned))
+    )
+
+    if looks_like_url:
+        to_parse = cleaned
+        if "://" not in to_parse and not to_parse.startswith("/"):
+            to_parse = f"https://{to_parse}"
+        parsed = urlparse(to_parse)
+        segments = [unquote(seg) for seg in parsed.path.split("/") if seg]
+        if len(segments) >= 2 and segments[-1].lower() == "info":
+            segments.pop()
+        if not segments or (
+            len(segments) == 1 and segments[0].lower() in _EMPTY_PATH_ONLY_SEGMENTS
+        ):
+            return None
+        token_or_user = segments[-1].strip()
+        if not token_or_user:
+            return None
+        path_prefix = "/" + "/".join(segments[:-1]) if len(segments) > 1 else "/sub"
+        return ParsedSubscriptionQuery(
+            raw=cleaned,
+            token_or_user=token_or_user,
+            path_prefix=path_prefix,
+            is_url=True,
+        )
+
+    return ParsedSubscriptionQuery(
+        raw=cleaned,
+        token_or_user=cleaned,
+        path_prefix="/sub",
+        is_url=False,
+    )
+
+
+def decode_marzban_token(token: str) -> Optional[str]:
+    """Decode a Marzban subscription token to extract the candidate username.
+
+    Marzban encodes tokens as:
+        base64(f"{username},{timestamp}").rstrip("=") + <10-char signature>
+    Legacy Marzban versions also used standard JWTs (header.payload.signature).
+    """
+    token = (token or "").strip()
+    if not token or any(ch.isspace() for ch in token):
+        return None
+
+    # Legacy JWT format
+    if token.count(".") == 2:
+        parts = token.split(".")
+        payload_b64 = parts[1].replace("+", "-").replace("/", "_")
+        payload_b64 += "=" * (-len(payload_b64) % 4)
+        try:
+            payload = json.loads(base64.urlsafe_b64decode(payload_b64).decode("utf-8"))
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            return None
+        if isinstance(payload, dict) and payload.get("access") == "subscription":
+            sub = str(payload.get("sub") or payload.get("username") or "").strip()
+            if sub and _MARZBAN_USERNAME_RE.match(sub):
+                return sub
+        return None
+
+    # Modern Marzban hashed token: unpadded base64(username,ts) + 10-char signature
+    if len(token) <= 10:
+        return None
+
+    payload_b64 = token[:-10].replace("+", "-").replace("/", "_").rstrip("=")
+    if not payload_b64:
+        return None
+    padded = payload_b64 + "=" * (-len(payload_b64) % 4)
+    try:
+        decoded = base64.urlsafe_b64decode(padded).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError):
+        return None
+
+    if "," not in decoded:
+        return None
+    username, ts = decoded.rsplit(",", 1)
+    if ts.isdigit() and len(ts) >= 9 and _MARZBAN_USERNAME_RE.match(username):
+        return username
+    return None
+
+
+def is_public_site_url(url: str) -> bool:
+    """True if ``url`` points to the website's own configured public domain."""
+    from bot.config import settings
+
+    parsed = urlparse(url)
+    site = urlparse(settings.site_domain)
+    if not parsed.hostname or not site.hostname:
+        return False
+
+    def default_port(parts) -> int:
+        return parts.port or (443 if parts.scheme == "https" else 80)
+
+    return (
+        parsed.hostname.lower() == site.hostname.lower()
+        and default_port(parsed) == default_port(site)
+    )
 
