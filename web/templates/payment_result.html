@@ -3,12 +3,22 @@
 {% block title %}{{ "Оплата получена" if success else "Оплата не завершена" }} — VelTon{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 620px; padding: 96px 24px 120px; text-align: center;">
-  <div style="font-size: 56px; line-height: 1; margin-bottom: 24px;">
-    {{ "✅" if success else "⚠️" }}
+<div class="status-page-wrap">
+  <div class="status-icon-circle {{ '' if success else 'warn' }}">
+    {% if success %}
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+    {% else %}
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/>
+        <line x1="12" y1="8" x2="12" y2="12"/>
+        <line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+    {% endif %}
   </div>
 
-  <h1 style="font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 14px;">
+  <h1 class="sub-page-title" style="font-size: 1.85rem;">
     {{ "Оплата получена" if success else "Платёж не завершён" }}
   </h1>
 
@@ -21,7 +31,7 @@
   </p>
 
   {% if payment_id %}
-  <p style="font-family: var(--font-mono); font-size: 0.8rem; color: var(--text-muted); margin-bottom: 28px;">
+  <p style="font-family: var(--font-sans); font-size: 0.84rem; color: var(--text-muted); margin-bottom: 28px;">
     Номер заказа: {{ payment_id }}
   </p>
   {% endif %}

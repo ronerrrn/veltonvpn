@@ -6,7 +6,7 @@
   <div class="container">
     <div class="hero-badge-wrap">
       <span class="badge badge-outline">
-        <svg width="8" height="8" viewBox="0 0 8 8" fill="#fff"><circle cx="4" cy="4" r="3"/></svg>
+        <span class="live-dot" aria-hidden="true"></span>
         VLESS Reality · No Logs
       </span>
     </div>
@@ -27,7 +27,11 @@
         </svg>
       </a>
 
-      <a href="https://t.me/VelTonVPN_bot" target="_blank" class="btn btn-solid btn-lg">
+      <a href="https://t.me/VelTonVPN_bot" target="_blank" class="btn btn-secondary btn-lg">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 2L11 13"/>
+          <path d="M22 2L15 22L11 13L2 9L22 2Z"/>
+        </svg>
         Telegram-бот
       </a>
     </div>
@@ -53,6 +57,56 @@
   </div>
 </section>
 
+<!-- Supported Services Showcase (закомментировано; раскомментируйте блок ниже, чтобы вернуть)
+<section class="services-showcase" aria-label="Поддерживаемые сервисы">
+  <div class="container">
+    <div class="services-showcase-label">Стабильный доступ к популярным сервисам</div>
+    <div class="services-logos">
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        YouTube
+      </span>
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+        ChatGPT
+      </span>
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"/></svg>
+        Gemini
+      </span>
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Discord
+      </span>
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        Spotify
+      </span>
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3V9z"/></svg>
+        Netflix
+      </span>
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
+        Steam
+      </span>
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        GitHub
+      </span>
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M9 16V8l6 8V8"/></svg>
+        Notion
+      </span>
+      <span class="service-brand">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 15v-3M7 17V9M11 17V7M15 17v-6M19 17v-4"/></svg>
+        SoundCloud
+      </span>
+    </div>
+  </div>
+</section>
+-->
+
 <!-- Tariffs Section -->
 <section id="tariffs" class="section" style="border-top: none;">
   <div class="container">
@@ -62,15 +116,26 @@
       <p class="section-desc">В каждый тариф включен полный пакет функций без урезания скорости и лимитов</p>
     </div>
 
+    <div class="currency-switch-wrap scroll-reveal">
+      <div class="currency-switch" role="tablist" aria-label="Валюта оплаты">
+        <button type="button" class="currency-btn active" data-currency="rub" onclick="setTariffCurrency('rub')">₽ RUB</button>
+        <button type="button" class="currency-btn" data-currency="stars" onclick="setTariffCurrency('stars')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
+          Stars
+        </button>
+        <button type="button" class="currency-btn" data-currency="usd" onclick="setTariffCurrency('usd')">$ USD</button>
+      </div>
+    </div>
+
     <div class="plans-grid">
       <!-- 1 Month -->
       <div class="plan-card scroll-reveal stagger-1">
         <div class="plan-name">1 Месяц</div>
         <div class="plan-price-wrap">
-          <div class="plan-price">135 ₽</div>
+          <div class="plan-price" data-rub="135 ₽" data-stars="85 ★" data-usd="$1.69">135 ₽</div>
           <div class="plan-period">/ 30 дней</div>
         </div>
-        <div class="plan-alt-prices">85 ⭐ · $1.69 USD</div>
+        <div class="plan-alt-prices" aria-hidden="true">&nbsp;</div>
 
         <ul class="plan-features">
           <li class="plan-feature-item">
@@ -95,7 +160,7 @@
           </li>
         </ul>
 
-        <a href="https://t.me/VelTonVPN_bot" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
+        <a href="https://t.me/VelTonVPN_bot?start=plan_1m" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
       </div>
 
       <!-- 3 Months (Popular) -->
@@ -105,10 +170,10 @@
         </div>
         <div class="plan-name">3 Месяца</div>
         <div class="plan-price-wrap">
-          <div class="plan-price">339 ₽</div>
+          <div class="plan-price" data-rub="339 ₽" data-stars="210 ★" data-usd="$4.19">339 ₽</div>
           <div class="plan-period">/ 90 дней</div>
         </div>
-        <div class="plan-alt-prices">210 ⭐ · $4.19 USD  <br /> (экономия 16%)</div>
+        <div class="plan-alt-prices">Экономия 16%</div>
 
         <ul class="plan-features">
           <li class="plan-feature-item">
@@ -133,17 +198,17 @@
           </li>
         </ul>
 
-        <a href="https://t.me/VelTonVPN_bot" target="_blank" class="btn btn-primary btn-block">Оформить подписку</a>
+        <a href="https://t.me/VelTonVPN_bot?start=plan_3m" target="_blank" class="btn btn-primary btn-block">Оформить подписку</a>
       </div>
 
       <!-- 6 Months -->
       <div class="plan-card scroll-reveal stagger-3">
         <div class="plan-name">6 Месяцев</div>
         <div class="plan-price-wrap">
-          <div class="plan-price">609 ₽</div>
+          <div class="plan-price" data-rub="609 ₽" data-stars="365 ★" data-usd="$7.49">609 ₽</div>
           <div class="plan-period">/ 180 дней</div>
         </div>
-        <div class="plan-alt-prices">365 ⭐ · $7.49 USD (экономия 25%)</div>
+        <div class="plan-alt-prices">Экономия 25%</div>
 
         <ul class="plan-features">
           <li class="plan-feature-item">
@@ -168,7 +233,7 @@
           </li>
         </ul>
 
-        <a href="https://t.me/VelTonVPN_bot" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
+        <a href="https://t.me/VelTonVPN_bot?start=plan_6m" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
       </div>
 
       <!-- 12 Months -->
@@ -178,10 +243,10 @@
         </div>
         <div class="plan-name">12 Месяцев</div>
         <div class="plan-price-wrap">
-          <div class="plan-price">1079 ₽</div>
+          <div class="plan-price" data-rub="1079 ₽" data-stars="610 ★" data-usd="$13.49">1079 ₽</div>
           <div class="plan-period">/ 365 дней</div>
         </div>
-        <div class="plan-alt-prices">610 ⭐ · $13.49 USD (экономия 33%)</div>
+        <div class="plan-alt-prices">Экономия 33%</div>
 
         <ul class="plan-features">
           <li class="plan-feature-item">
@@ -206,7 +271,7 @@
           </li>
         </ul>
 
-        <a href="https://t.me/VelTonVPN_bot" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
+        <a href="https://t.me/VelTonVPN_bot?start=plan_12m" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
       </div>
     </div>
   </div>
@@ -381,7 +446,7 @@
         </p>
       </div>
 
-      <div class="feature-card scroll-reveal stagger-4">
+      <div class="feature-card scroll-reveal stagger-1">
         <div class="feature-icon-box">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
@@ -394,7 +459,7 @@
         </p>
       </div>
 
-      <div class="feature-card">
+      <div class="feature-card scroll-reveal stagger-2">
         <div class="feature-icon-box">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
@@ -407,7 +472,7 @@
         </p>
       </div>
 
-      <div class="feature-card">
+      <div class="feature-card scroll-reveal stagger-3">
         <div class="feature-icon-box">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"></circle>
@@ -423,114 +488,155 @@
   </div>
 </section>
 
-<!-- Platforms Section -->
+<!-- Platforms Section (Interactive Onboarding Wizard) -->
 <section id="platforms" class="section">
   <div class="container">
     <div class="section-head scroll-reveal">
-      <span class="badge badge-outline" style="margin-bottom: 12px;">Инструкции</span>
-      <h2 class="section-title">Подключение за 3 шага</h2>
-      <p class="section-desc">Выберите вашу операционную систему и скачайте бесплатное приложение</p>
+      <span class="badge badge-outline" style="margin-bottom: 12px;">Подключение за 30 секунд</span>
+      <h2 class="section-title">Настройка в пару кликов</h2>
+      <p class="section-desc">Выберите вашу операционную систему — всё работает через удобные и бесплатные клиенты</p>
     </div>
 
-    <div class="platforms-grid">
-      <!-- iOS -->
-      <div class="platform-card scroll-reveal stagger-1">
-        <div class="platform-header">
-          <div class="feature-icon-box" style="margin-bottom:0; width:40px; height:40px;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z"/><path d="M10 2c1 .5 2 2 2 5"/></svg>
-          </div>
-          <div>
-            <div style="font-weight:700;">iOS / iPhone / iPad</div>
-            <div class="platform-app">Happ</div>
-          </div>
-        </div>
-
-        <ol class="platform-steps">
-          <li>Установите приложение <b>Happ</b> из App Store</li>
-          <li>Скопируйте подписочную ссылку на странице <a href="/subscription" style="text-decoration: underline;">Моя подписка</a></li>
-          <li>В Happ нажмите <b>+</b> ➔ <b>Добавить из буфера</b> (или отсканируйте QR-код)</li>
-          <li>Нажмите кнопку подключения для безопасного выхода в сеть</li>
-        </ol>
-
-        <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" class="btn btn-secondary btn-sm">Happ в App Store</a>
+    <div class="onboard-card scroll-reveal">
+      <div class="onboard-tabs" role="tablist" aria-label="Выбор операционной системы">
+        <button type="button" class="onboard-tab active" data-os="ios" onclick="selectOnboardOs('ios')">
+          iOS / iPadOS
+        </button>
+        <button type="button" class="onboard-tab" data-os="android" onclick="selectOnboardOs('android')">
+          Android
+        </button>
+        <button type="button" class="onboard-tab" data-os="windows" onclick="selectOnboardOs('windows')">
+          Windows
+        </button>
+        <button type="button" class="onboard-tab" data-os="macos" onclick="selectOnboardOs('macos')">
+          macOS
+        </button>
       </div>
 
-      <!-- Android -->
-      <div class="platform-card scroll-reveal stagger-2">
-        <div class="platform-header">
-          <div class="feature-icon-box" style="margin-bottom:0; width:40px; height:40px;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10v6M20 10v6M6 18v3M18 18v3M7 10h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2Z"/></svg>
+      <div class="onboard-body">
+        <div>
+          <!-- iOS -->
+          <div class="onboard-pane active" data-os-pane="ios">
+            <div class="onboard-app-meta">Рекомендуемый клиент: <b style="color: #fff;">Happ</b> (App Store)</div>
+            <ol class="onboard-steps">
+              <li>Установите приложение <b>Happ</b> из App Store.</li>
+              <li>Скопируйте вашу подписочную ссылку в боте или на странице <a href="/subscription" style="text-decoration: underline;">Моя подписка</a>.</li>
+              <li>Откройте Happ, нажмите <b>+</b> ➔ <b>Добавить из буфера</b> (или отсканируйте QR-код).</li>
+              <li>Нажмите кнопку подключения и разрешите добавление VPN-профиля.</li>
+            </ol>
+            <div class="onboard-actions">
+              <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" class="btn btn-primary btn-sm">Happ в App Store</a>
+              <a href="/subscription" class="btn btn-secondary btn-sm">Моя подписка</a>
+            </div>
           </div>
-          <div>
-            <div style="font-weight:700;">Android</div>
-            <div class="platform-app">Happ</div>
+
+          <!-- Android -->
+          <div class="onboard-pane" data-os-pane="android">
+            <div class="onboard-app-meta">Рекомендуемый клиент: <b style="color: #fff;">Happ</b> (Google Play / APK)</div>
+            <ol class="onboard-steps">
+              <li>Установите <b>Happ</b> из Google Play или скачайте официальный APK.</li>
+              <li>Скопируйте ссылку на подписку в Telegram-боте или на сайте.</li>
+              <li>В Happ нажмите <b>+</b> ➔ <b>Добавить из буфера</b> (или отсканируйте QR-код).</li>
+              <li>Выберите сервер и нажмите на большую кнопку подключения.</li>
+            </ol>
+            <div class="onboard-actions">
+              <a href="https://play.google.com/store/apps/details?id=com.happproxy" target="_blank" class="btn btn-primary btn-sm">Happ в Google Play</a>
+              <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest" target="_blank" class="btn btn-secondary btn-sm">Скачать APK</a>
+            </div>
+          </div>
+
+          <!-- Windows -->
+          <div class="onboard-pane" data-os-pane="windows">
+            <div class="onboard-app-meta">Рекомендуемые клиенты: <b style="color: #fff;">Happ</b> или <b style="color: #fff;">Incy</b></div>
+            <ol class="onboard-steps">
+              <li>Скачайте установщик <b>Happ</b> или <b>Incy</b> по кнопкам ниже и установите.</li>
+              <li>Скопируйте вашу персональную ссылку подписки в боте или личном кабинете.</li>
+              <li>Добавьте подписку (в Happ: <b>+</b> ➔ <b>Добавить из буфера</b>; в Incy: <b>Добавить подписку</b>).</li>
+              <li>Включите подключение (режим Xray Tun / System Proxy).</li>
+            </ol>
+            <div class="onboard-actions">
+              <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest" target="_blank" class="btn btn-primary btn-sm">Скачать Happ</a>
+              <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" class="btn btn-secondary btn-sm">Скачать Incy</a>
+            </div>
+          </div>
+
+          <!-- macOS -->
+          <div class="onboard-pane" data-os-pane="macos">
+            <div class="onboard-app-meta">Рекомендуемые клиенты: <b style="color: #fff;">Happ</b> (Mac App Store) или <b style="color: #fff;">Incy</b></div>
+            <ol class="onboard-steps">
+              <li>Установите <b>Happ</b> из App Store или скачайте клиент <b>Incy</b> для macOS.</li>
+              <li>Скопируйте персональную ссылку подписки в боте или на сайте.</li>
+              <li>Вставьте ссылку в приложение и обновите список серверов.</li>
+              <li>Нажмите «Подключить» и подтвердите системный профиль macOS.</li>
+            </ol>
+            <div class="onboard-actions">
+              <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" class="btn btn-primary btn-sm">Happ в App Store</a>
+              <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" class="btn btn-secondary btn-sm">Скачать Incy</a>
+            </div>
           </div>
         </div>
 
-        <ol class="platform-steps">
-          <li>Установите <b>Happ</b> из Google Play или скачайте APK-файл</li>
-          <li>Скопируйте ссылку на подписку на нашем сайте или в боте</li>
-          <li>В приложении Happ нажмите <b>+</b> ➔ <b>Добавить из буфера</b> (или отсканируйте QR)</li>
-          <li>Выберите сервер и нажмите кнопку подключения</li>
-        </ol>
+        <!-- Monochrome Interactive VPN Toggle Card -->
+        <div id="onboardMockup" class="onboard-mockup is-on">
+          <button type="button" id="mockupPowerBtn" class="vpn-switch active" onclick="toggleMockupPower()" aria-label="Переключить статус подключения" aria-pressed="true">
+            <span class="vpn-switch-track">
+              <span class="vpn-switch-label vpn-switch-on">ON</span>
+              <span class="vpn-switch-label vpn-switch-off">OFF</span>
+              <span class="vpn-switch-thumb">
+                <svg class="vpn-icon-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                  <polyline points="9 12 11 14 15 10"/>
+                </svg>
+                <svg class="vpn-icon-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 9.9-1"/>
+                </svg>
+              </span>
+            </span>
+          </button>
 
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <a href="https://play.google.com/store/apps/details?id=com.happproxy" target="_blank" class="btn btn-secondary btn-sm" style="flex: 1;">Happ в Google Play</a>
-          <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest" target="_blank" class="btn btn-secondary btn-sm" style="flex: 1;">Скачать APK</a>
+          <div class="mockup-status-bar">
+            <div class="vpn-wave" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <span id="mockupCaptionText" class="mockup-caption-text">Защита активна</span>
+          </div>
         </div>
       </div>
+    </div>
+  </div>
+</section>
 
-      <!-- Windows -->
-      <div class="platform-card scroll-reveal stagger-3">
-        <div class="platform-header">
-          <div class="feature-icon-box" style="margin-bottom:0; width:40px; height:40px;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
-          </div>
-          <div>
-            <div style="font-weight:700;">Windows ПК</div>
-            <div class="platform-app">Happ · Incy</div>
-          </div>
-        </div>
-
-        <ol class="platform-steps">
-          <li>Скачайте файл-установщик <b>Happ</b> или <b>Incy</b> по кнопкам ниже и установите программу</li>
-          <li>Скопируйте вашу персональную ссылку подписки в личном кабинете</li>
-          <li>В приложении добавьте подписку (в Happ: <b>+</b> ➔ <b>Добавить из буфера</b>; в Incy: <b>Добавить подписку</b>)</li>
-          <li>Включите режим подключения (Xray Tun/System Proxy)</li>
-        </ol>
-
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest" target="_blank" class="btn btn-secondary btn-sm" style="flex: 1;">
-            Скачать Happ
-          </a>
-          <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" class="btn btn-secondary btn-sm" style="flex: 1;">
-            Скачать Incy
-          </a>
-        </div>
+<!-- Referral Program Section -->
+<section id="referral" class="section" style="border-top: none;">
+  <div class="container">
+    <div class="referral-card scroll-reveal">
+      <div>
+        <span class="badge badge-outline" style="margin-bottom: 12px;">Реферальная программа</span>
+        <h2 class="section-title" style="font-size: 1.85rem; margin-bottom: 12px;">Приглашайте друзей — пользуйтесь бесплатно</h2>
+        <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6; margin-bottom: 24px;">
+          Делитесь персональной ссылкой из Telegram-бота. За каждого приглашённого друга вы получаете бонусы (<b style="color: #fff;">1 бонус = 1 ₽</b>) — ими можно оплачивать до 100% своей подписки или выводить от 3 000 бонусов.
+        </p>
+        <a href="https://t.me/VelTonVPN_bot" target="_blank" class="btn btn-primary">
+          Получить реферальную ссылку
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M5 12h14M12 5l7 7-7 7"/>
+          </svg>
+        </a>
       </div>
 
-      <!-- macOS -->
-      <div class="platform-card scroll-reveal stagger-4">
-        <div class="platform-header">
-          <div class="feature-icon-box" style="margin-bottom:0; width:40px; height:40px;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="16" x2="22" y2="16"></line></svg>
-          </div>
-          <div>
-            <div style="font-weight:700;">macOS</div>
-            <div class="platform-app">Happ · Incy</div>
-          </div>
+      <div class="referral-stats">
+        <div class="referral-stat-tile">
+          <div class="referral-stat-val">75 ₽</div>
+          <div class="referral-stat-desc">За первый месяц приглашённого друга</div>
         </div>
-
-        <ol class="platform-steps">
-          <li>Установите <b>Happ</b> (из Mac App Store) или <b>Incy</b> для macOS</li>
-          <li>Скопируйте персональную ссылку подписки</li>
-          <li>Вставьте ссылку в приложение и обновите конфигурации</li>
-          <li>Нажмите «Подключить» и подтвердите добавление профиля в системе</li>
-        </ol>
-
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" class="btn btn-secondary btn-sm" style="flex: 1;">Happ в App Store</a>
-          <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" class="btn btn-secondary btn-sm" style="flex: 1;">Скачать Incy</a>
+        <div class="referral-stat-tile">
+          <div class="referral-stat-val">35 ₽</div>
+          <div class="referral-stat-desc">За каждый следующий месяц и продление</div>
+        </div>
+        <div class="referral-stat-tile">
+          <div class="referral-stat-val">до 100%</div>
+          <div class="referral-stat-desc">Оплата подписки бонусами (или вывод от 3 000 бонусов)</div>
         </div>
       </div>
     </div>
@@ -542,14 +648,18 @@
   <div class="container">
     <div class="lookup-card scroll-reveal">
       <div style="text-align: center;">
-        <span class="badge badge-outline" style="margin-bottom: 12px;">Личный кабинет</span>
-        <h3 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 8px;">Проверить подписку онлайн</h3>
-        <p style="color: var(--text-secondary); font-size: 0.92rem;">
+        <span class="badge badge-outline" style="margin-bottom: 14px;">Личный кабинет</span>
+        <h3 class="lookup-title">Проверить подписку онлайн</h3>
+        <p style="color: var(--text-secondary); font-size: 0.94rem;">
             Введите вашу ссылку на подписку для просмотра статуса и трафика.
         </p>
       </div>
 
-      <form action="/subscription" method="GET" class="search-form">
+      <form action="/subscription" method="GET" class="search-form search-command-bar">
+        <svg class="search-command-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+        </svg>
         <input 
           type="text" 
           name="q" 
@@ -557,8 +667,11 @@
           placeholder="Ссылка на подписку" 
           required
         >
-        <button type="submit" class="btn btn-primary">
+        <button type="submit" class="btn btn-primary btn-sm search-command-btn">
           Найти
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M5 12h14M12 5l7 7-7 7"/>
+          </svg>
         </button>
       </form>
     </div>
@@ -573,33 +686,61 @@
       <h2 class="section-title">Часто задаваемые вопросы</h2>
     </div>
 
-    <div style="display: flex; flex-direction: column; gap: 16px;">
-      <div class="feature-card scroll-reveal stagger-1" style="padding: 24px;">
-        <h4 style="font-weight: 700; margin-bottom: 8px;">Почему VLESS Reality лучше?</h4>
-        <p class="feature-desc">
-          Это современный протокол с TLS-шифрованием. Он обеспечивает стабильное соединение, высокую скорость и совместимость с большинством приложений, а передаваемые данные надёжно защищены.
-        </p>
+    <div class="faq-list">
+      <div class="faq-item scroll-reveal stagger-1">
+        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
+          <span>Почему VLESS Reality лучше?</span>
+          <span class="faq-icon" aria-hidden="true">+</span>
+        </button>
+        <div class="faq-body">
+          <div class="faq-body-inner">
+            <p>
+              Это современный протокол с TLS-шифрованием. Он обеспечивает стабильное соединение, высокую скорость и совместимость с большинством приложений, а передаваемые данные надёжно защищены.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <div class="feature-card scroll-reveal stagger-2" style="padding: 24px;">
-        <h4 style="font-weight: 700; margin-bottom: 8px;">Как выдается подписка и ссылка на подключение?</h4>
-        <p class="feature-desc">
-          После оплаты вы получаете уникальную подписочную ссылку. Вы можете открыть ее прямо на этом сайте или в Telegram боте, скопировать или отсканировать QR-код на смартфоне. Приложение само загрузит актуальные серверы.
-        </p>
+      <div class="faq-item scroll-reveal stagger-2">
+        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
+          <span>Как выдается подписка и ссылка на подключение?</span>
+          <span class="faq-icon" aria-hidden="true">+</span>
+        </button>
+        <div class="faq-body">
+          <div class="faq-body-inner">
+            <p>
+              После оплаты вы получаете уникальную подписочную ссылку. Вы можете открыть ее прямо на этом сайте или в Telegram боте, скопировать или отсканировать QR-код на смартфоне. Приложение само загрузит актуальные серверы.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <div class="feature-card scroll-reveal stagger-3" style="padding: 24px;">
-        <h4 style="font-weight: 700; margin-bottom: 8px;">Можно ли использовать одну подписку на телефоне и компьютере?</h4>
-        <p class="feature-desc">
-          Да! Вы можете настроить одну подписку на всех своих устройствах — на iPhone, Android, ноутбуке и планшете.
-        </p>
+      <div class="faq-item scroll-reveal stagger-3">
+        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
+          <span>Можно ли использовать одну подписку на телефоне и компьютере?</span>
+          <span class="faq-icon" aria-hidden="true">+</span>
+        </button>
+        <div class="faq-body">
+          <div class="faq-body-inner">
+            <p>
+              Да! Вы можете настроить одну подписку на всех своих устройствах — на iPhone, Android, ноутбуке и планшете.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <div class="feature-card scroll-reveal stagger-4" style="padding: 24px;">
-        <h4 style="font-weight: 700; margin-bottom: 8px;">Ведутся ли логи активности?</h4>
-        <p class="feature-desc">
-          Нет. Мы соблюдаем строгую политику No-Logs. Мы не знаем, какие сайты вы посещаете, и физически не храним историю сетевых запросов.
-        </p>
+      <div class="faq-item scroll-reveal stagger-4">
+        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
+          <span>Ведутся ли логи активности?</span>
+          <span class="faq-icon" aria-hidden="true">+</span>
+        </button>
+        <div class="faq-body">
+          <div class="faq-body-inner">
+            <p>
+              Нет. Мы соблюдаем строгую политику No-Logs. Мы не знаем, какие сайты вы посещаете, и физически не храним историю сетевых запросов.
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   </div>

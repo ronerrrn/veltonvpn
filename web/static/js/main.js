@@ -385,8 +385,513 @@ function initRippleEffects() {
     });
 }
 
+// ── Scroll Progress Bar & Card Spotlight ────────────────────────────
+
+function initScrollProgress() {
+    const bar = document.getElementById('scrollProgress');
+    if (!bar) return;
+
+    const update = () => {
+        const scrollTop = window.scrollY || document.documentElement.scrollTop;
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = docHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)) : 0;
+        bar.style.width = `${pct}%`;
+    };
+
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+}
+
+function initCardSpotlights() {
+    const cards = document.querySelectorAll('.plan-card, .feature-card, .dedicated-card, .sub-box');
+    cards.forEach(card => {
+        card.addEventListener('mousemove', (e) => {
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
+            card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+        });
+    });
+}
+
+// ── Back to Top Button ──────────────────────────────────────────────
+
+function initBackToTop() {
+    const btn = document.getElementById('backToTop');
+    if (!btn) return;
+
+    const toggle = () => {
+        btn.classList.toggle('visible', window.scrollY > 420);
+    };
+
+    window.addEventListener('scroll', toggle, { passive: true });
+    toggle();
+
+    btn.addEventListener('click', () => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+}
+
+// ── Active Nav Link Scroll-Spy ──────────────────────────────────────
+
+function initNavScrollSpy() {
+    const links = Array.from(document.querySelectorAll('.nav-links .nav-link[href^="/#"]'));
+    if (!links.length) return;
+
+    const sections = links
+        .map(link => {
+            const id = link.getAttribute('href').replace('/#', '');
+            return { link, el: document.getElementById(id) };
+        })
+        .filter(item => item.el);
+
+    if (!sections.length) return;
+
+    const update = () => {
+        const scrollPos = window.scrollY + 140;
+        let current = null;
+        for (const item of sections) {
+            if (item.el.offsetTop <= scrollPos) {
+                current = item;
+            }
+        }
+        sections.forEach(item => {
+            item.link.classList.toggle('active', item === current);
+        });
+    };
+
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+}
+
+// ── Hero Stats Count-Up ─────────────────────────────────────────────
+
+function initHeroStatCountUp() {
+    const vals = document.querySelectorAll('.hero-stats .stat-val');
+    if (!vals.length) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    vals.forEach(el => {
+        const raw = el.textContent.trim();
+        const match = raw.match(/^(\d+(?:\.\d+)?)(.*)$/);
+        if (!match) return;
+
+        const target = parseFloat(match[1]);
+        if (target === 0) return;
+
+        const suffix = match[2];
+        const decimals = (match[1].split('.')[1] || '').length;
+        const duration = 750;
+        const start = performance.now();
+
+        const tick = (now) => {
+            const progress = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            const current = (target * eased).toFixed(decimals);
+            el.textContent = `${current}${suffix}`;
+            if (progress < 1) {
+                requestAnimationFrame(tick);
+            } else {
+                el.textContent = raw;
+            }
+        };
+
+        requestAnimationFrame(tick);
+    });
+}
+
+// ── Tariff Currency Switcher ────────────────────────────────────────
+
+function setTariffCurrency(currency) {
+    document.querySelectorAll('.currency-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.currency === currency);
+    });
+
+    document.querySelectorAll('.plan-price[data-rub]').forEach(el => {
+        const value = el.dataset[currency];
+        if (value) el.textContent = value;
+    });
+}
+
+// ── FAQ Accordion ───────────────────────────────────────────────────
+
+function toggleFaq(triggerBtn) {
+    const item = triggerBtn.closest('.faq-item');
+    if (!item) return;
+    item.classList.toggle('open');
+    const isOpen = item.classList.contains('open');
+    triggerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+// ── Ambient Monochrome Background (Cursor Glow + Drifting Nodes) ────
+
+function initAmbientBackground() {
+    const glow = document.getElementById('bgCursorGlow');
+    const canvas = document.getElementById('ambientBgCanvas');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let mouseX = -999;
+    let mouseY = -999;
+    let glowX = -999;
+    let glowY = -999;
+    let hasMoved = false;
+
+    if (glow && !reducedMotion && window.matchMedia('(pointer: fine)').matches) {
+        window.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+            if (!hasMoved) {
+                glowX = mouseX;
+                glowY = mouseY;
+                hasMoved = true;
+                glow.classList.add('active');
+            }
+        }, { passive: true });
+
+        document.addEventListener('mouseleave', () => {
+            glow.classList.remove('active');
+            hasMoved = false;
+        });
+    }
+
+    if (!canvas || reducedMotion) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let width = 0;
+    let height = 0;
+    let particles = [];
+    let rings = [];
+    let sparks = [];
+    let lastScrollY = window.scrollY || 0;
+    let scrollDelta = 0;
+    const COUNT = 54;
+
+    window.addEventListener('pointerdown', (e) => {
+        const cx = e.clientX;
+        const cy = e.clientY;
+        const now = performance.now();
+
+        // Dual eased monochrome shockwave rings
+        rings.push({
+            x: cx,
+            y: cy,
+            start: now,
+            duration: 580,
+            startR: 4,
+            maxR: 72,
+            startAlpha: 0.42,
+            lineWidth: 1.2,
+        });
+        rings.push({
+            x: cx,
+            y: cy,
+            start: now + 85,
+            duration: 720,
+            startR: 6,
+            maxR: 104,
+            startAlpha: 0.22,
+            lineWidth: 0.75,
+        });
+
+        // Subtle monochrome micro-sparks radiating from click point
+        const sparkCount = 9;
+        for (let i = 0; i < sparkCount; i++) {
+            const angle = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.45;
+            const speed = 1.4 + Math.random() * 1.9;
+            sparks.push({
+                x: cx,
+                y: cy,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                r: 0.8 + Math.random() * 0.9,
+                alpha: 0.65 + Math.random() * 0.25,
+                decay: 0.925,
+            });
+        }
+
+        // Physical shockwave push on nearby ambient particles
+        for (const p of particles) {
+            const dx = p.x - cx;
+            const dy = p.y - cy;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 0 && dist < 165) {
+                const force = (1 - dist / 165) * 2.4;
+                p.x += (dx / dist) * force * 4;
+                p.y += (dy / dist) * force * 4;
+            }
+        }
+    }, { passive: true });
+
+    window.addEventListener('scroll', () => {
+        const currentY = window.scrollY || 0;
+        scrollDelta += (currentY - lastScrollY) * 0.22;
+        lastScrollY = currentY;
+    }, { passive: true });
+
+    const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const createParticles = () => {
+        particles = Array.from({ length: COUNT }, () => {
+            const depth = 0.5 + Math.random() * 1.1;
+            return {
+                x: Math.random() * width,
+                y: Math.random() * height,
+                r: 0.65 + depth * 0.75,
+                depth,
+                vx: (Math.random() - 0.5) * 0.18,
+                vy: -0.10 - Math.random() * 0.20,
+                alpha: 0.12 + Math.random() * 0.26,
+                phase: Math.random() * Math.PI * 2,
+            };
+        });
+    };
+
+    resize();
+    createParticles();
+    window.addEventListener('resize', resize);
+
+    let lastRingTime = performance.now();
+
+    const frame = (now) => {
+        if (hasMoved && glow) {
+            glowX += (mouseX - glowX) * 0.16;
+            glowY += (mouseY - glowY) * 0.16;
+            glow.style.transform = `translate3d(${glowX - 100}px, ${glowY - 100}px, 0)`;
+        }
+
+        ctx.clearRect(0, 0, width, height);
+
+        const scrollShift = scrollDelta;
+        scrollDelta *= 0.85;
+
+        // Emit an occasional subtle server-ping ring from a random node
+        if (now - lastRingTime > 2400 && particles.length) {
+            const src = particles[Math.floor(Math.random() * particles.length)];
+            rings.push({
+                x: src.x,
+                y: src.y,
+                start: now,
+                duration: 900,
+                startR: 2,
+                maxR: 36,
+                startAlpha: 0.24,
+                lineWidth: 0.8,
+            });
+            lastRingTime = now;
+        }
+
+        for (let i = rings.length - 1; i >= 0; i--) {
+            const ring = rings[i];
+            const elapsed = now - ring.start;
+            if (elapsed < 0) continue;
+
+            const t = elapsed / ring.duration;
+            if (t >= 1) {
+                rings.splice(i, 1);
+                continue;
+            }
+
+            const eased = 1 - Math.pow(1 - t, 3);
+            const r = ring.startR + (ring.maxR - ring.startR) * eased;
+            const alpha = ring.startAlpha * Math.pow(1 - t, 1.6);
+            if (alpha < 0.008) continue;
+
+            ctx.strokeStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = ring.lineWidth;
+            ctx.beginPath();
+            ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+            const s = sparks[i];
+            s.x += s.vx;
+            s.y += s.vy;
+            s.vx *= 0.94;
+            s.vy *= 0.94;
+            s.alpha *= s.decay;
+            if (s.alpha < 0.02) {
+                sparks.splice(i, 1);
+                continue;
+            }
+            ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        for (const p of particles) {
+            p.x += p.vx;
+            p.y += p.vy - scrollShift * p.depth * 0.35;
+            p.phase += 0.015;
+
+            if (p.y < -12) p.y = height + 12;
+            if (p.y > height + 12) p.y = -12;
+            if (p.x < -12) p.x = width + 12;
+            if (p.x > width + 12) p.x = -12;
+
+            let boost = 0;
+            if (hasMoved) {
+                const dx = p.x - mouseX;
+                const dy = p.y - mouseY;
+                const dist = Math.hypot(dx, dy);
+                if (dist < 110) {
+                    boost = (1 - dist / 110) * 0.65;
+                    p.x += (dx / (dist || 1)) * 0.35;
+                    p.y += (dy / (dist || 1)) * 0.35;
+                }
+            }
+
+            const pulse = 0.75 + 0.25 * Math.sin(p.phase);
+            const a = Math.min(0.92, p.alpha * pulse + boost);
+            if (p.depth > 1.25 || boost > 0.2) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.16).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r * 2.8, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Draw faint ambient links + brighter constellation links near the cursor
+        ctx.lineWidth = 0.65;
+        for (let i = 0; i < particles.length; i++) {
+            const a = particles[i];
+            const dMouseA = hasMoved ? Math.hypot(a.x - mouseX, a.y - mouseY) : Infinity;
+            const nearCursor = dMouseA < 120;
+
+            for (let j = i + 1; j < particles.length; j++) {
+                const b = particles[j];
+                const dAB = Math.hypot(a.x - b.x, a.y - b.y);
+                if (nearCursor && dAB < 105) {
+                    const proximity = (1 - dMouseA / 120) * (1 - dAB / 105);
+                    const lineAlpha = proximity * 0.34;
+                    if (lineAlpha > 0.01) {
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`;
+                        ctx.beginPath();
+                        ctx.moveTo(a.x, a.y);
+                        ctx.lineTo(b.x, b.y);
+                        ctx.stroke();
+                    }
+                } else if (dAB < 82) {
+                    const ambientAlpha = (1 - dAB / 82) * 0.045;
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${ambientAlpha.toFixed(3)})`;
+                    ctx.beginPath();
+                    ctx.moveTo(a.x, a.y);
+                    ctx.lineTo(b.x, b.y);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        requestAnimationFrame(frame);
+    };
+
+    requestAnimationFrame(frame);
+}
+
+// ── Mobile Navigation Drawer ────────────────────────────────────────
+
+function initMobileMenu() {
+    const btn = document.getElementById('mobileMenuBtn');
+    const nav = document.getElementById('mobileNav');
+    if (!btn || !nav) return;
+
+    const close = () => {
+        btn.classList.remove('open');
+        nav.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+    };
+
+    btn.addEventListener('click', () => {
+        const isOpen = nav.classList.toggle('open');
+        btn.classList.toggle('open', isOpen);
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+
+    nav.querySelectorAll('.mobile-nav-link').forEach(link => {
+        link.addEventListener('click', close);
+    });
+}
+
+// ── Interactive Onboarding Wizard & OS Detection ────────────────────
+
+const ONBOARD_CLIENT_LABELS = {
+    ios: 'Happ · iOS',
+    android: 'Happ · Android',
+    windows: 'Happ / Incy · Windows',
+    macos: 'Happ / Incy · macOS',
+};
+
+function selectOnboardOs(os) {
+    document.querySelectorAll('.onboard-tab[data-os]').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.os === os);
+    });
+    document.querySelectorAll('.onboard-pane[data-os-pane]').forEach(pane => {
+        pane.classList.toggle('active', pane.dataset.osPane === os);
+    });
+}
+
+function toggleMockupPower() {
+    const mockup = document.getElementById('onboardMockup');
+    const btn = document.getElementById('mockupPowerBtn');
+    const captionText = document.getElementById('mockupCaptionText');
+    if (!mockup || !btn || !captionText) return;
+
+    const isOn = btn.classList.toggle('active');
+    btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    mockup.classList.toggle('is-on', isOn);
+    captionText.textContent = isOn ? 'Защита активна' : 'Отключено';
+}
+
+function initOsDetection() {
+    const tabs = document.querySelectorAll('.onboard-tab[data-os]');
+    if (!tabs.length) return;
+
+    const ua = navigator.userAgent || '';
+    let detected = null;
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+        detected = 'ios';
+    } else if (/Android/i.test(ua)) {
+        detected = 'android';
+    } else if (/Windows/i.test(ua)) {
+        detected = 'windows';
+    } else if (/Macintosh|Mac OS X/i.test(ua)) {
+        detected = 'macos';
+    }
+
+    if (!detected) return;
+    selectOnboardOs(detected);
+    tabs.forEach(tab => {
+        if (tab.dataset.os === detected && !tab.querySelector('.onboard-os-tag')) {
+            const tag = document.createElement('span');
+            tag.className = 'onboard-os-tag';
+            tag.textContent = 'Ваша ОС';
+            tab.appendChild(tag);
+        }
+    });
+}
+
 // Initialize on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
     initScrollReveal();
     initRippleEffects();
+    initScrollProgress();
+    initCardSpotlights();
+    initBackToTop();
+    initNavScrollSpy();
+    initHeroStatCountUp();
+    initAmbientBackground();
+    initMobileMenu();
+    initOsDetection();
 });

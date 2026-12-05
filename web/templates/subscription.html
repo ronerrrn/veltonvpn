@@ -3,18 +3,20 @@
 {% block title %}Моя подписка — VelTon{% endblock %}
 
 {% block content %}
-<div class="container" style="padding: 60px 24px 100px;">
-  <div style="text-align: center; max-width: 600px; margin: 0 auto 36px;">
-    <span class="badge badge-outline" style="margin-bottom: 12px;">Личный кабинет</span>
-    <h1 style="font-size: 2.2rem; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 12px;">
-      Информация о подписке
-    </h1>
+<div class="container sub-page-wrap">
+  <div class="sub-page-head">
+    <span class="badge badge-outline" style="margin-bottom: 14px;">Личный кабинет</span>
+    <h1 class="sub-page-title">Информация о подписке</h1>
     <p style="color: var(--text-secondary); font-size: 0.95rem;">
-      Введите вашу ссылку на подписку для просмотра статуса и трафика.
+      Введите вашу ссылку на подписку для просмотра статуса и остатка трафика.
     </p>
 
     <!-- Search Box -->
-    <form action="/subscription" method="GET" class="search-form" style="margin-top: 24px;">
+    <form action="/subscription" method="GET" class="search-form search-command-bar">
+      <svg class="search-command-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+      </svg>
       <input 
         type="text" 
         name="q" 
@@ -23,24 +25,24 @@
         value="{{ query }}"
         required
       >
-      <button type="submit" class="btn btn-primary">Проверить</button>
+      <button type="submit" class="btn btn-primary btn-sm search-command-btn">Проверить</button>
     </form>
   </div>
 
   {% if error_msg %}
-  <div style="max-width: 640px; margin: 0 auto 32px; padding: 16px 20px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-medium); border-radius: var(--radius-md); text-align: center; color: var(--text-secondary);">
+  <div class="sub-error-banner">
     {{ error_msg }}
   </div>
   {% endif %}
 
   {% if sub_data %}
-  <div class="sub-box" style="max-width: 720px; margin: 0 auto;">
+  <div class="sub-box scroll-reveal is-revealed" style="max-width: 720px; margin: 0 auto;">
     <div class="sub-header">
       <div>
-        <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px;">
+        <div style="font-size: 0.76rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px;">
           Идентификатор пользователя
         </div>
-        <div style="font-size: 1.3rem; font-weight: 800; font-family: var(--font-mono);">
+        <div style="font-size: 1.3rem; font-weight: 800; font-family: var(--font-sans);">
           {{ sub_data.sub.marzban_username }}
         </div>
       </div>
@@ -66,31 +68,25 @@
     </div>
 
     <!-- Expiration & Details Grid -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 28px 0; padding: 20px 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle);">
-      <div>
-        <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Осталось дней</div>
-        <div style="font-size: 1.6rem; font-weight: 800; font-family: var(--font-mono); margin-top: 4px;">
-          {{ sub_data.days_left }} дн.
-        </div>
+    <div class="sub-metrics-grid">
+      <div class="sub-metric-tile">
+        <div class="sub-metric-label">Осталось дней</div>
+        <div class="sub-metric-val">{{ sub_data.days_left }} дн.</div>
       </div>
 
-      <div>
-        <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Срок действия до</div>
-        <div style="font-size: 1rem; font-weight: 600; font-family: var(--font-mono); margin-top: 8px;">
-          {{ sub_data.expires_at_str }}
-        </div>
+      <div class="sub-metric-tile">
+        <div class="sub-metric-label">Срок действия до</div>
+        <div class="sub-metric-val text">{{ sub_data.expires_at_str }}</div>
       </div>
 
-      <div>
-        <div style="font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase;">Тариф</div>
-        <div style="font-size: 1rem; font-weight: 600; margin-top: 8px;">
-          {{ sub_data.sub.plan_key }}
-        </div>
+      <div class="sub-metric-tile">
+        <div class="sub-metric-label">Тариф</div>
+        <div class="sub-metric-val text">{{ sub_data.sub.plan_key }}</div>
       </div>
     </div>
 
     <!-- Copy Subscription URL -->
-    <div style="margin: 24px 0;">
+    <div style="margin: 22px 0;">
       <label class="form-label">Ссылка для импорта в приложение:</label>
       <div class="copy-input-group">
         <input type="text" id="subUrlInput" class="copy-input" value="{{ sub_data.sub_url }}" readonly>
@@ -105,7 +101,7 @@
     </div>
 
     <!-- QR Code Container -->
-    <div style="text-align: center; margin-top: 32px;">
+    <div class="sub-qr-section">
       <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 14px;">
         Или отсканируйте QR-код в приложении Happ или Incy:
       </div>
@@ -115,7 +111,7 @@
     </div>
 
     <!-- Quick action links -->
-    <div style="display: flex; justify-content: center; gap: 12px; margin-top: 24px;">
+    <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px;">
       <a href="/#platforms" class="btn btn-secondary btn-sm">Гайды по настройке</a>
       {% if support_url %}
       <a href="{{ support_url }}" target="_blank" class="btn btn-secondary btn-sm">Поддержка 24/7</a>
