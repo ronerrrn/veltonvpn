@@ -56,13 +56,22 @@ async def get_or_create_user(
             await session.commit()
             await session.refresh(user)
         else:
-            user.username = username
-            user.first_name = first_name
-            user.last_name = last_name
+            changed = False
+            if user.username != username:
+                user.username = username
+                changed = True
+            if user.first_name != first_name:
+                user.first_name = first_name
+                changed = True
+            if user.last_name != last_name:
+                user.last_name = last_name
+                changed = True
             # Users created before the referral feature may not have a code yet
             if not user.referral_code:
                 user.referral_code = secrets.token_urlsafe(8)
-            await session.commit()
+                changed = True
+            if changed:
+                await session.commit()
 
         return user
 
@@ -764,16 +773,19 @@ async def set_advertiser_payout_status(
         return result.rowcount == 1
 
 
-async def get_all_users() -> List[User]:
+async def get_all_users(limit: Optional[int] = None) -> List[User]:
     async with async_session() as session:
-        result = await session.execute(select(User))
+        query = select(User).order_by(User.id.desc())
+        if limit is not None:
+            query = query.limit(limit)
+        result = await session.execute(query)
         return list(result.scalars().all())
 
 
 async def count_users() -> int:
     async with async_session() as session:
-        result = await session.execute(select(User))
-        return len(result.scalars().all())
+        result = await session.execute(select(func.count()).select_from(User))
+        return int(result.scalar_one() or 0)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -846,9 +858,11 @@ async def get_all_active_subscriptions() -> List[Subscription]:
 async def count_active_subscriptions() -> int:
     async with async_session() as session:
         result = await session.execute(
-            select(Subscription).where(Subscription.status == "active")
+            select(func.count())
+            .select_from(Subscription)
+            .where(Subscription.status == "active")
         )
-        return len(result.scalars().all())
+        return int(result.scalar_one() or 0)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1006,11 +1020,11 @@ async def get_payments(telegram_id: int) -> List[Payment]:
 
 async def count_payments(status: Optional[str] = None) -> int:
     async with async_session() as session:
-        query = select(Payment)
+        query = select(func.count()).select_from(Payment)
         if status:
             query = query.where(Payment.status == status)
         result = await session.execute(query)
-        return len(result.scalars().all())
+        return int(result.scalar_one() or 0)
 
 
 # ═══════════════════════════════════════════════════════════════

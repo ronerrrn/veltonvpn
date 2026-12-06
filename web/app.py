@@ -2,24 +2,54 @@
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import parse_qs
+
+import aiohttp
 from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.types import Scope
 
 from bot.config import settings
 from bot.database import init_db
+from bot.services.marzban import marzban
 from web.routes import api, miniapp, pages, platega, sub_proxy
 
 
 BASE_DIR = Path(__file__).resolve().parent
 
 
+class CachedStaticFiles(StaticFiles):
+    """StaticFiles with sensible browser Cache-Control headers."""
+
+    async def get_response(self, path: str, scope: Scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304) and "cache-control" not in response.headers:
+            qs = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+            is_immutable_asset = "v" in qs or path.endswith((".woff2", ".woff"))
+            max_age = 604800 if is_immutable_asset else 86400
+            response.headers["Cache-Control"] = f"public, max-age={max_age}"
+        return response
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Ensure database tables exist
+    # Ensure database tables exist and initialize shared HTTP pools
     await init_db()
-    yield
+    marzban.set_pooled(True)
+    app.state.http_client = aiohttp.ClientSession(
+        connector=aiohttp.TCPConnector(limit=64, ttl_dns_cache=300, ssl=False),
+        timeout=aiohttp.ClientTimeout(total=10),
+    )
+    try:
+        yield
+    finally:
+        http_client = getattr(app.state, "http_client", None)
+        if http_client is not None and not http_client.closed:
+            await http_client.close()
+        await marzban.close()
 
 
 app = FastAPI(
@@ -29,11 +59,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=5)
+
 # Static files & Templates
 static_dir = BASE_DIR / "static"
 templates_dir = BASE_DIR / "templates"
 
-app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+app.mount("/static", CachedStaticFiles(directory=str(static_dir)), name="static")
 templates = Jinja2Templates(directory=str(templates_dir))
 app.state.templates = templates
 

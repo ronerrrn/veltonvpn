@@ -1316,8 +1316,9 @@ HOWTO_TEXTS = {
     ),
     "android": (
         "🤖 <b>Подключение на Android</b>\n\n"
-        "1️⃣ Скачай <b>Happ</b> из Google Play:\n"
-        '   <a href="https://play.google.com/store/apps/details?id=com.happproxy.app">📥 Скачать Happ</a>\n\n'
+        "1️⃣ Скачай <b>Happ</b> (Google Play или прямой APK):\n"
+        '   • <a href="https://play.google.com/store/apps/details?id=com.happproxy">📥 Google Play</a>\n'
+        '   • <a href="https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk">📦 Скачать Happ.apk</a>\n\n'
         "2️⃣ Скопируй ссылку подписки из бота (📊 Моя подписка → 📋 Скопировать)\n\n"
         "3️⃣ Открой Happ → нажми ➕ → «Импорт из буфера»\n\n"
         "4️⃣ Выбери сервер и нажми ▶️\n\n"
@@ -1326,7 +1327,7 @@ HOWTO_TEXTS = {
     "windows": (
         "💻 <b>Подключение на Windows</b>\n\n"
         "1️⃣ Скачай <b>Happ</b> для Windows:\n"
-        '   <a href="https://github.com/niceLemonGuy/Happ/releases/latest/download/Happ-setup.exe">📥 Скачать Happ (setup.exe)</a>\n\n'
+        '   <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe">📥 Скачать Happ (setup-Happ.x64.exe)</a>\n\n'
         "2️⃣ Установи и запусти приложение\n\n"
         "3️⃣ Скопируй ссылку подписки из бота\n\n"
         "4️⃣ В Happ: нажми ➕ → «Добавить подписку» → вставь ссылку\n\n"

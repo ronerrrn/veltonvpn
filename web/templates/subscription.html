@@ -136,6 +136,7 @@
 
 {% block extra_scripts %}
 {% if sub_data %}
+<script src="/static/js/qrcode.min.js?v=1.2" defer></script>
 <script>
   document.addEventListener('DOMContentLoaded', function() {
     new QRCode("subQrcode", {

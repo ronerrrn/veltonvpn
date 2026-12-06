@@ -1,6 +1,6 @@
 """VelTon VPN Bot — Database Engine & Session."""
 
-from sqlalchemy import inspect
+from sqlalchemy import event, inspect
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from bot.config import settings
@@ -8,6 +8,19 @@ from bot.database.models import Base
 
 engine = create_async_engine(settings.database_url, echo=False)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+if settings.database_url.startswith("sqlite"):
+    @event.listens_for(engine.sync_engine, "connect")
+    def _configure_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA busy_timeout=5000")
+            cursor.execute("PRAGMA temp_store=MEMORY")
+            cursor.execute("PRAGMA cache_size=-16000")
+        finally:
+            cursor.close()
 
 
 def _apply_light_migrations(sync_conn) -> None:
@@ -59,6 +72,19 @@ def _apply_light_migrations(sync_conn) -> None:
             sync_conn.exec_driver_sql(
                 "ALTER TABLE referral_bonuses ADD COLUMN bonus_amount INTEGER DEFAULT 0"
             )
+
+    if "users" in tables:
+        sync_conn.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_users_referred_by ON users (referred_by)"
+        )
+    if "subscriptions" in tables:
+        sync_conn.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_subscriptions_status ON subscriptions (status)"
+        )
+    if "payments" in tables:
+        sync_conn.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_payments_status ON payments (status)"
+        )
 
 
 async def init_db() -> None:

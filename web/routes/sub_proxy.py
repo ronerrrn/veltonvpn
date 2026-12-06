@@ -11,6 +11,7 @@ When a human opens it in a browser:
 
 import base64
 import binascii
+from contextlib import nullcontext
 import json
 import os
 from datetime import datetime, timezone
@@ -267,8 +268,11 @@ async def serve_subscription(
             raise HTTPException(status_code=404, detail="Subscription not found")
 
         try:
-            # Proxy request to Marzban subscription endpoint
-            async with aiohttp.ClientSession() as session:
+            # Proxy request to Marzban subscription endpoint (reuse pooled client when available)
+            pooled_client = getattr(request.app.state, "http_client", None)
+            use_pooled = pooled_client is not None and not pooled_client.closed
+            session_cm = nullcontext(pooled_client) if use_pooled else aiohttp.ClientSession()
+            async with session_cm as session:
                 async with session.get(
                     marzban_sub_url,
                     headers={"User-Agent": user_agent or "VelTonVPN/1.0"},
@@ -276,34 +280,37 @@ async def serve_subscription(
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as resp:
                     content = await resp.read()
-                    if "happ" in ua:
-                        content = _add_happ_descriptions(content)
-                    headers = {
-                        "Content-Type": resp.headers.get("Content-Type", "text/plain; charset=utf-8"),
-                        "profile-title": "VelTon VPN",
-                        "profile-update-interval": "24",
-                    }
-                    if "subscription-userinfo" in resp.headers:
-                        headers["subscription-userinfo"] = resp.headers["subscription-userinfo"]
-                    provider_id = (settings.happ_provider_id or "").strip()
-                    if provider_id:
-                        headers["providerid"] = provider_id
-                    # Standard Happ fields (no premium Provider ID needed):
-                    #   profile-web-page-url -> left button (info)
-                    #   support-url          -> right button (Telegram icon)
-                    #   announce             -> text under the status row
-                    meta = _load_happ_meta()
-                    page_url = meta.get("support_url", "")
-                    channel_url = meta.get("channel_url", "")
-                    announce = meta.get("announce", "")
-                    if page_url:
-                        headers["profile-web-page-url"] = page_url
-                    if channel_url:
-                        headers["support-url"] = channel_url
-                    if announce:
-                        encoded = base64.b64encode(announce.encode("utf-8")).decode("ascii")
-                        headers["announce"] = f"base64:{encoded}"
-                    return Response(content=content, status_code=resp.status, headers=headers)
+                    resp_status = resp.status
+                    resp_headers = resp.headers
+
+            if "happ" in ua:
+                content = _add_happ_descriptions(content)
+            headers = {
+                "Content-Type": resp_headers.get("Content-Type", "text/plain; charset=utf-8"),
+                "profile-title": "VelTon VPN",
+                "profile-update-interval": "24",
+            }
+            if "subscription-userinfo" in resp_headers:
+                headers["subscription-userinfo"] = resp_headers["subscription-userinfo"]
+            provider_id = (settings.happ_provider_id or "").strip()
+            if provider_id:
+                headers["providerid"] = provider_id
+            # Standard Happ fields (no premium Provider ID needed):
+            #   profile-web-page-url -> left button (info)
+            #   support-url          -> right button (Telegram icon)
+            #   announce             -> text under the status row
+            meta = _load_happ_meta()
+            page_url = meta.get("support_url", "")
+            channel_url = meta.get("channel_url", "")
+            announce = meta.get("announce", "")
+            if page_url:
+                headers["profile-web-page-url"] = page_url
+            if channel_url:
+                headers["support-url"] = channel_url
+            if announce:
+                encoded = base64.b64encode(announce.encode("utf-8")).decode("ascii")
+                headers["announce"] = f"base64:{encoded}"
+            return Response(content=content, status_code=resp_status, headers=headers)
         except Exception as e:
             # If Marzban panel is direct or unreachable, return a helpful raw message
             return PlainTextResponse(

@@ -2,9 +2,10 @@
 
 from datetime import datetime, timedelta, timezone
 import secrets
-from typing import Optional
-from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, status
+import time
+from typing import Dict, List, Optional
+from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
@@ -50,10 +51,55 @@ class CreatePromoRequest(BaseModel):
 
 
 class ServerLeaseRequest(BaseModel):
-    contact: str
-    country: Optional[str] = None
-    purpose: Optional[str] = None
-    comment: Optional[str] = None
+    contact: str = Field(..., min_length=2, max_length=120)
+    country: Optional[str] = Field(default=None, max_length=80)
+    purpose: Optional[str] = Field(default=None, max_length=120)
+    comment: Optional[str] = Field(default=None, max_length=1000)
+
+    @field_validator("contact", "country", "purpose", "comment", mode="before")
+    @classmethod
+    def _strip_text(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
+
+
+_SERVER_REQ_WINDOW_SEC = 600
+_SERVER_REQ_MAX_PER_IP = 5
+_server_request_hits: Dict[str, List[float]] = {}
+
+
+def _extract_client_ip(request: Request) -> str:
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    if real_ip:
+        return real_ip
+    forwarded = (request.headers.get("x-forwarded-for") or "").strip()
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _check_server_request_rate_limit(client_ip: str) -> None:
+    now = time.monotonic()
+    cutoff = now - _SERVER_REQ_WINDOW_SEC
+    recent = [ts for ts in _server_request_hits.get(client_ip, []) if ts > cutoff]
+    if len(recent) >= _SERVER_REQ_MAX_PER_IP:
+        _server_request_hits[client_ip] = recent
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Слишком много заявок. Пожалуйста, попробуйте через несколько минут.",
+        )
+    recent.append(now)
+    _server_request_hits[client_ip] = recent
+    # Keep bounded memory if many unique IPs hit the endpoint
+    if len(_server_request_hits) > 2048:
+        stale = [
+            ip for ip, stamps in _server_request_hits.items()
+            if not stamps or stamps[-1] <= cutoff
+        ]
+        for ip in stale:
+            _server_request_hits.pop(ip, None)
 
 
 # ── Admin Subscription Operations ────────────────────────────────────
@@ -301,13 +347,15 @@ async def lookup_subscription(
 # ── Server Lease Request API ─────────────────────────────────────────
 
 @router.post("/server-request")
-async def submit_server_request(req: ServerLeaseRequest):
+async def submit_server_request(req: ServerLeaseRequest, request: Request):
     """Customer submits request for personal dedicated VPN server lease."""
-    if not req.contact or len(req.contact.strip()) < 2:
+    if not req.contact or len(req.contact) < 2:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Пожалуйста, укажите ваш контакт (Telegram @username или номер)",
         )
+
+    _check_server_request_rate_limit(_extract_client_ip(request))
 
     saved = await crud.create_server_request(
         contact=req.contact,
