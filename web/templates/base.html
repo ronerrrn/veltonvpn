@@ -13,7 +13,7 @@
   <meta property="og:image" content="/static/favicon.png">
   <meta name="twitter:card" content="summary">
   <meta name="theme-color" content="#000000">
-  <link rel="stylesheet" href="/static/css/main.css?v=5.9">
+  <link rel="stylesheet" href="/static/css/main.css?v=6.1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600;700;800;900&family=Unbounded:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -23,13 +23,16 @@
   <!-- Reading Progress Bar -->
   <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
 
-  <!-- Ambient Monochrome Background (Beam + Orbs + Cursor Glow + Particles + Vignette + Grain) -->
+  <!-- Ambient Monochrome Background (Aurora + Beam + Orbs + Cursor Glow + Network Canvas + Horizon + Vignette + Grain) -->
   <div class="bg-ambient" aria-hidden="true">
+    <div class="bg-aurora"></div>
     <div class="bg-beam"></div>
     <div class="bg-orb bg-orb-1"></div>
     <div class="bg-orb bg-orb-2"></div>
+    <div class="bg-orb bg-orb-3"></div>
     <div id="bgCursorGlow" class="bg-cursor-glow"></div>
     <canvas id="ambientBgCanvas" class="bg-particles-canvas"></canvas>
+    <div class="bg-horizon-glow"></div>
     <div class="bg-vignette"></div>
     <div class="bg-grain"></div>
   </div>
@@ -69,12 +72,14 @@
 
     <!-- Mobile Navigation Drawer -->
     <nav id="mobileNav" class="mobile-nav" aria-label="Мобильное меню">
-      <a href="/#tariffs" class="mobile-nav-link">Тарифы</a>
-      <a href="/#dedicated" class="mobile-nav-link">Личный сервер</a>
-      <a href="/#features" class="mobile-nav-link">Преимущества</a>
-      <a href="/#platforms" class="mobile-nav-link">Приложения</a>
-      <a href="/#faq" class="mobile-nav-link">FAQ</a>
-      <a href="/subscription" class="mobile-nav-link">Моя подписка</a>
+      <div class="mobile-nav-inner">
+        <a href="/#tariffs" class="mobile-nav-link">Тарифы</a>
+        <a href="/#dedicated" class="mobile-nav-link">Личный сервер</a>
+        <a href="/#features" class="mobile-nav-link">Преимущества</a>
+        <a href="/#platforms" class="mobile-nav-link">Приложения</a>
+        <a href="/#faq" class="mobile-nav-link">FAQ</a>
+        <a href="/subscription" class="mobile-nav-link">Моя подписка</a>
+      </div>
     </nav>
   </header>
 
@@ -104,13 +109,17 @@
   <div class="toast-container"></div>
 
   <button type="button" id="backToTop" class="back-to-top" aria-label="Наверх" title="Наверх">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+    <svg class="back-to-top-ring" viewBox="0 0 44 44" aria-hidden="true">
+      <circle class="ring-track" cx="22" cy="22" r="20"/>
+      <circle id="backToTopProgress" class="ring-progress" cx="22" cy="22" r="20"/>
+    </svg>
+    <svg class="back-to-top-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
       <path d="M12 19V5M5 12l7-7 7 7"/>
     </svg>
   </button>
 
   <script src="/static/js/qrcode.min.js"></script>
-  <script src="/static/js/main.js?v=4.5"></script></script>
+  <script src="/static/js/main.js?v=5.1"></script>
   <!-- Раскомментируйте строку ниже, чтобы вернуть эластичную сетку -->
   <!-- <script src="/static/js/elastic-grid.js?v=1.0"></script> -->
   {% block extra_scripts %}{% endblock %}
