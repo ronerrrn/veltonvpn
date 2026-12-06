@@ -871,6 +871,9 @@ function selectOnboardOs(os) {
     if (tabsWrap) positionSlidingPill(tabsWrap);
 }
 
+let mockupBurstTimer = null;
+let mockupBurstRaf = 0;
+
 function toggleMockupPower() {
     const mockup = document.getElementById('onboardMockup');
     const btn = document.getElementById('mockupPowerBtn');
@@ -881,24 +884,40 @@ function toggleMockupPower() {
     btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
     mockup.classList.toggle('is-on', isOn);
     captionText.textContent = isOn ? 'Защита активна' : 'Отключено';
+
+    if (mockupBurstRaf) cancelAnimationFrame(mockupBurstRaf);
+    if (mockupBurstTimer) clearTimeout(mockupBurstTimer);
+    mockup.classList.remove('is-burst');
+    mockupBurstRaf = requestAnimationFrame(() => {
+        mockupBurstRaf = requestAnimationFrame(() => {
+            mockup.classList.add('is-burst');
+            mockupBurstTimer = setTimeout(() => {
+                mockup.classList.remove('is-burst');
+                mockupBurstTimer = null;
+            }, 450);
+            mockupBurstRaf = 0;
+        });
+    });
 }
 
-function initMockupVisibility() {
-    const mockup = document.getElementById('onboardMockup');
-    if (!mockup) return;
+function initViewportAnimations() {
+    const targets = document.querySelectorAll(
+        '#onboardMockup, .dedicated-card, .plan-card.featured, .hero-badge-wrap'
+    );
+    if (!targets.length) return;
 
     if (!('IntersectionObserver' in window)) {
-        mockup.classList.add('is-inview');
+        targets.forEach(el => el.classList.add('is-inview'));
         return;
     }
 
     const observer = new IntersectionObserver((entries) => {
         for (const entry of entries) {
-            mockup.classList.toggle('is-inview', entry.isIntersecting);
+            entry.target.classList.toggle('is-inview', entry.isIntersecting);
         }
     }, { threshold: 0.05 });
 
-    observer.observe(mockup);
+    targets.forEach(el => observer.observe(el));
 }
 
 function initOsDetection() {
@@ -937,6 +956,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initMobileMenu();
     initOsDetection();
     initSlidingTabs();
-    initMockupVisibility();
+    initViewportAnimations();
     initAmbientParticles();
 });

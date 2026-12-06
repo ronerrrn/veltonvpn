@@ -54,8 +54,8 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("qrcode.min.js", home.text)
             self.assertNotIn("admin.js", home.text)
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
-            self.assertIn("main.js?v=6.3", home.text)
-            self.assertIn("main.css?v=7.3", home.text)
+            self.assertIn("main.js?v=6.4", home.text)
+            self.assertIn("main.css?v=7.4", home.text)
             self.assertIn("defer", home.text)
 
             # ETag conditional request returns 304
@@ -64,7 +64,7 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(home_304.status_code, 304)
 
             css_versioned = client.get(
-                "/static/css/main.css?v=7.3",
+                "/static/css/main.css?v=7.4",
                 headers={"Accept-Encoding": "gzip"},
             )
             self.assertEqual(css_versioned.status_code, 200)

@@ -241,12 +241,13 @@ section[id] {
   justify-content: center;
   font-weight: 800;
   font-size: 1rem;
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
 }
 
-.logo:hover .logo-icon {
-  transform: scale(1.06);
-  box-shadow: 0 0 16px rgba(255, 255, 255, 0.35);
+.logo:hover .logo-icon,
+.logo:focus-visible .logo-icon {
+  transform: rotate(360deg) scale(1.08);
+  box-shadow: 0 0 20px rgba(255, 255, 255, 0.42);
 }
 
 .nav-links {
@@ -360,6 +361,39 @@ section[id] {
   border-color: var(--accent-white);
 }
 
+.btn-primary,
+.btn-solid,
+.btn-outline {
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn-primary::after,
+.btn-solid::after,
+.btn-outline::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% 0;
+  width: 46%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  transform: translate3d(-175%, 0, 0) skewX(-22deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.btn-primary::after,
+.btn-solid::after {
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.12), transparent);
+}
+
+.btn-primary:hover::after,
+.btn-solid:hover::after,
+.btn-outline:hover::after {
+  opacity: 1;
+  transform: translate3d(325%, 0, 0) skewX(-22deg);
+  transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease;
+}
+
 .btn-primary:hover,
 .btn-solid:hover {
   background: #ffffff;
@@ -456,13 +490,49 @@ section[id] {
   margin-bottom: 24px;
 }
 
+.hero-badge-wrap .badge-outline {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.hero-badge-wrap .badge-outline::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  transform: translate3d(-180%, 0, 0) skewX(-22deg);
+  pointer-events: none;
+}
+
+.hero-badge-wrap.is-inview .badge-outline::after {
+  animation: badgeSweep 6.5s cubic-bezier(0.22, 1, 0.36, 1) 0.9s infinite;
+}
+
 .live-dot {
+  position: relative;
   display: inline-block;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
+}
+
+.live-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  opacity: 0;
+  transform: scale(0.8);
+  pointer-events: none;
+}
+
+.hero-badge-wrap.is-inview .live-dot::after {
+  animation: livePulseRing 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 .hero-title {
@@ -535,9 +605,9 @@ section[id] {
 }
 
 .stat-item:hover {
-  transform: translateY(-3px);
-  background: rgba(255, 255, 255, 0.03);
-  border-color: rgba(255, 255, 255, 0.1);
+  transform: translateY(-4px);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.18);
 }
 
 .stat-val {
@@ -545,6 +615,12 @@ section[id] {
   font-weight: 700;
   font-family: var(--font-display);
   color: #ffffff;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), text-shadow 0.24s ease;
+}
+
+.stat-item:hover .stat-val {
+  transform: translateY(-1px) scale(1.04);
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.28);
 }
 
 .stat-label {
@@ -651,7 +727,12 @@ section[id] {
   height: 2px;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
   border-radius: 9999px;
+  transform-origin: center;
   pointer-events: none;
+}
+
+.plan-card.featured.is-inview::after {
+  animation: shimmerLine 3.6s ease-in-out infinite;
 }
 
 .plan-badge {
@@ -789,10 +870,14 @@ section[id] {
   color: #ffffff;
 }
 
-.feature-card:hover .feature-icon-box,
+.feature-card:hover .feature-icon-box {
+  transform: scale(1.1) rotate(4deg);
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.28);
+}
+
 .dedicated-item:hover .dedicated-item-icon {
-  transform: scale(1.08);
-  box-shadow: 0 0 18px rgba(255, 255, 255, 0.24);
+  transform: scale(1.08) rotate(-4deg);
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.28);
 }
 
 .feature-card:hover .feature-icon-box {
@@ -1384,6 +1469,10 @@ section[id] {
   pointer-events: none;
 }
 
+.dedicated-card.is-inview::after {
+  animation: dedicatedBeamSweep 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 .dedicated-card:hover {
   border-color: rgba(255, 255, 255, 0.28);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14),
@@ -1603,34 +1692,118 @@ section[id] {
 }
 
 .hero-title {
-  animation: heroSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: heroSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.hero-badge-wrap { animation: heroFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.hero-desc { animation: heroFadeUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both; }
-.hero-cta { animation: heroFadeUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both; }
-.hero-stats { animation: heroFadeUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both; }
+.hero-badge-wrap { animation: heroFadeUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hero-desc { animation: heroFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both; }
+.hero-cta { animation: heroFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
+.hero-stats { animation: heroFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both; }
 
 /* Smooth Scroll-Reveal System (fast, compositor-only) */
 .scroll-reveal {
   opacity: 0;
-  transform: translate3d(0, 16px, 0);
-  transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-              transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(0, 22px, 0) scale(0.985);
+  transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .scroll-reveal.is-revealed {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 /* Stagger Delays for Grid Elements (kept snappy) */
-.stagger-1 { transition-delay: 0.03s; }
-.stagger-2 { transition-delay: 0.06s; }
-.stagger-3 { transition-delay: 0.09s; }
-.stagger-4 { transition-delay: 0.12s; }
-.stagger-5 { transition-delay: 0.15s; }
-.stagger-6 { transition-delay: 0.18s; }
+.stagger-1 { transition-delay: 0.04s; }
+.stagger-2 { transition-delay: 0.08s; }
+.stagger-3 { transition-delay: 0.12s; }
+.stagger-4 { transition-delay: 0.16s; }
+.stagger-5 { transition-delay: 0.2s; }
+.stagger-6 { transition-delay: 0.24s; }
+
+@keyframes badgeSweep {
+  0%, 62% {
+    opacity: 0;
+    transform: translate3d(-180%, 0, 0) skewX(-22deg);
+  }
+  72% {
+    opacity: 1;
+  }
+  92%, 100% {
+    opacity: 0;
+    transform: translate3d(380%, 0, 0) skewX(-22deg);
+  }
+}
+
+@keyframes livePulseRing {
+  0% {
+    opacity: 0.78;
+    transform: scale(0.8);
+  }
+  75%, 100% {
+    opacity: 0;
+    transform: scale(2.5);
+  }
+}
+
+@keyframes shimmerLine {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scaleX(0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.06);
+  }
+}
+
+@keyframes dedicatedBeamSweep {
+  0% {
+    opacity: 0.25;
+    transform: translate3d(-120%, 0, 0);
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0.25;
+    transform: translate3d(120%, 0, 0);
+  }
+}
+
+@keyframes statusPulseRing {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes onboardStepIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes vpnToggleBurst {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.022);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
 
 /* Reduced Motion / Rollback Support */
 body.disable-animations *,
@@ -1798,9 +1971,10 @@ body.disable-animations *::after {
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  opacity: 0.7;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  opacity: 0;
   pointer-events: none;
+  animation: statusPulseRing 2.1s cubic-bezier(0.22, 1, 0.36, 1) 3 forwards;
 }
 
 .status-check-svg polyline {
@@ -2381,6 +2555,20 @@ main,
   animation: onboardPaneIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.onboard-pane.active .onboard-steps li {
+  animation: onboardStepIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.onboard-pane.active .onboard-steps li:nth-child(1) { animation-delay: 0.04s; }
+.onboard-pane.active .onboard-steps li:nth-child(2) { animation-delay: 0.09s; }
+.onboard-pane.active .onboard-steps li:nth-child(3) { animation-delay: 0.14s; }
+.onboard-pane.active .onboard-steps li:nth-child(4) { animation-delay: 0.19s; }
+.onboard-pane.active .onboard-steps li:nth-child(5) { animation-delay: 0.24s; }
+
+.onboard-mockup.is-burst {
+  animation: vpnToggleBurst 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @keyframes onboardPaneIn {
   from {
     opacity: 0;
@@ -2678,6 +2866,8 @@ main,
 }
 
 .referral-stat-tile {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2686,15 +2876,126 @@ main,
   background: rgba(9, 9, 11, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-md);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
               border-color 0.22s ease,
               background-color 0.22s ease;
 }
 
+.referral-stat-tile::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16%;
+  bottom: 16%;
+  width: 2px;
+  border-radius: 9999px;
+  background: #ffffff;
+  transform: scaleY(0);
+  opacity: 0;
+  transform-origin: center;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  pointer-events: none;
+}
+
 .referral-stat-tile:hover {
-  transform: translateX(3px);
+  transform: translate3d(5px, 0, 0);
   border-color: rgba(255, 255, 255, 0.26);
   background: rgba(20, 20, 24, 0.92);
+}
+
+.referral-stat-tile:hover::before {
+  transform: scaleY(1);
+  opacity: 1;
+}
+
+/* Interactive Card Hover Overrides (prevent scroll-reveal specificity shadow & stagger delay) */
+.plan-card.is-revealed:hover,
+.feature-card.is-revealed:hover {
+  transform: translate3d(0, -6px, 0);
+  border-color: rgba(255, 255, 255, 0.22);
+  transition-delay: 0s;
+  transition-duration: 0.24s;
+}
+
+.plan-card.featured.is-revealed:hover {
+  transform: translate3d(0, -7px, 0);
+  border-color: rgba(255, 255, 255, 0.38);
+  transition-delay: 0s;
+  transition-duration: 0.24s;
+}
+
+.dedicated-item.is-revealed:hover {
+  transform: translate3d(4px, -2px, 0);
+  transition-delay: 0s;
+  transition-duration: 0.22s;
+}
+
+/* FAQ Accordion Micro-Motion */
+.faq-item.is-revealed:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  transition-delay: 0s;
+}
+
+.faq-body-inner p {
+  opacity: 0.68;
+  transform: translate3d(0, -5px, 0);
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.faq-item.open .faq-body-inner p {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.mobile-nav-link {
+  transition: color var(--transition-fast), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mobile-nav-link:hover {
+  transform: translate3d(4px, 0, 0);
+}
+
+/* Accessibility & Animation Toggle Overrides for Extended Motion */
+body.disable-animations .hero-badge-wrap.is-inview .badge-outline::after,
+body.disable-animations .hero-badge-wrap.is-inview .live-dot::after,
+body.disable-animations .plan-card.featured.is-inview::after,
+body.disable-animations .dedicated-card.is-inview::after,
+body.disable-animations .status-icon-circle.is-success::after,
+body.disable-animations .onboard-pane.active .onboard-steps li,
+body.disable-animations .onboard-mockup.is-burst {
+  animation: none !important;
+}
+
+body.disable-animations .logo-icon,
+body.disable-animations .btn-primary::after,
+body.disable-animations .btn-solid::after,
+body.disable-animations .btn-outline::after,
+body.disable-animations .referral-stat-tile::before,
+body.disable-animations .faq-body-inner p {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-badge-wrap.is-inview .badge-outline::after,
+  .hero-badge-wrap.is-inview .live-dot::after,
+  .plan-card.featured.is-inview::after,
+  .dedicated-card.is-inview::after,
+  .status-icon-circle.is-success::after,
+  .onboard-pane.active .onboard-steps li,
+  .onboard-mockup.is-burst {
+    animation: none !important;
+  }
+
+  .logo-icon,
+  .btn-primary::after,
+  .btn-solid::after,
+  .btn-outline::after,
+  .referral-stat-tile::before,
+  .faq-body-inner p,
+  .stat-val,
+  .mobile-nav-link {
+    transition: none !important;
+  }
 }
 
 .referral-stat-val {
