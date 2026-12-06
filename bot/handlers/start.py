@@ -25,6 +25,8 @@ WELCOME_TEXT = """
 
 Любимые сервисы всегда под рукой.
 
+Наш сайт - <a href="https://veltonvpn.win">Velton</a>
+
 Выбери действие ниже 👇
 """
 
