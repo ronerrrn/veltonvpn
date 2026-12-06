@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="container sub-page-wrap">
-  <div class="sub-page-head">
+  <div class="sub-page-head scroll-reveal">
     <span class="badge badge-outline" style="margin-bottom: 14px;">Личный кабинет</span>
     <h1 class="sub-page-title">Информация о подписке</h1>
     <p style="color: var(--text-secondary); font-size: 0.95rem;">
@@ -75,7 +75,7 @@
 
     <!-- Expiration & Details Grid -->
     <div class="sub-metrics-grid">
-      <div class="sub-metric-tile">
+      <div class="sub-metric-tile scroll-reveal stagger-1">
         <div class="sub-metric-label">Осталось дней</div>
         <div class="sub-metric-val">
           {% if sub_data.days_left is not none %}
@@ -86,12 +86,12 @@
         </div>
       </div>
 
-      <div class="sub-metric-tile">
+      <div class="sub-metric-tile scroll-reveal stagger-2">
         <div class="sub-metric-label">Срок действия до</div>
         <div class="sub-metric-val text">{{ sub_data.expires_at_str }}</div>
       </div>
 
-      <div class="sub-metric-tile">
+      <div class="sub-metric-tile scroll-reveal stagger-3">
         <div class="sub-metric-label">Тариф</div>
         <div class="sub-metric-val text">{{ sub_data.sub.plan_key }}</div>
       </div>

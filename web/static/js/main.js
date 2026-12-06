@@ -69,12 +69,35 @@ function switchTab(tabId) {
 
 function openModal(modalId) {
     const el = document.getElementById(modalId);
-    if (el) el.classList.add('show');
+    if (!el) return;
+    el.classList.add('show');
+    el.setAttribute('aria-hidden', 'false');
 }
 
 function closeModal(modalId) {
     const el = document.getElementById(modalId);
-    if (el) el.classList.remove('show');
+    if (!el) return;
+    el.classList.remove('show');
+    el.setAttribute('aria-hidden', 'true');
+}
+
+function initModalBehaviors() {
+    document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+        backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) {
+                closeModal(backdrop.id);
+            }
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const openModals = document.querySelectorAll('.modal-backdrop.show');
+        if (openModals.length) {
+            const topModal = openModals[openModals.length - 1];
+            closeModal(topModal.id);
+        }
+    });
 }
 
 // ── Admin Actions ───────────────────────────────────────────────────
@@ -327,43 +350,62 @@ async function submitServerRequest(event) {
     }
 }
 
+// ── Motion Preferences Helper ───────────────────────────────────────
+
+function prefersReducedMotion() {
+    return (
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        document.body.classList.contains('disable-animations')
+    );
+}
+
 // ── Scroll Reveal Observer ───────────────────────────────────────────
 
 function initScrollReveal() {
     const revealElements = document.querySelectorAll('.scroll-reveal');
     if (!revealElements.length) return;
 
-    if (!('IntersectionObserver' in window)) {
-        revealElements.forEach(el => el.classList.add('is-revealed'));
+    const settle = (el) => {
+        el.classList.add('is-revealed');
+        setTimeout(() => el.classList.add('is-settled'), 900);
+    };
+
+    if (prefersReducedMotion() || !('IntersectionObserver' in window)) {
+        revealElements.forEach(el => settle(el));
         return;
     }
 
     const observer = new IntersectionObserver((entries, obs) => {
         entries.forEach(entry => {
             if (entry.isIntersecting) {
-                entry.target.classList.add('is-revealed');
+                settle(entry.target);
                 obs.unobserve(entry.target);
             }
         });
     }, {
-        threshold: 0.08,
-        rootMargin: '0px 0px -20px 0px'
+        threshold: 0.06,
+        rootMargin: '0px 0px -24px 0px'
     });
 
+    const vh = window.innerHeight || document.documentElement.clientHeight;
     revealElements.forEach(el => {
         const rect = el.getBoundingClientRect();
-        if (rect.top < window.innerHeight && rect.bottom > 0) {
-            setTimeout(() => el.classList.add('is-revealed'), 80);
+        if (rect.bottom <= 0) {
+            // Elements already scrolled above viewport when loading an anchor
+            settle(el);
+        } else if (rect.top < vh * 0.96) {
+            setTimeout(() => settle(el), 75);
         } else {
             observer.observe(el);
         }
     });
 }
 
-// ── Button Ripple Click Feedback ─────────────────────────────────────
+// ── Button Ripple Click Feedback & Magnetic Pull ─────────────────────
 
 function initRippleEffects() {
     document.addEventListener('click', (e) => {
+        if (prefersReducedMotion()) return;
         const btn = e.target.closest('.btn');
         if (!btn) return;
 
@@ -385,118 +427,322 @@ function initRippleEffects() {
     });
 }
 
-// ── Scroll Progress Bar & Card Spotlight ────────────────────────────
+function initMagneticButtons() {
+    if (prefersReducedMotion()) return;
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 
-function initScrollProgress() {
-    const bar = document.getElementById('scrollProgress');
-    if (!bar) return;
+    const buttons = document.querySelectorAll('.hero-cta .btn, .dedicated-actions .btn');
+    buttons.forEach(btn => {
+        let rafId = null;
+        let tx = 0;
+        let ty = 0;
 
-    const update = () => {
-        const scrollTop = window.scrollY || document.documentElement.scrollTop;
-        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-        const pct = docHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)) : 0;
-        bar.style.width = `${pct}%`;
-    };
+        btn.addEventListener('mousemove', (e) => {
+            const rect = btn.getBoundingClientRect();
+            const relX = (e.clientX - rect.left) / rect.width - 0.5;
+            const relY = (e.clientY - rect.top) / rect.height - 0.5;
+            tx = relX * 5;
+            ty = relY * 4;
+            if (!rafId) {
+                rafId = requestAnimationFrame(() => {
+                    btn.style.transform = `translate3d(${tx.toFixed(2)}px, ${(ty - 2).toFixed(2)}px, 0)`;
+                    rafId = null;
+                });
+            }
+        }, { passive: true });
 
-    window.addEventListener('scroll', update, { passive: true });
-    update();
-}
-
-function initCardSpotlights() {
-    const cards = document.querySelectorAll('.plan-card, .feature-card, .dedicated-card, .sub-box');
-    cards.forEach(card => {
-        card.addEventListener('mousemove', (e) => {
-            const rect = card.getBoundingClientRect();
-            card.style.setProperty('--mouse-x', `${e.clientX - rect.left}px`);
-            card.style.setProperty('--mouse-y', `${e.clientY - rect.top}px`);
+        btn.addEventListener('mouseleave', () => {
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            btn.style.transform = '';
         });
     });
 }
 
-// ── Back to Top Button ──────────────────────────────────────────────
+// ── Unified Scroll Progress, Header State, Back-to-Top Ring & Hero Parallax ──
 
-function initBackToTop() {
-    const btn = document.getElementById('backToTop');
-    if (!btn) return;
+function initScrollSystem() {
+    const bar = document.getElementById('scrollProgress');
+    const backBtn = document.getElementById('backToTop');
+    const ringProgress = document.getElementById('backToTopProgress');
+    const header = document.querySelector('.header');
+    const heroContainer = document.querySelector('.hero > .container');
+    const rootStyle = document.documentElement.style;
+    const CIRCUMFERENCE = 125.66; // 2 * Math.PI * 20
 
-    const toggle = () => {
-        btn.classList.toggle('visible', window.scrollY > 420);
+    let scrollRaf = null;
+
+    const update = () => {
+        scrollRaf = null;
+        const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const ratio = docHeight > 0 ? Math.min(1, Math.max(0, scrollTop / docHeight)) : 0;
+
+        rootStyle.setProperty('--scroll-y', `${scrollTop.toFixed(1)}px`);
+
+        if (bar) {
+            bar.style.width = `${(ratio * 100).toFixed(2)}%`;
+        }
+
+        if (header) {
+            header.classList.toggle('scrolled', scrollTop > 24);
+        }
+
+        if (backBtn) {
+            backBtn.classList.toggle('visible', scrollTop > 380);
+        }
+
+        if (ringProgress) {
+            const offset = CIRCUMFERENCE * (1 - ratio);
+            ringProgress.style.strokeDashoffset = offset.toFixed(2);
+        }
+
+        if (heroContainer && !prefersReducedMotion()) {
+            const heroShift = Math.min(46, scrollTop * 0.12);
+            const heroOpacity = Math.max(0.15, 1 - scrollTop / 520);
+            heroContainer.style.setProperty('--hero-parallax-y', `${heroShift.toFixed(1)}px`);
+            heroContainer.style.setProperty('--hero-parallax-opacity', heroOpacity.toFixed(3));
+        } else if (heroContainer) {
+            heroContainer.style.removeProperty('--hero-parallax-y');
+            heroContainer.style.removeProperty('--hero-parallax-opacity');
+        }
     };
 
-    window.addEventListener('scroll', toggle, { passive: true });
-    toggle();
+    const onScroll = () => {
+        if (!scrollRaf) {
+            scrollRaf = requestAnimationFrame(update);
+        }
+    };
 
-    btn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    update();
+
+    if (backBtn) {
+        backBtn.addEventListener('click', () => {
+            window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        });
+    }
+}
+
+function initCardSpotlights() {
+    if (!window.matchMedia('(hover: hover)').matches) return;
+
+    const cards = document.querySelectorAll(
+        '.plan-card, .feature-card, .dedicated-card, .dedicated-item, .onboard-card, .referral-card, .referral-stat-tile, .lookup-card, .faq-item, .sub-box'
+    );
+
+    cards.forEach(card => {
+        if (!card.querySelector(':scope > .card-border-glow')) {
+            const glow = document.createElement('span');
+            glow.className = 'card-border-glow';
+            glow.setAttribute('aria-hidden', 'true');
+            card.appendChild(glow);
+        }
+
+        let rafId = null;
+        let lastX = 0;
+        let lastY = 0;
+
+        card.addEventListener('mousemove', (e) => {
+            const rect = card.getBoundingClientRect();
+            lastX = e.clientX - rect.left;
+            lastY = e.clientY - rect.top;
+            if (!rafId) {
+                rafId = requestAnimationFrame(() => {
+                    card.style.setProperty('--mouse-x', `${lastX.toFixed(1)}px`);
+                    card.style.setProperty('--mouse-y', `${lastY.toFixed(1)}px`);
+                    rafId = null;
+                });
+            }
+        }, { passive: true });
     });
 }
 
-// ── Active Nav Link Scroll-Spy ──────────────────────────────────────
+// ── Active Nav Link Scroll-Spy & Sliding Indicator ──────────────────
 
 function initNavScrollSpy() {
-    const links = Array.from(document.querySelectorAll('.nav-links .nav-link[href^="/#"]'));
-    if (!links.length) return;
+    const navLinksWrap = document.querySelector('.nav-links');
+    const allNavLinks = Array.from(document.querySelectorAll('.nav-links .nav-link'));
+    const sectionLinks = allNavLinks.filter(l => (l.getAttribute('href') || '').startsWith('/#'));
+    if (!navLinksWrap || !allNavLinks.length) return;
 
-    const sections = links
+    const indicator = document.createElement('span');
+    indicator.className = 'nav-sliding-line';
+    indicator.setAttribute('aria-hidden', 'true');
+    navLinksWrap.appendChild(indicator);
+    navLinksWrap.classList.add('has-sliding-line');
+
+    let activeLink = allNavLinks.find(l => l.getAttribute('href') === window.location.pathname) || null;
+    if (activeLink) activeLink.classList.add('active');
+    let hoveredLink = null;
+
+    const positionLine = (target) => {
+        if (!target) {
+            indicator.classList.remove('visible');
+            return;
+        }
+        const wrapRect = navLinksWrap.getBoundingClientRect();
+        const linkRect = target.getBoundingClientRect();
+        if (linkRect.width === 0) {
+            indicator.classList.remove('visible');
+            return;
+        }
+        const left = linkRect.left - wrapRect.left;
+        indicator.style.width = `${linkRect.width.toFixed(1)}px`;
+        indicator.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0)`;
+        indicator.classList.add('visible');
+    };
+
+    allNavLinks.forEach(link => {
+        link.addEventListener('mouseenter', () => {
+            hoveredLink = link;
+            positionLine(link);
+        });
+    });
+
+    navLinksWrap.addEventListener('mouseleave', () => {
+        hoveredLink = null;
+        positionLine(activeLink);
+    });
+
+    const sections = sectionLinks
         .map(link => {
             const id = link.getAttribute('href').replace('/#', '');
             return { link, el: document.getElementById(id) };
         })
         .filter(item => item.el);
 
-    if (!sections.length) return;
-
-    const update = () => {
-        const scrollPos = window.scrollY + 140;
+    const updateSpy = () => {
+        if (!sections.length) {
+            positionLine(hoveredLink || activeLink);
+            return;
+        }
+        const scrollPos = window.scrollY + 150;
         let current = null;
         for (const item of sections) {
             if (item.el.offsetTop <= scrollPos) {
                 current = item;
             }
         }
+        activeLink = current ? current.link : null;
         sections.forEach(item => {
             item.link.classList.toggle('active', item === current);
         });
+        if (!hoveredLink) {
+            positionLine(activeLink);
+        }
     };
 
-    window.addEventListener('scroll', update, { passive: true });
-    update();
+    window.addEventListener('scroll', updateSpy, { passive: true });
+    window.addEventListener('resize', () => positionLine(hoveredLink || activeLink), { passive: true });
+    if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => positionLine(hoveredLink || activeLink));
+    }
+    updateSpy();
 }
 
 // ── Hero Stats Count-Up ─────────────────────────────────────────────
 
 function initHeroStatCountUp() {
     const vals = document.querySelectorAll('.hero-stats .stat-val');
-    if (!vals.length) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!vals.length || prefersReducedMotion()) return;
 
+    const specs = [];
     vals.forEach(el => {
         const raw = el.textContent.trim();
         const match = raw.match(/^(\d+(?:\.\d+)?)(.*)$/);
         if (!match) return;
-
         const target = parseFloat(match[1]);
         if (target === 0) return;
 
-        const suffix = match[2];
-        const decimals = (match[1].split('.')[1] || '').length;
-        const duration = 750;
+        specs.push({
+            el,
+            raw,
+            target,
+            suffix: match[2],
+            decimals: (match[1].split('.')[1] || '').length
+        });
+    });
+
+    if (!specs.length) return;
+
+    // Sync start with .hero-stats reveal animation delay (0.36s)
+    setTimeout(() => {
+        const duration = 900;
         const start = performance.now();
 
         const tick = (now) => {
             const progress = Math.min(1, (now - start) / duration);
-            const eased = 1 - Math.pow(1 - progress, 3);
-            const current = (target * eased).toFixed(decimals);
-            el.textContent = `${current}${suffix}`;
+            const eased = 1 - Math.pow(1 - progress, 3.2);
+
+            for (const s of specs) {
+                const current = (s.target * eased).toFixed(s.decimals);
+                s.el.textContent = `${current}${s.suffix}`;
+            }
+
             if (progress < 1) {
                 requestAnimationFrame(tick);
             } else {
-                el.textContent = raw;
+                for (const s of specs) {
+                    s.el.textContent = s.raw;
+                }
             }
         };
 
         requestAnimationFrame(tick);
+    }, 320);
+}
+
+// ── Sliding Pill Tabs Helper ────────────────────────────────────────
+
+function positionSlidingPill(container) {
+    if (!container) return;
+    const pill = container.querySelector(':scope > .sliding-pill');
+    const active = container.querySelector('.active');
+    if (!pill || !active) return;
+
+    const x = active.offsetLeft;
+    const y = active.offsetTop;
+    const w = active.offsetWidth;
+    const h = active.offsetHeight;
+
+    if (w === 0 || h === 0) return;
+
+    pill.style.setProperty('--pill-x', `${x}px`);
+    pill.style.setProperty('--pill-y', `${y}px`);
+    pill.style.setProperty('--pill-w', `${w}px`);
+    pill.style.setProperty('--pill-h', `${h}px`);
+
+    if (!pill.classList.contains('ready')) {
+        requestAnimationFrame(() => pill.classList.add('ready'));
+    }
+}
+
+function initSlidingTabs() {
+    const containers = document.querySelectorAll('.currency-switch, .onboard-tabs');
+    containers.forEach(container => {
+        if (!container.querySelector(':scope > .sliding-pill')) {
+            const pill = document.createElement('span');
+            pill.className = 'sliding-pill';
+            pill.setAttribute('aria-hidden', 'true');
+            container.prepend(pill);
+            container.classList.add('has-sliding-pill');
+        }
+        positionSlidingPill(container);
     });
+
+    window.addEventListener('resize', () => {
+        containers.forEach(positionSlidingPill);
+    }, { passive: true });
+
+    if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+            containers.forEach(positionSlidingPill);
+        });
+    }
 }
 
 // ── Tariff Currency Switcher ────────────────────────────────────────
@@ -506,9 +752,35 @@ function setTariffCurrency(currency) {
         btn.classList.toggle('active', btn.dataset.currency === currency);
     });
 
+    const switchWrap = document.querySelector('.currency-switch');
+    if (switchWrap) positionSlidingPill(switchWrap);
+
+    const reduced = prefersReducedMotion();
     document.querySelectorAll('.plan-price[data-rub]').forEach(el => {
         const value = el.dataset[currency];
-        if (value) el.textContent = value;
+        if (!value) return;
+
+        if (el._swapTimer) {
+            clearTimeout(el._swapTimer);
+            el._swapTimer = null;
+        }
+
+        if (reduced) {
+            el.classList.remove('is-swapping', 'is-entering');
+            el.textContent = value;
+            return;
+        }
+
+        if (el.textContent.trim() === value && !el.classList.contains('is-swapping')) return;
+
+        el.classList.remove('is-entering');
+        el.classList.add('is-swapping');
+        el._swapTimer = setTimeout(() => {
+            el.textContent = value;
+            el.classList.remove('is-swapping');
+            el.classList.add('is-entering');
+            el._swapTimer = null;
+        }, 140);
     });
 }
 
@@ -522,38 +794,49 @@ function toggleFaq(triggerBtn) {
     triggerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 }
 
-// ── Ambient Monochrome Background (Cursor Glow + Drifting Nodes) ────
+// ── Ambient Monochrome Background (Network Mesh + Packet Routing + Parallax) ──
 
 function initAmbientBackground() {
+    const ambient = document.querySelector('.bg-ambient');
     const glow = document.getElementById('bgCursorGlow');
     const canvas = document.getElementById('ambientBgCanvas');
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    if (prefersReducedMotion()) return;
+
+    const finePointer = window.matchMedia('(pointer: fine)').matches;
     let mouseX = -999;
     let mouseY = -999;
     let glowX = -999;
     let glowY = -999;
+    let prevGlowX = -999;
+    let prevGlowY = -999;
     let hasMoved = false;
 
-    if (glow && !reducedMotion && window.matchMedia('(pointer: fine)').matches) {
+    if (finePointer) {
         window.addEventListener('mousemove', (e) => {
             mouseX = e.clientX;
             mouseY = e.clientY;
             if (!hasMoved) {
                 glowX = mouseX;
                 glowY = mouseY;
+                prevGlowX = mouseX;
+                prevGlowY = mouseY;
                 hasMoved = true;
-                glow.classList.add('active');
+                if (glow) glow.classList.add('active');
             }
         }, { passive: true });
 
         document.addEventListener('mouseleave', () => {
-            glow.classList.remove('active');
+            if (glow) glow.classList.remove('active');
             hasMoved = false;
+            if (ambient) {
+                ambient.style.setProperty('--pointer-nx', '0');
+                ambient.style.setProperty('--pointer-ny', '0');
+            }
         });
     }
 
-    if (!canvas || reducedMotion) return;
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -562,131 +845,219 @@ function initAmbientBackground() {
     let particles = [];
     let rings = [];
     let sparks = [];
+    let packets = [];
     let lastScrollY = window.scrollY || 0;
-    let scrollDelta = 0;
-    const COUNT = 54;
+    let scrollVelocity = 0;
+
+    const getParticleCount = () => {
+        const area = Math.max(1, width * height);
+        return Math.min(72, Math.max(36, Math.floor(area / 21500)));
+    };
+
+    const spawnPacket = (originParticle = null) => {
+        if (particles.length < 2) return;
+        const a = originParticle || particles[Math.floor(Math.random() * particles.length)];
+        let best = null;
+        let bestDist = Infinity;
+
+        for (let i = 0; i < particles.length; i++) {
+            const b = particles[i];
+            if (b === a) continue;
+            const d = Math.hypot(a.x - b.x, a.y - b.y);
+            if (d > 42 && d < 170 && d < bestDist) {
+                bestDist = d;
+                best = b;
+            }
+        }
+
+        if (best) {
+            packets.push({
+                a,
+                b: best,
+                progress: 0,
+                speed: 0.95 + Math.random() * 0.75
+            });
+        }
+    };
 
     window.addEventListener('pointerdown', (e) => {
         const cx = e.clientX;
         const cy = e.clientY;
         const now = performance.now();
 
-        // Dual eased monochrome shockwave rings
         rings.push({
             x: cx,
             y: cy,
             start: now,
-            duration: 580,
+            duration: 620,
             startR: 4,
-            maxR: 72,
-            startAlpha: 0.42,
-            lineWidth: 1.2,
+            maxR: 84,
+            startAlpha: 0.45,
+            lineWidth: 1.25
         });
         rings.push({
             x: cx,
             y: cy,
-            start: now + 85,
-            duration: 720,
+            start: now + 90,
+            duration: 780,
             startR: 6,
-            maxR: 104,
+            maxR: 122,
             startAlpha: 0.22,
-            lineWidth: 0.75,
+            lineWidth: 0.75
         });
 
-        // Subtle monochrome micro-sparks radiating from click point
-        const sparkCount = 9;
+        const sparkCount = 10;
         for (let i = 0; i < sparkCount; i++) {
             const angle = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.45;
-            const speed = 1.4 + Math.random() * 1.9;
+            const speed = 90 + Math.random() * 115; // px/sec
             sparks.push({
                 x: cx,
                 y: cy,
                 vx: Math.cos(angle) * speed,
                 vy: Math.sin(angle) * speed,
-                r: 0.8 + Math.random() * 0.9,
-                alpha: 0.65 + Math.random() * 0.25,
-                decay: 0.925,
+                r: 0.8 + Math.random() * 1.0,
+                alpha: 0.7 + Math.random() * 0.25
             });
         }
 
-        // Physical shockwave push on nearby ambient particles
+        // Velocity shockwave push & signal packet burst on nearby nodes
+        let nearest = null;
+        let nearestDist = Infinity;
         for (const p of particles) {
             const dx = p.x - cx;
             const dy = p.y - cy;
             const dist = Math.hypot(dx, dy);
-            if (dist > 0 && dist < 165) {
-                const force = (1 - dist / 165) * 2.4;
-                p.x += (dx / dist) * force * 4;
-                p.y += (dy / dist) * force * 4;
+            if (dist < nearestDist) {
+                nearestDist = dist;
+                nearest = p;
             }
+            if (dist > 0 && dist < 175) {
+                const force = (1 - dist / 175) * 125;
+                p.vx += (dx / dist) * force;
+                p.vy += (dy / dist) * force;
+            }
+        }
+        if (nearest) {
+            spawnPacket(nearest);
         }
     }, { passive: true });
 
     window.addEventListener('scroll', () => {
         const currentY = window.scrollY || 0;
-        scrollDelta += (currentY - lastScrollY) * 0.22;
+        scrollVelocity += (currentY - lastScrollY) * 0.55;
         lastScrollY = currentY;
     }, { passive: true });
 
+    const createParticles = () => {
+        const count = getParticleCount();
+        particles = Array.from({ length: count }, () => {
+            const depth = 0.45 + Math.random() * 1.2;
+            const baseVx = (Math.random() - 0.5) * 11;
+            const baseVy = (-6 - Math.random() * 12) * (0.65 + depth * 0.35);
+            return {
+                x: Math.random() * width,
+                y: Math.random() * height,
+                r: 0.7 + depth * 0.82,
+                depth,
+                baseVx,
+                baseVy,
+                vx: baseVx,
+                vy: baseVy,
+                alpha: 0.16 + depth * 0.18 + Math.random() * 0.12,
+                phase: Math.random() * Math.PI * 2
+            };
+        });
+    };
+
     const resize = () => {
+        const prevW = width || window.innerWidth;
+        const prevH = height || window.innerHeight;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         width = window.innerWidth;
         height = window.innerHeight;
         canvas.width = Math.floor(width * dpr);
         canvas.height = Math.floor(height * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
 
-    const createParticles = () => {
-        particles = Array.from({ length: COUNT }, () => {
-            const depth = 0.5 + Math.random() * 1.1;
-            return {
-                x: Math.random() * width,
-                y: Math.random() * height,
-                r: 0.65 + depth * 0.75,
-                depth,
-                vx: (Math.random() - 0.5) * 0.18,
-                vy: -0.10 - Math.random() * 0.20,
-                alpha: 0.12 + Math.random() * 0.26,
-                phase: Math.random() * Math.PI * 2,
-            };
-        });
+        if (particles.length && prevW > 0 && prevH > 0) {
+            const sx = width / prevW;
+            const sy = height / prevH;
+            for (const p of particles) {
+                p.x *= sx;
+                p.y *= sy;
+            }
+        } else {
+            createParticles();
+        }
     };
 
     resize();
-    createParticles();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', resize, { passive: true });
 
-    let lastRingTime = performance.now();
+    let lastTime = performance.now();
+    let lastRingTime = lastTime;
+    let lastPacketTime = lastTime;
+    let rafId = null;
 
     const frame = (now) => {
-        if (hasMoved && glow) {
-            glowX += (mouseX - glowX) * 0.16;
-            glowY += (mouseY - glowY) * 0.16;
-            glow.style.transform = `translate3d(${glowX - 100}px, ${glowY - 100}px, 0)`;
+        if (document.hidden) {
+            rafId = null;
+            return;
+        }
+
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+
+        if (hasMoved) {
+            const lerp = 1 - Math.exp(-10 * dt);
+            glowX += (mouseX - glowX) * lerp;
+            glowY += (mouseY - glowY) * lerp;
+
+            const pointerSpeed = Math.min(1, Math.hypot(glowX - prevGlowX, glowY - prevGlowY) / 28);
+            prevGlowX = glowX;
+            prevGlowY = glowY;
+
+            if (glow) {
+                const scale = 1 + pointerSpeed * 0.14;
+                glow.style.transform = `translate3d(${(glowX - 220).toFixed(1)}px, ${(glowY - 220).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+            }
+
+            if (ambient) {
+                const nx = width > 0 ? (glowX / width - 0.5) * 2 : 0;
+                const ny = height > 0 ? (glowY / height - 0.5) * 2 : 0;
+                ambient.style.setProperty('--pointer-nx', nx.toFixed(3));
+                ambient.style.setProperty('--pointer-ny', ny.toFixed(3));
+            }
         }
 
         ctx.clearRect(0, 0, width, height);
 
-        const scrollShift = scrollDelta;
-        scrollDelta *= 0.85;
+        const scrollStep = scrollVelocity * dt * 2.2;
+        scrollVelocity *= Math.exp(-8 * dt);
 
-        // Emit an occasional subtle server-ping ring from a random node
-        if (now - lastRingTime > 2400 && particles.length) {
+        // Emit subtle ambient ping ring
+        if (now - lastRingTime > 2200 && particles.length) {
             const src = particles[Math.floor(Math.random() * particles.length)];
             rings.push({
                 x: src.x,
                 y: src.y,
                 start: now,
-                duration: 900,
+                duration: 950,
                 startR: 2,
-                maxR: 36,
-                startAlpha: 0.24,
-                lineWidth: 0.8,
+                maxR: 38,
+                startAlpha: 0.28,
+                lineWidth: 0.8
             });
             lastRingTime = now;
         }
 
+        // Periodically route encrypted packet pulses between mesh nodes
+        if (now - lastPacketTime > 950 && packets.length < 7) {
+            spawnPacket();
+            lastPacketTime = now;
+        }
+
+        // Draw rings
         for (let i = rings.length - 1; i >= 0; i--) {
             const ring = rings[i];
             const elapsed = now - ring.start;
@@ -710,13 +1081,15 @@ function initAmbientBackground() {
             ctx.stroke();
         }
 
+        // Draw click sparks
+        const sparkDamp = Math.exp(-5 * dt);
         for (let i = sparks.length - 1; i >= 0; i--) {
             const s = sparks[i];
-            s.x += s.vx;
-            s.y += s.vy;
-            s.vx *= 0.94;
-            s.vy *= 0.94;
-            s.alpha *= s.decay;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.vx *= sparkDamp;
+            s.vy *= sparkDamp;
+            s.alpha *= Math.exp(-4.2 * dt);
             if (s.alpha < 0.02) {
                 sparks.splice(i, 1);
                 continue;
@@ -727,55 +1100,75 @@ function initAmbientBackground() {
             ctx.fill();
         }
 
-        for (const p of particles) {
-            p.x += p.vx;
-            p.y += p.vy - scrollShift * p.depth * 0.35;
-            p.phase += 0.015;
+        // Update & draw nodes
+        const velRelax = 1 - Math.exp(-2.8 * dt);
+        const scrollStreak = Math.min(18, Math.abs(scrollVelocity) * 0.06);
 
-            if (p.y < -12) p.y = height + 12;
-            if (p.y > height + 12) p.y = -12;
-            if (p.x < -12) p.x = width + 12;
-            if (p.x > width + 12) p.x = -12;
+        for (const p of particles) {
+            // Smoothly relax velocity back to base drift
+            p.vx += (p.baseVx - p.vx) * velRelax;
+            p.vy += (p.baseVy - p.vy) * velRelax;
+
+            p.x += p.vx * dt;
+            p.y += p.vy * dt - scrollStep * p.depth * 0.45;
+            p.phase += 0.9 * dt;
+
+            if (p.y < -16) p.y = height + 16;
+            if (p.y > height + 16) p.y = -16;
+            if (p.x < -16) p.x = width + 16;
+            if (p.x > width + 16) p.x = -16;
 
             let boost = 0;
             if (hasMoved) {
-                const dx = p.x - mouseX;
-                const dy = p.y - mouseY;
+                const dx = p.x - glowX;
+                const dy = p.y - glowY;
                 const dist = Math.hypot(dx, dy);
-                if (dist < 110) {
-                    boost = (1 - dist / 110) * 0.65;
-                    p.x += (dx / (dist || 1)) * 0.35;
-                    p.y += (dy / (dist || 1)) * 0.35;
+                if (dist < 135) {
+                    const strength = 1 - dist / 135;
+                    boost = strength * 0.65;
+                    p.vx += (dx / (dist || 1)) * strength * 48 * dt;
+                    p.vy += (dy / (dist || 1)) * strength * 48 * dt;
                 }
             }
 
-            const pulse = 0.75 + 0.25 * Math.sin(p.phase);
-            const a = Math.min(0.92, p.alpha * pulse + boost);
-            if (p.depth > 1.25 || boost > 0.2) {
-                ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.16).toFixed(3)})`;
+            const pulse = 0.72 + 0.28 * Math.sin(p.phase);
+            const a = Math.min(0.95, p.alpha * pulse + boost);
+
+            if (p.depth > 1.15 || boost > 0.18) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${(a * 0.18).toFixed(3)})`;
                 ctx.beginPath();
-                ctx.arc(p.x, p.y, p.r * 2.8, 0, Math.PI * 2);
+                ctx.arc(p.x, p.y, p.r * 3.1, 0, Math.PI * 2);
                 ctx.fill();
             }
+
             ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-            ctx.fill();
+            if (scrollStreak > 1.8 && p.depth > 0.9) {
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y - scrollStreak * 0.5 * p.depth);
+                ctx.lineTo(p.x, p.y + scrollStreak * 0.5 * p.depth);
+                ctx.strokeStyle = `rgba(255, 255, 255, ${(a * 0.55).toFixed(3)})`;
+                ctx.lineWidth = p.r * 1.1;
+                ctx.stroke();
+            } else {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
 
-        // Draw faint ambient links + brighter constellation links near the cursor
-        ctx.lineWidth = 0.65;
+        // Ambient & cursor constellation links
+        ctx.lineWidth = 0.7;
         for (let i = 0; i < particles.length; i++) {
             const a = particles[i];
-            const dMouseA = hasMoved ? Math.hypot(a.x - mouseX, a.y - mouseY) : Infinity;
-            const nearCursor = dMouseA < 120;
+            const dMouseA = hasMoved ? Math.hypot(a.x - glowX, a.y - glowY) : Infinity;
+            const nearCursor = dMouseA < 155;
 
             for (let j = i + 1; j < particles.length; j++) {
                 const b = particles[j];
                 const dAB = Math.hypot(a.x - b.x, a.y - b.y);
-                if (nearCursor && dAB < 105) {
-                    const proximity = (1 - dMouseA / 120) * (1 - dAB / 105);
-                    const lineAlpha = proximity * 0.34;
+                if (nearCursor && dAB < 130) {
+                    const proximity = (1 - dMouseA / 155) * (1 - dAB / 130);
+                    const lineAlpha = proximity * 0.36;
                     if (lineAlpha > 0.01) {
                         ctx.strokeStyle = `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`;
                         ctx.beginPath();
@@ -783,8 +1176,8 @@ function initAmbientBackground() {
                         ctx.lineTo(b.x, b.y);
                         ctx.stroke();
                     }
-                } else if (dAB < 82) {
-                    const ambientAlpha = (1 - dAB / 82) * 0.045;
+                } else if (dAB < 96) {
+                    const ambientAlpha = (1 - dAB / 96) * 0.065;
                     ctx.strokeStyle = `rgba(255, 255, 255, ${ambientAlpha.toFixed(3)})`;
                     ctx.beginPath();
                     ctx.moveTo(a.x, a.y);
@@ -794,10 +1187,66 @@ function initAmbientBackground() {
             }
         }
 
-        requestAnimationFrame(frame);
+        // Draw encrypted packet pulses traveling along mesh links
+        for (let i = packets.length - 1; i >= 0; i--) {
+            const pkt = packets[i];
+            pkt.progress += pkt.speed * dt;
+            if (pkt.progress >= 1) {
+                packets.splice(i, 1);
+                continue;
+            }
+
+            const { a, b, progress } = pkt;
+            const dist = Math.hypot(b.x - a.x, b.y - a.y);
+            if (dist > 240) {
+                packets.splice(i, 1);
+                continue;
+            }
+
+            const px = a.x + (b.x - a.x) * progress;
+            const py = a.y + (b.y - a.y) * progress;
+            const tailP = Math.max(0, progress - 0.24);
+            const tx = a.x + (b.x - a.x) * tailP;
+            const ty = a.y + (b.y - a.y) * tailP;
+            const fade = Math.sin(progress * Math.PI);
+
+            // Faint carrier line
+            ctx.strokeStyle = `rgba(255, 255, 255, ${(fade * 0.14).toFixed(3)})`;
+            ctx.lineWidth = 0.65;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+
+            // Glowing packet trail
+            const grad = ctx.createLinearGradient(tx, ty, px, py);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+            grad.addColorStop(1, `rgba(255, 255, 255, ${(fade * 0.72).toFixed(3)})`);
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(tx, ty);
+            ctx.lineTo(px, py);
+            ctx.stroke();
+
+            // Packet head node
+            ctx.fillStyle = `rgba(255, 255, 255, ${(fade * 0.92).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, 1.6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        rafId = requestAnimationFrame(frame);
     };
 
-    requestAnimationFrame(frame);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !rafId) {
+            lastTime = performance.now();
+            rafId = requestAnimationFrame(frame);
+        }
+    });
+
+    rafId = requestAnimationFrame(frame);
 }
 
 // ── Mobile Navigation Drawer ────────────────────────────────────────
@@ -822,6 +1271,19 @@ function initMobileMenu() {
     nav.querySelectorAll('.mobile-nav-link').forEach(link => {
         link.addEventListener('click', close);
     });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && nav.classList.contains('open')) {
+            close();
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!nav.classList.contains('open')) return;
+        if (!nav.contains(e.target) && !btn.contains(e.target)) {
+            close();
+        }
+    });
 }
 
 // ── Interactive Onboarding Wizard & OS Detection ────────────────────
@@ -840,6 +1302,8 @@ function selectOnboardOs(os) {
     document.querySelectorAll('.onboard-pane[data-os-pane]').forEach(pane => {
         pane.classList.toggle('active', pane.dataset.osPane === os);
     });
+    const tabsWrap = document.querySelector('.onboard-tabs');
+    if (tabsWrap) positionSlidingPill(tabsWrap);
 }
 
 function toggleMockupPower() {
@@ -852,6 +1316,13 @@ function toggleMockupPower() {
     btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
     mockup.classList.toggle('is-on', isOn);
     captionText.textContent = isOn ? 'Защита активна' : 'Отключено';
+
+    if (!prefersReducedMotion()) {
+        mockup.classList.remove('is-burst');
+        void mockup.offsetWidth;
+        mockup.classList.add('is-burst');
+        setTimeout(() => mockup.classList.remove('is-burst'), 580);
+    }
 }
 
 function initOsDetection() {
@@ -871,7 +1342,6 @@ function initOsDetection() {
     }
 
     if (!detected) return;
-    selectOnboardOs(detected);
     tabs.forEach(tab => {
         if (tab.dataset.os === detected && !tab.querySelector('.onboard-os-tag')) {
             const tag = document.createElement('span');
@@ -880,18 +1350,21 @@ function initOsDetection() {
             tab.appendChild(tag);
         }
     });
+    selectOnboardOs(detected);
 }
 
 // Initialize on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
+    initModalBehaviors();
     initScrollReveal();
     initRippleEffects();
-    initScrollProgress();
+    initMagneticButtons();
+    initScrollSystem();
     initCardSpotlights();
-    initBackToTop();
     initNavScrollSpy();
     initHeroStatCountUp();
     initAmbientBackground();
     initMobileMenu();
     initOsDetection();
+    initSlidingTabs();
 });
