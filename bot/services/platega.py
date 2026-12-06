@@ -370,6 +370,23 @@ def parse_payment_id(payload: str) -> Optional[int]:
         return None
 
 
+def amount_covers_payment(paid: Any, expected: Any) -> bool:
+    """Check that the received amount covers the order.
+
+    Platega charges its SBP fee on top of the order amount and reports the
+    gross amount in both the transaction and the callback (for example, 5.40
+    for a 5.00 order). An exact match would therefore reject every real SBP
+    payment, so overpayment is accepted and only underpayment is treated as
+    suspicious. One kopeck of slack absorbs provider/float rounding.
+    """
+    try:
+        paid_value = float(paid)
+        expected_value = float(expected)
+    except (TypeError, ValueError):
+        return False
+    return paid_value + 0.01 >= expected_value
+
+
 def transaction_matches_payment(payment: Any, data: Dict[str, Any]) -> bool:
     """Check that a transaction fetched by id really belongs to this payment.
 
@@ -390,12 +407,11 @@ def transaction_matches_payment(payment: Any, data: Dict[str, Any]) -> bool:
             amount = details.get("amount")
         if not currency:
             currency = details.get("currency")
+    if amount is None:
+        amount = data.get("paidAmount")
 
     if amount is not None:
-        try:
-            if abs(float(amount) - float(payment.amount)) >= 0.01:
-                return False
-        except (TypeError, ValueError):
+        if not amount_covers_payment(amount, payment.amount):
             return False
 
     if currency and str(currency).upper() != payment.currency.upper():

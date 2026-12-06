@@ -7,7 +7,12 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from loguru import logger
 
 from bot.database import crud
-from bot.services.platega import PlategaError, parse_payment_id, platega
+from bot.services.platega import (
+    PlategaError,
+    amount_covers_payment,
+    parse_payment_id,
+    platega,
+)
 from bot.utils.notify import notify_admins
 
 router = APIRouter(prefix="/api/payments/platega", tags=["platega"])
@@ -96,13 +101,12 @@ async def platega_callback(
         amount = data.get("amount")
         if amount is None and isinstance(details, dict):
             amount = details.get("amount")
+        if amount is None:
+            amount = data.get("paidAmount")
         currency = str(data.get("currency") or "").upper()
         if not currency and isinstance(details, dict):
             currency = str(details.get("currency") or "").upper()
-        try:
-            amount_matches = amount is not None and abs(float(amount) - float(payment.amount)) < 0.01
-        except (TypeError, ValueError):
-            amount_matches = False
+        amount_matches = amount is not None and amount_covers_payment(amount, payment.amount)
 
         if not amount_matches or (currency and currency != payment.currency.upper()):
             logger.error(
@@ -110,7 +114,7 @@ async def platega_callback(
                 f"callback {amount} {currency}, expected {payment.amount} {payment.currency}"
             )
             await notify_admins(
-                "⚠️ <b>Platega: несовпадение суммы</b>\n\n"
+                "⚠️ <b>Platega: недоплата по платежу</b>\n\n"
                 f"Платёж: <code>#{payment.id}</code>\n"
                 f"Telegram ID: <code>{payment.telegram_id}</code>\n"
                 f"Ожидалось: {payment.amount:.0f} {payment.currency}\n"
