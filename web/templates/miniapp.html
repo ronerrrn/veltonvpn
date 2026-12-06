@@ -970,12 +970,12 @@
         return { name: 'iOS', url: 'https://apps.apple.com/app/happ-proxy-utility/id6504287215' };
       }
       if (/Android/i.test(ua)) {
-        return { name: 'Android', url: 'https://play.google.com/store/apps/details?id=com.happproxy.app' };
+        return { name: 'Android', url: 'https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk' };
       }
       if (/Macintosh|Mac OS X/i.test(ua)) {
         return { name: 'macOS', url: 'https://apps.apple.com/app/happ-proxy-utility/id6504287215' };
       }
-      return { name: 'Windows', url: 'https://github.com/niceLemonGuy/Happ/releases/latest/download/Happ-setup.exe' };
+      return { name: 'Windows', url: 'https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe' };
     }
 
     const userOS = detectOS();

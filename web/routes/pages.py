@@ -1,6 +1,8 @@
 """VelTon VPN — Page routes (HTML views)."""
 
 from datetime import datetime, timezone
+import hashlib
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional
 from fastapi import APIRouter, Form, HTTPException, Request, Response, status
@@ -25,22 +27,51 @@ from web.auth import (
 
 router = APIRouter(tags=["pages"])
 
+_TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "templates"
+_HOME_CACHE: Optional[tuple[tuple[float, float, str, str], str, str]] = None
+
+
+def _template_mtime(name: str) -> float:
+    try:
+        return (_TEMPLATES_DIR / name).stat().st_mtime
+    except OSError:
+        return 0.0
+
 
 @router.get("/", response_class=HTMLResponse)
 async def home_page(request: Request):
-    """Main landing page."""
-    templates = request.app.state.templates
-    return templates.TemplateResponse(
-        request=request,
-        name="index.html",
-        context={
-            "plans": PLANS,
-            "channel_url": settings.channel_url,
-            "support_url": settings.support_chat_url,
-            "bot_username": "VelTonVPN_bot",
-            "is_admin": bool(get_current_admin(request)),
-        },
+    """Main landing page (with cached HTML render & ETag support)."""
+    global _HOME_CACHE
+
+    cache_key = (
+        _template_mtime("base.html"),
+        _template_mtime("index.html"),
+        settings.channel_url,
+        settings.support_chat_url,
     )
+    if _HOME_CACHE and _HOME_CACHE[0] == cache_key:
+        html_body, etag = _HOME_CACHE[1], _HOME_CACHE[2]
+    else:
+        templates = request.app.state.templates
+        template = templates.get_template("index.html")
+        html_body = template.render(
+            request=request,
+            plans=PLANS,
+            channel_url=settings.channel_url,
+            support_url=settings.support_chat_url,
+            bot_username="VelTonVPN_bot",
+            is_admin=bool(get_current_admin(request)),
+        )
+        etag = f'"{hashlib.sha256(html_body.encode("utf-8")).hexdigest()[:16]}"'
+        _HOME_CACHE = (cache_key, html_body, etag)
+
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "public, max-age=60",
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return HTMLResponse(content=html_body, headers=headers)
 @router.get("/app", response_class=HTMLResponse)
 async def miniapp_page(request: Request):
     """Telegram Mini App page."""

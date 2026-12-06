@@ -392,7 +392,7 @@ USE_SITE_SUBSCRIPTION=true</pre>
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
       <div>
         <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 4px;">Заявки на аренду персональных серверов</h3>
-        <p style="color: var(--text-secondary); font-size: 0.88rem;">Клиенты, желающие получить личный VPN сервер от 300 ₽/мес</p>
+        <p style="color: var(--text-secondary); font-size: 0.88rem;">Клиенты, желающие получить личный VPN сервер от 399 ₽ / мес</p>
       </div>
       <input 
         type="text" 
@@ -404,8 +404,8 @@ USE_SITE_SUBSCRIPTION=true</pre>
       >
     </div>
 
-    <div class="table-wrap">
-      <table class="admin-table" id="requestsTable">
+    <div class="table-responsive">
+      <table class="table" id="requestsTable">
         <thead>
           <tr>
             <th>ID</th>
@@ -552,4 +552,8 @@ USE_SITE_SUBSCRIPTION=true</pre>
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/admin.js?v=1.0" defer></script>
 {% endblock %}

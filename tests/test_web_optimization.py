@@ -1,4 +1,4 @@
-"""Tests for web optimization features (compression, caching, DB queries, asset loading)."""
+"""Tests for web optimization features (compression, caching, DB queries, asset loading, security)."""
 
 from pathlib import Path
 import sys
@@ -16,6 +16,8 @@ if str(ROOT_DIR) not in sys.path:
 from bot.database import crud, models
 from bot.services.marzban import MarzbanAPI
 from web.app import app
+from web.routes import api as api_routes
+from web.routes import pages as page_routes
 
 
 class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
@@ -31,24 +33,38 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
         self.init_db_patch = patch("web.app.init_db", new=AsyncMock())
         self.crud_patch.start()
         self.init_db_patch.start()
+        api_routes._server_request_hits.clear()
+        page_routes._HOME_CACHE = None
 
     async def asyncTearDown(self):
         self.init_db_patch.stop()
         self.crud_patch.stop()
         await self.engine.dispose()
 
-    def test_gzip_and_static_cache_headers_and_conditional_scripts(self):
+    def test_gzip_local_fonts_etag_and_conditional_scripts(self):
         with TestClient(app) as client:
             home = client.get("/", headers={"Accept-Encoding": "gzip"})
             self.assertEqual(home.status_code, 200)
             self.assertEqual(home.headers.get("content-encoding"), "gzip")
-            # Landing page must defer main.js and avoid loading qrcode.min.js
+            self.assertIn("etag", home.headers)
+            self.assertEqual(home.headers.get("cache-control"), "public, max-age=60")
+
+            # Local fonts, no Google Fonts, no qrcode.min.js or admin.js on landing page
+            self.assertNotIn("fonts.googleapis.com", home.text)
             self.assertNotIn("qrcode.min.js", home.text)
-            self.assertIn("main.js?v=6.2", home.text)
+            self.assertNotIn("admin.js", home.text)
+            self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
+            self.assertIn("main.js?v=6.3", home.text)
+            self.assertIn("main.css?v=7.3", home.text)
             self.assertIn("defer", home.text)
 
+            # ETag conditional request returns 304
+            etag = home.headers["etag"]
+            home_304 = client.get("/", headers={"If-None-Match": etag})
+            self.assertEqual(home_304.status_code, 304)
+
             css_versioned = client.get(
-                "/static/css/main.css?v=7.2",
+                "/static/css/main.css?v=7.3",
                 headers={"Accept-Encoding": "gzip"},
             )
             self.assertEqual(css_versioned.status_code, 200)
@@ -57,6 +73,21 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
                 css_versioned.headers.get("cache-control"),
                 "public, max-age=604800",
             )
+            self.assertIn("/static/fonts/Onest-cyrillic.woff2", css_versioned.text)
+
+            font_resp = client.get("/static/fonts/Onest-cyrillic.woff2")
+            self.assertEqual(font_resp.status_code, 200)
+            self.assertEqual(
+                font_resp.headers.get("cache-control"),
+                "public, max-age=604800",
+            )
+
+            qr_resp = client.get("/static/js/qrcode.min.js?v=1.2")
+            self.assertEqual(qr_resp.status_code, 200)
+            self.assertNotIn("api.qrserver.com", qr_resp.text)
+
+            admin_js_resp = client.get("/static/js/admin.js?v=1.0")
+            self.assertEqual(admin_js_resp.status_code, 200)
 
             favicon = client.get("/static/favicon.png")
             self.assertEqual(favicon.status_code, 200)
@@ -64,6 +95,50 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
                 favicon.headers.get("cache-control"),
                 "public, max-age=86400",
             )
+
+    def test_server_request_validation_and_rate_limit(self):
+        with TestClient(app) as client:
+            # Too short contact rejected by Pydantic validation
+            bad_short = client.post("/api/server-request", json={"contact": "a"})
+            self.assertEqual(bad_short.status_code, 422)
+
+            # Oversized comment rejected
+            bad_long = client.post(
+                "/api/server-request",
+                json={"contact": "@tester", "comment": "x" * 1001},
+            )
+            self.assertEqual(bad_long.status_code, 422)
+
+            # Up to 5 requests per IP succeed, 6th returns 429
+            headers = {"X-Real-IP": "198.51.100.42"}
+            for i in range(5):
+                ok = client.post(
+                    "/api/server-request",
+                    json={"contact": f"@user{i}", "country": "Германия"},
+                    headers=headers,
+                )
+                self.assertEqual(ok.status_code, 200)
+                self.assertTrue(ok.json()["success"])
+
+            limited = client.post(
+                "/api/server-request",
+                json={"contact": "@user6"},
+                headers=headers,
+            )
+            self.assertEqual(limited.status_code, 429)
+
+    def test_admin_dashboard_loads_admin_js_and_unified_table(self):
+        with (
+            patch("web.routes.pages.get_current_admin", return_value="admin"),
+            patch("web.routes.pages.marzban.get_system_stats", new=AsyncMock(return_value={"version": "test"})),
+        ):
+            with TestClient(app) as client:
+                dash = client.get("/admin-panel")
+                self.assertEqual(dash.status_code, 200)
+                self.assertIn("admin.js?v=1.0", dash.text)
+                self.assertIn("от 399 ₽ / мес", dash.text)
+                self.assertNotIn("table-wrap", dash.text)
+                self.assertNotIn("admin-table", dash.text)
 
     async def test_crud_counts_limit_and_noop_get_or_create_user(self):
         for i in range(5):

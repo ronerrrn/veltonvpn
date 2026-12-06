@@ -28,7 +28,8 @@ class CachedStaticFiles(StaticFiles):
         response = await super().get_response(path, scope)
         if response.status_code in (200, 304) and "cache-control" not in response.headers:
             qs = parse_qs(scope.get("query_string", b"").decode("latin-1"))
-            max_age = 604800 if "v" in qs else 86400
+            is_immutable_asset = "v" in qs or path.endswith((".woff2", ".woff"))
+            max_age = 604800 if is_immutable_asset else 86400
             response.headers["Cache-Control"] = f"public, max-age={max_age}"
         return response
 
