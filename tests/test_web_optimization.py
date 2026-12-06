@@ -48,7 +48,7 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("defer", home.text)
 
             css_versioned = client.get(
-                "/static/css/main.css?v=7.1",
+                "/static/css/main.css?v=7.2",
                 headers={"Accept-Encoding": "gzip"},
             )
             self.assertEqual(css_versioned.status_code, 200)
