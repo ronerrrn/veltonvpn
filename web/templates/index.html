@@ -27,7 +27,7 @@
         </svg>
       </a>
 
-      <a href="https://t.me/VelTonVPN_bot" target="_blank" class="btn btn-secondary btn-lg">
+      <a href="https://t.me/VelTonVPN_bot" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 2L11 13"/>
           <path d="M22 2L15 22L11 13L2 9L22 2Z"/>
@@ -57,7 +57,7 @@
   </div>
 </section>
 
-<!-- Supported Services Showcase (закомментировано; раскомментируйте блок ниже, чтобы вернуть)
+{# Supported Services Showcase (закомментировано; раскомментируйте блок ниже, чтобы вернуть)
 <section class="services-showcase" aria-label="Поддерживаемые сервисы">
   <div class="container">
     <div class="services-showcase-label">Стабильный доступ к популярным сервисам</div>
@@ -105,10 +105,10 @@
     </div>
   </div>
 </section>
--->
+#}
 
 <!-- Tariffs Section -->
-<section id="tariffs" class="section" style="border-top: none;">
+<section id="tariffs" class="section">
   <div class="container">
     <div class="section-head scroll-reveal">
       <span class="badge badge-outline" style="margin-bottom: 12px;">Тарифные планы</span>
@@ -316,15 +316,15 @@
 
       <div class="dedicated-grid">
         <!-- Point 1 -->
-        <div class="dedicated-item scroll-reveal stagger-1" style="display: flex; align-items: flex-start; gap: 16px;">
-          <div class="dedicated-item-icon" style="flex-shrink: 0; width: 44px; height: 44px; min-width: 44px; border-radius: 10px; background: #ffffff; color: #000000; display: flex; align-items: center; justify-content: center;">
+        <div class="dedicated-item scroll-reveal stagger-1">
+          <div class="dedicated-item-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10"></circle>
               <line x1="2" y1="12" x2="22" y2="12"></line>
               <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
             </svg>
           </div>
-          <div style="flex: 1;">
+          <div class="dedicated-item-content">
             <h4 class="dedicated-item-title">Персональный чистый Static IP</h4>
             <p class="dedicated-item-desc">
               Адрес закреплен исключительно за вами. Никаких «соседей», спам-баз и раздражающих проверок Cloudflare / Google.
@@ -333,13 +333,13 @@
         </div>
 
         <!-- Point 2 -->
-        <div class="dedicated-item scroll-reveal stagger-2" style="display: flex; align-items: flex-start; gap: 16px;">
-          <div class="dedicated-item-icon" style="flex-shrink: 0; width: 44px; height: 44px; min-width: 44px; border-radius: 10px; background: #ffffff; color: #000000; display: flex; align-items: center; justify-content: center;">
+        <div class="dedicated-item scroll-reveal stagger-2">
+          <div class="dedicated-item-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
             </svg>
           </div>
-          <div style="flex: 1;">
+          <div class="dedicated-item-content">
             <h4 class="dedicated-item-title">Для нейросетей, работы и комфорта</h4>
             <p class="dedicated-item-desc">
               Бесперебойный доступ к ChatGPT, Claude, Midjourney, Sora без внезапных банов аккаунтов. Идеально для удаленной работы, зарубежных сервисов и интернет-серфинга без капч.
@@ -348,13 +348,13 @@
         </div>
 
         <!-- Point 3 -->
-        <div class="dedicated-item scroll-reveal stagger-3" style="display: flex; align-items: flex-start; gap: 16px;">
-          <div class="dedicated-item-icon" style="flex-shrink: 0; width: 44px; height: 44px; min-width: 44px; border-radius: 10px; background: #ffffff; color: #000000; display: flex; align-items: center; justify-content: center;">
+        <div class="dedicated-item scroll-reveal stagger-3">
+          <div class="dedicated-item-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
             </svg>
           </div>
-          <div style="flex: 1;">
+          <div class="dedicated-item-content">
             <h4 class="dedicated-item-title">100% мощности и скорости канала</h4>
             <p class="dedicated-item-desc">
               Весь сетевой порт и ресурсы процессора работают исключительно на ваш трафик. Минимальный пинг для гейминга и 4K-стриминга.
@@ -363,14 +363,14 @@
         </div>
 
         <!-- Point 4 -->
-        <div class="dedicated-item scroll-reveal stagger-4" style="display: flex; align-items: flex-start; gap: 16px;">
-          <div class="dedicated-item-icon" style="flex-shrink: 0; width: 44px; height: 44px; min-width: 44px; border-radius: 10px; background: #ffffff; color: #000000; display: flex; align-items: center; justify-content: center;">
+        <div class="dedicated-item scroll-reveal stagger-4">
+          <div class="dedicated-item-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
           </div>
-          <div style="flex: 1;">
+          <div class="dedicated-item-content">
             <h4 class="dedicated-item-title">Гибкий выбор страны под заказ</h4>
             <p class="dedicated-item-desc">
               Нидерланды, Германия, Финляндия, США, Турция, Казахстан или любая другая нужная вам мировая гео-локация.
@@ -380,7 +380,7 @@
       </div>
 
       <div class="dedicated-actions">
-        <button type="button" class="btn btn-primary btn-lg" onclick="openModal('serverModal')" style="font-family: var(--font-sans);">
+        <button type="button" class="btn btn-primary btn-lg" onclick="openModal('serverModal')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -388,7 +388,7 @@
           Оставить заявку на сервер
         </button>
 
-        <a href="https://t.me/sidneyvpn" target="_blank" class="btn btn-secondary btn-lg" style="font-family: var(--font-sans);">
+        <a href="https://t.me/sidneyvpn" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
           </svg>
@@ -525,7 +525,7 @@
               <li>Нажмите кнопку подключения и разрешите добавление VPN-профиля.</li>
             </ol>
             <div class="onboard-actions">
-              <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" class="btn btn-primary btn-sm">Happ в App Store</a>
+              <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Happ в App Store</a>
               <a href="/subscription" class="btn btn-secondary btn-sm">Моя подписка</a>
             </div>
           </div>
@@ -540,8 +540,8 @@
               <li>Выберите сервер и нажмите на большую кнопку подключения.</li>
             </ol>
             <div class="onboard-actions">
-              <a href="https://play.google.com/store/apps/details?id=com.happproxy" target="_blank" class="btn btn-primary btn-sm">Happ в Google Play</a>
-              <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest" target="_blank" class="btn btn-secondary btn-sm">Скачать APK</a>
+              <a href="https://play.google.com/store/apps/details?id=com.happproxy" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Happ в Google Play</a>
+              <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Скачать APK</a>
             </div>
           </div>
 
@@ -555,8 +555,8 @@
               <li>Включите подключение (режим Xray Tun / System Proxy).</li>
             </ol>
             <div class="onboard-actions">
-              <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest" target="_blank" class="btn btn-primary btn-sm">Скачать Happ</a>
-              <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" class="btn btn-secondary btn-sm">Скачать Incy</a>
+              <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Скачать Happ</a>
+              <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Скачать Incy</a>
             </div>
           </div>
 
@@ -570,8 +570,8 @@
               <li>Нажмите «Подключить» и подтвердите системный профиль macOS.</li>
             </ol>
             <div class="onboard-actions">
-              <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" class="btn btn-primary btn-sm">Happ в App Store</a>
-              <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" class="btn btn-secondary btn-sm">Скачать Incy</a>
+              <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Happ в App Store</a>
+              <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Скачать Incy</a>
             </div>
           </div>
         </div>
@@ -579,7 +579,7 @@
         <!-- Monochrome Interactive VPN Toggle Card -->
         <div id="onboardMockup" class="onboard-mockup is-on">
           <div class="vpn-radar" aria-hidden="true">
-            <span></span><span></span><span></span>
+            <span></span><span></span>
           </div>
           <button type="button" id="mockupPowerBtn" class="vpn-switch active" onclick="toggleMockupPower()" aria-label="Переключить статус подключения" aria-pressed="true">
             <span class="vpn-switch-track">
@@ -611,7 +611,7 @@
 </section>
 
 <!-- Referral Program Section -->
-<section id="referral" class="section" style="border-top: none;">
+<section id="referral" class="section">
   <div class="container">
     <div class="referral-card scroll-reveal">
       <div>
@@ -620,7 +620,7 @@
         <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6; margin-bottom: 24px;">
           Делитесь персональной ссылкой из Telegram-бота. За каждого приглашённого друга вы получаете бонусы (<b style="color: #fff;">1 бонус = 1 ₽</b>) — ими можно оплачивать до 100% своей подписки или выводить от 3 000 бонусов.
         </p>
-        <a href="https://t.me/VelTonVPN_bot" target="_blank" class="btn btn-primary">
+        <a href="https://t.me/VelTonVPN_bot" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
           Получить реферальную ссылку
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M5 12h14M12 5l7 7-7 7"/>
@@ -647,7 +647,7 @@
 </section>
 
 <!-- Quick Subscription Check -->
-<section class="section" style="border-top: none;">
+<section class="section">
   <div class="container">
     <div class="lookup-card scroll-reveal">
       <div style="text-align: center;">
@@ -682,7 +682,7 @@
 </section>
 
 <!-- FAQ Section -->
-<section id="faq" class="section" style="border-top: none;">
+<section id="faq" class="section">
   <div class="container" style="max-width: 800px;">
     <div class="section-head scroll-reveal">
       <span class="badge badge-outline" style="margin-bottom: 12px;">Вопросы и ответы</span>
@@ -772,7 +772,7 @@
           <div style="font-weight: 700; color: #fff; font-size: 0.9rem;">Прямой контакт менеджера:</div>
           <div style="font-size: 0.84rem; color: var(--text-secondary); margin-top: 2px;">
             По любым вопросам и подбору пишите напрямую в Telegram: 
-            <a href="https://t.me/sidneyvpn" target="_blank" class="contact-highlight">@sidneyvpn</a>
+            <a href="https://t.me/sidneyvpn" target="_blank" rel="noopener noreferrer" class="contact-highlight">@sidneyvpn</a>
           </div>
         </div>
       </div>

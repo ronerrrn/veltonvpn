@@ -42,7 +42,6 @@
       margin: 0;
       padding: 0;
       -webkit-tap-highlight-color: transparent;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     }
 
     html {
@@ -50,6 +49,7 @@
     }
 
     body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       background-color: var(--bg);
       color: var(--text-main);
       padding: 16px 16px calc(92px + env(safe-area-inset-bottom));
@@ -57,6 +57,17 @@
       -webkit-font-smoothing: antialiased;
       max-width: 480px;
       margin: 0 auto;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        transition-duration: 0.001ms !important;
+      }
     }
 
     .header {

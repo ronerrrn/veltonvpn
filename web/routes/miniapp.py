@@ -1,5 +1,6 @@
 """VelTon — Telegram Mini App API routes."""
 
+import asyncio
 from datetime import datetime
 import hashlib
 import hmac
@@ -175,11 +176,17 @@ async def get_miniapp_profile(
     }
 
     if sub:
-        marzban_user = None
-        try:
-            marzban_user = await marzban.get_user(sub.marzban_username)
-        except Exception:
-            pass
+        marzban_user_res, bot_username_res = await asyncio.gather(
+            marzban.get_user(sub.marzban_username),
+            get_bot_username(),
+            return_exceptions=True,
+        )
+        marzban_user = None if isinstance(marzban_user_res, Exception) else marzban_user_res
+        bot_username = (
+            await get_bot_username()
+            if isinstance(bot_username_res, Exception)
+            else bot_username_res
+        )
 
         used_bytes = 0
         limit_bytes = sub.traffic_limit_bytes or (
@@ -257,7 +264,8 @@ async def get_miniapp_profile(
 
     display_name = f"@{username}" if username else first_name
     ref_code = user.referral_code or str(tg_id)
-    bot_username = await get_bot_username()
+    if not sub:
+        bot_username = await get_bot_username()
 
     is_advertiser = bool(user.is_advertiser)
     advertiser_totals = (

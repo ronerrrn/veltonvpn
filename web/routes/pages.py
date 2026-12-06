@@ -252,18 +252,19 @@ async def admin_dashboard(request: Request):
 
     # Fetch data lists
     subscriptions = await crud.get_all_subscriptions(limit=100)
-    users = await crud.get_all_users()
+    users = await crud.get_all_users(limit=100)
     promo_codes = await crud.list_promo_codes()
     payments = await crud.get_all_payments(limit=50)
     server_requests = await crud.get_all_server_requests(limit=50)
 
-    # Check Marzban health & system info
+    # Check Marzban health & system info in a single call
     marzban_online = False
     marzban_stats = {}
     try:
-        marzban_online = await marzban.health_check()
-        if marzban_online:
-            marzban_stats = await marzban.get_system_stats()
+        stats = await marzban.get_system_stats()
+        if isinstance(stats, dict):
+            marzban_online = True
+            marzban_stats = stats
     except Exception:
         pass
 
@@ -277,7 +278,7 @@ async def admin_dashboard(request: Request):
             "total_payments": total_payments,
             "completed_payments": completed_payments,
             "subscriptions": subscriptions,
-            "users": users[:100],
+            "users": users,
             "promo_codes": promo_codes,
             "payments": payments,
             "server_requests": server_requests,

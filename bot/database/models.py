@@ -32,7 +32,7 @@ class User(Base):
     language_code = Column(String(10), default="ru")
     is_blocked = Column(Boolean, default=False)
     referral_code = Column(String(32), unique=True, nullable=True)
-    referred_by = Column(BigInteger, nullable=True)
+    referred_by = Column(BigInteger, nullable=True, index=True)
     # Set once the referral bonus has been credited for this user.
     referral_bonus_awarded = Column(Boolean, default=False)
     # Referral days accumulated by this user, applied on the next activation (legacy).
@@ -59,7 +59,7 @@ class Subscription(Base):
     plan_key = Column(String(50), nullable=False)
     subscription_url = Column(Text, nullable=True)
     traffic_limit_bytes = Column(BigInteger, nullable=True)
-    status = Column(String(20), default="active")
+    status = Column(String(20), default="active", index=True)
     expires_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
@@ -80,7 +80,7 @@ class Payment(Base):
     amount = Column(Float, nullable=False)
     currency = Column(String(10), nullable=False)
     bonus_spent = Column(Integer, default=0)
-    status = Column(String(20), default="pending")
+    status = Column(String(20), default="pending", index=True)
     external_id = Column(String(255), nullable=True)
     telegram_charge_id = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=func.now())

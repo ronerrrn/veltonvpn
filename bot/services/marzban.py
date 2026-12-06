@@ -4,9 +4,11 @@ Full async client for Marzban REST API to manage VPN users.
 Docs: https://gozargah.github.io/marzban/api-reference
 """
 
+import asyncio
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Any, AsyncIterator, Dict, Optional
 from urllib.parse import quote, urlparse
 
 import aiohttp
@@ -25,6 +27,50 @@ class MarzbanAPI:
         self.password = settings.marzban_password
         self._token: Optional[str] = None
         self._token_expires: float = 0
+        self._pooled: bool = False
+        self._session: Optional[aiohttp.ClientSession] = None
+        self._session_loop: Optional[asyncio.AbstractEventLoop] = None
+
+    def set_pooled(self, enabled: bool) -> None:
+        """Enable or disable persistent HTTP session pooling."""
+        self._pooled = enabled
+
+    async def close(self) -> None:
+        """Close the pooled HTTP session if open."""
+        session = self._session
+        self._session = None
+        self._session_loop = None
+        if session is not None and not session.closed:
+            await session.close()
+
+    @asynccontextmanager
+    async def _session_ctx(self, timeout_seconds: int = 5) -> AsyncIterator[aiohttp.ClientSession]:
+        """Yield a pooled ClientSession when enabled, otherwise a short-lived one."""
+        if not self._pooled:
+            async with aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=timeout_seconds)
+            ) as session:
+                yield session
+            return
+
+        loop = asyncio.get_running_loop()
+        if (
+            self._session is None
+            or self._session.closed
+            or self._session_loop is not loop
+        ):
+            if self._session is not None and not self._session.closed:
+                try:
+                    await self._session.close()
+                except Exception:
+                    pass
+            connector = aiohttp.TCPConnector(limit=32, ttl_dns_cache=300, ssl=False)
+            self._session = aiohttp.ClientSession(
+                connector=connector,
+                timeout=aiohttp.ClientTimeout(total=timeout_seconds),
+            )
+            self._session_loop = loop
+        yield self._session
 
     # ── Auth ──────────────────────────────────────────────────
 
@@ -33,8 +79,7 @@ class MarzbanAPI:
         if self._token and time.time() < self._token_expires:
             return self._token
 
-        timeout = aiohttp.ClientTimeout(total=5)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with self._session_ctx(timeout_seconds=5) as session:
             async with session.post(
                 f"{self.base_url}/admin/token",
                 data={
@@ -71,8 +116,7 @@ class MarzbanAPI:
         headers = await self._headers()
         url = f"{self.base_url}{path}"
 
-        timeout = aiohttp.ClientTimeout(total=5)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with self._session_ctx(timeout_seconds=5) as session:
             async with session.request(
                 method,
                 url,
@@ -277,7 +321,7 @@ class MarzbanAPI:
         prefix = self._normalize_sub_prefix(path_prefix)
         url = f"{base}{prefix}/{quote(token, safe='')}/info"
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
+            async with self._session_ctx(timeout_seconds=5) as session:
                 async with session.get(
                     url,
                     headers={"Accept": "application/json"},
@@ -304,7 +348,7 @@ class MarzbanAPI:
         url = f"{base}{prefix}/{quote(token, safe='')}"
         last_rejected = False
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
+            async with self._session_ctx(timeout_seconds=5) as session:
                 for headers in (
                     {"Accept": "text/html"},
                     {"User-Agent": "v2rayNG/1.8.0"},

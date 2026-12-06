@@ -13,32 +13,26 @@
   <meta property="og:image" content="/static/favicon.png">
   <meta name="twitter:card" content="summary">
   <meta name="theme-color" content="#000000">
-  <link rel="stylesheet" href="/static/css/main.css?v=6.1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600;700;800;900&family=Unbounded:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/main.css?v=7.1">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=Unbounded:wght@700;800&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=Unbounded:wght@700;800&display=swap"></noscript>
   {% block extra_head %}{% endblock %}
 </head>
 <body>
   <!-- Reading Progress Bar -->
   <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
 
-  <!-- Ambient Monochrome Background (Aurora + Beam + Orbs + Cursor Glow + Network Canvas + Horizon + Vignette + Grain) -->
+  <!-- Ambient Monochrome Background -->
   <div class="bg-ambient" aria-hidden="true">
-    <div class="bg-aurora"></div>
-    <div class="bg-beam"></div>
-    <div class="bg-orb bg-orb-1"></div>
-    <div class="bg-orb bg-orb-2"></div>
-    <div class="bg-orb bg-orb-3"></div>
     <div id="bgCursorGlow" class="bg-cursor-glow"></div>
     <canvas id="ambientBgCanvas" class="bg-particles-canvas"></canvas>
-    <div class="bg-horizon-glow"></div>
     <div class="bg-vignette"></div>
-    <div class="bg-grain"></div>
   </div>
 
-  <!-- Interactive Elastic Grid Background (раскомментируйте canvas и script ниже, чтобы вернуть сетку) -->
-  <!-- <canvas id="elasticGridCanvas" class="elastic-grid-canvas" aria-hidden="true"></canvas> -->
+  {# Interactive Elastic Grid Background (раскомментируйте canvas и script ниже, чтобы вернуть сетку)
+  <canvas id="elasticGridCanvas" class="elastic-grid-canvas" aria-hidden="true"></canvas> #}
 
   <!-- Header -->
   <header class="header">
@@ -100,8 +94,8 @@
         <li><a href="/#tariffs" class="footer-link">Тарифы</a></li>
         <li><a href="/#dedicated" class="footer-link">Личный сервер</a></li>
         <li><a href="/subscription" class="footer-link">Моя подписка</a></li>
-        <li><a href="https://t.me/VelTonVPN_bot" target="_blank" class="footer-link">Telegram-бот</a></li>
-        <li><a href="https://t.me/sidneyvpn" target="_blank" class="footer-link">Поддержка</a></li>
+        <li><a href="https://t.me/VelTonVPN_bot" target="_blank" rel="noopener noreferrer" class="footer-link">Telegram-бот</a></li>
+        <li><a href="https://t.me/sidneyvpn" target="_blank" rel="noopener noreferrer" class="footer-link">Поддержка</a></li>
       </ul>
     </div>
   </footer>
@@ -118,10 +112,9 @@
     </svg>
   </button>
 
-  <script src="/static/js/qrcode.min.js"></script>
-  <script src="/static/js/main.js?v=5.1"></script>
-  <!-- Раскомментируйте строку ниже, чтобы вернуть эластичную сетку -->
-  <!-- <script src="/static/js/elastic-grid.js?v=1.0"></script> -->
+  <script src="/static/js/main.js?v=6.2" defer></script>
+  {# Раскомментируйте строку ниже, чтобы вернуть эластичную сетку
+  <script src="/static/js/elastic-grid.js?v=1.0" defer></script> #}
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

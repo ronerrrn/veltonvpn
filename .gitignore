@@ -1,7 +1,11 @@
 # База данных
 velton.db
 *.db
+*.db-wal
+*.db-shm
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Кэш Python
 __pycache__/
