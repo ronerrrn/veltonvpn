@@ -339,7 +339,7 @@ async def lookup_subscription(
         "status": sub_status,
         "used_traffic_str": format_bytes(used_traffic),
         "limit_traffic_str": format_bytes(limit_traffic) if limit_traffic > 0 else "∞",
-        "expires_at": expires_at.strftime("%d.%m.%Y") if expires_at else "—",
+        "expires_at": expires_at.strftime("%d.%m.%Y") if expires_at else "-",
         "subscription_url": sub_url,
     }
 
@@ -387,7 +387,7 @@ async def list_admin_server_requests(
             "purpose": r.purpose,
             "comment": r.comment,
             "status": r.status,
-            "created_at": r.created_at.strftime("%d.%m.%Y %H:%M") if r.created_at else "—",
+            "created_at": r.created_at.strftime("%d.%m.%Y %H:%M") if r.created_at else "-",
         }
         for r in requests
     ]}

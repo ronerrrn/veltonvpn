@@ -1,41 +1,37 @@
 {% extends "base.html" %}
 
-{% block title %}Панель управления — VelTon VPN{% endblock %}
+{% block title %}Панель управления · VelTon VPN{% endblock %}
 
 {% block content %}
 <div class="container admin-layout">
   <!-- Top Admin Header -->
   <div class="admin-header">
     <div>
-      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px;">
-        <h1 style="font-size: 1.8rem; font-weight: 800; letter-spacing: -0.02em;">
+      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px; flex-wrap: wrap;">
+        <h1 style="font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em;">
           Панель администратора
         </h1>
         {% if marzban_online %}
-          <span class="badge badge-white">● Marzban Online</span>
+          <span class="badge badge-white">Marzban Online</span>
         {% else %}
-          <span class="badge badge-outline">○ Marzban Offline</span>
+          <span class="badge badge-outline">Marzban Offline</span>
         {% endif %}
       </div>
       <div style="color: var(--text-muted); font-size: 0.88rem;">
-        Авторизован как: <b style="color: #ffffff;">{{ admin_user }}</b>
+        Авторизован как: <b style="color: var(--text-primary);">{{ admin_user }}</b>
       </div>
     </div>
 
-    <div style="display: flex; gap: 10px;">
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
       <button type="button" class="btn btn-primary btn-sm" onclick="openModal('issueModal')">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-        Выдать подписку
+        + Выдать подписку
       </button>
 
       <button type="button" class="btn btn-secondary btn-sm" onclick="openModal('promoModal')">
         + Промокод
       </button>
 
-      <a href="/admin-panel/logout" class="btn btn-secondary btn-sm" style="color: #ff6b6b;">
+      <a href="/admin-panel/logout" class="btn btn-secondary btn-sm" style="color: var(--signal-accent); border-color: var(--signal-accent);">
         Выйти
       </a>
     </div>
@@ -60,7 +56,7 @@
 
     <div class="metric-card">
       <div class="metric-card-title">Серверное ядро Xray</div>
-      <div class="metric-card-val" style="font-size: 1.3rem; margin-top: 6px;">
+      <div class="metric-card-val" style="font-size: 1.25rem; margin-top: 6px;">
         {% if marzban_online %}
           {{ marzban_stats.get('version', 'Running') }}
         {% else %}
@@ -92,14 +88,14 @@
     </button>
   </div>
 
-  <!-- ── TAB 1: SUBSCRIPTIONS ──────────────────────────────────────── -->
+  <!-- TAB 1: SUBSCRIPTIONS -->
   <div id="tab-subs" class="tab-pane active">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-      <input 
-        type="text" 
-        id="subSearchInput" 
-        class="input-field" 
-        placeholder="Поиск по логину, ID, статусу..." 
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; flex-wrap: wrap;">
+      <input
+        type="text"
+        id="subSearchInput"
+        class="input-field"
+        placeholder="Поиск по логину, ID, статусу..."
         style="max-width: 320px;"
         onkeyup="filterTable('subSearchInput', 'subsTable')"
       >
@@ -126,7 +122,7 @@
           <tr>
             <td style="font-family: var(--font-mono);">#{{ sub.id }}</td>
             <td>
-              <div style="font-weight: 600; color: #fff; font-family: var(--font-mono);">
+              <div style="font-weight: 600; color: var(--text-primary); font-family: var(--font-mono);">
                 {{ sub.marzban_username }}
               </div>
               <div style="font-size: 0.75rem; color: var(--text-muted);">
@@ -146,14 +142,14 @@
             </td>
             <td>
               {% if sub.subscription_url %}
-                <button type="button" class="btn btn-icon" title="Скопировать ссылку" onclick="copyToClipboard('{{ sub.subscription_url }}')">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                <button type="button" class="btn btn-icon" title="Скопировать ссылку" data-url="{{ sub.subscription_url }}" onclick="copyToClipboard(this.dataset.url)">
+                  <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <rect x="7" y="7" width="10" height="10" stroke="currentColor" stroke-width="1.8"/>
+                    <polyline points="13,7 13,3 3,3 3,13 7,13" stroke="currentColor" stroke-width="1.8"/>
                   </svg>
                 </button>
               {% else %}
-                —
+                -
               {% endif %}
             </td>
             <td>
@@ -173,8 +169,8 @@
                   Вкл
                 </button>
                 {% endif %}
-                <button type="button" class="btn btn-icon" style="color:#ff6b6b;" title="Удалить" onclick="adminDeleteSub({{ sub.id }})">
-                  ✕
+                <button type="button" class="btn btn-icon" style="color: var(--signal-accent);" title="Удалить" onclick="adminDeleteSub({{ sub.id }})">
+                  x
                 </button>
               </div>
             </td>
@@ -191,7 +187,7 @@
     </div>
   </div>
 
-  <!-- ── TAB 2: USERS ──────────────────────────────────────────────── -->
+  <!-- TAB 2: USERS -->
   <div id="tab-users" class="tab-pane">
     <div class="table-responsive">
       <table class="table">
@@ -210,10 +206,10 @@
           <tr>
             <td>#{{ u.id }}</td>
             <td style="font-family: var(--font-mono);">{{ u.telegram_id }}</td>
-            <td>{{ '@' + u.username if u.username else '—' }}</td>
-            <td>{{ u.first_name or '—' }}</td>
-            <td style="font-family: var(--font-mono);">{{ u.referral_code or '—' }}</td>
-            <td>{{ u.created_at.strftime('%d.%m.%Y %H:%M') if u.created_at else '—' }}</td>
+            <td>{{ '@' + u.username if u.username else '-' }}</td>
+            <td>{{ u.first_name or '-' }}</td>
+            <td style="font-family: var(--font-mono);">{{ u.referral_code or '-' }}</td>
+            <td>{{ u.created_at.strftime('%d.%m.%Y %H:%M') if u.created_at else '-' }}</td>
           </tr>
           {% else %}
           <tr>
@@ -227,7 +223,7 @@
     </div>
   </div>
 
-  <!-- ── TAB 3: PROMO CODES ────────────────────────────────────────── -->
+  <!-- TAB 3: PROMO CODES -->
   <div id="tab-promos" class="tab-pane">
     <div style="display: flex; justify-content: flex-end; margin-bottom: 16px;">
       <button type="button" class="btn btn-primary btn-sm" onclick="openModal('promoModal')">
@@ -251,7 +247,7 @@
         <tbody>
           {% for promo in promo_codes %}
           <tr>
-            <td style="font-weight: 700; font-family: var(--font-mono); color: #fff;">
+            <td style="font-weight: 700; font-family: var(--font-mono); color: var(--text-primary);">
               {{ promo.code }}
             </td>
             <td>
@@ -270,10 +266,10 @@
                 <span class="badge badge-outline">Неактивен</span>
               {% endif %}
             </td>
-            <td style="color: var(--text-muted);">{{ promo.description or '—' }}</td>
+            <td style="color: var(--text-muted);">{{ promo.description or '-' }}</td>
             <td>
-              <button type="button" class="btn btn-icon" style="color: #ff6b6b;" onclick="adminDeletePromo('{{ promo.code }}')">
-                ✕
+              <button type="button" class="btn btn-icon" style="color: var(--signal-accent);" onclick="adminDeletePromo('{{ promo.code }}')">
+                x
               </button>
             </td>
           </tr>
@@ -289,7 +285,7 @@
     </div>
   </div>
 
-  <!-- ── TAB 4: PAYMENTS ───────────────────────────────────────────── -->
+  <!-- TAB 4: PAYMENTS -->
   <div id="tab-payments" class="tab-pane">
     <div class="table-responsive">
       <table class="table">
@@ -323,7 +319,7 @@
                 <span class="badge badge-outline">{{ p.status }}</span>
               {% endif %}
             </td>
-            <td>{{ p.created_at.strftime('%d.%m.%Y %H:%M') if p.created_at else '—' }}</td>
+            <td>{{ p.created_at.strftime('%d.%m.%Y %H:%M') if p.created_at else '-' }}</td>
           </tr>
           {% else %}
           <tr>
@@ -337,10 +333,10 @@
     </div>
   </div>
 
-  <!-- ── TAB 5: DOMAIN & SUBSCRIPTION DELIVERY SETTINGS ────────────── -->
+  <!-- TAB 5: DOMAIN & SUBSCRIPTION DELIVERY SETTINGS -->
   <div id="tab-domain" class="tab-pane">
     <div class="feature-card" style="margin-bottom: 24px;">
-      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px;">
+      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">
         <span class="badge badge-white">План подключения домена</span>
         <span class="badge badge-outline">Текущий режим: Нативная выдача через Marzban</span>
       </div>
@@ -350,55 +346,55 @@
       </h3>
 
       <p style="color: var(--text-secondary); line-height: 1.7; margin-bottom: 20px;">
-        Сейчас выдача ссылок в боте работает в стандартном режиме через Marzban (как вы и просили). 
-        Когда вы купите собственный домен, вы сможете в один клик переключить выдачу ссылок так, чтобы клиенты получали красивые адреса:
+        Сейчас выдача ссылок в боте работает в стандартном режиме через Marzban.
+        После подключения собственного домена можно переключить выдачу ссылок на вид:
         <br>
-        <code style="background: var(--bg-secondary); padding: 4px 8px; border-radius: 4px; font-family: var(--font-mono); color: #fff;">
+        <code style="background: var(--bg-secondary); padding: 4px 8px; font-family: var(--font-mono); color: var(--text-primary); border: 1px solid var(--border-subtle); display: inline-block; margin-top: 6px;">
           https://ваш-домен.com/sub/username
         </code>
       </p>
 
-      <div style="background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px; margin-bottom: 24px;">
-        <div style="font-weight: 700; color: #fff; margin-bottom: 10px;">
+      <div style="background: var(--bg-secondary); border: 1px solid var(--border-subtle); padding: 20px; margin-bottom: 24px;">
+        <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 10px;">
           Пошаговая инструкция при покупке домена:
         </div>
         <ol style="color: var(--text-secondary); line-height: 1.8; padding-left: 20px;">
           <li>В панели регистратора домена добавьте <b>A-запись</b>, указывающую на IP вашего сервера: <code>your-server-ip</code>.</li>
           <li>В файле конфигурации <code>.env</code> укажите:
-            <pre style="background: #000; padding: 10px; border-radius: 6px; margin: 8px 0; color: #a1a1aa; font-family: var(--font-mono);">
+            <pre style="background: var(--bg-primary); padding: 10px; border: 1px solid var(--border-subtle); margin: 8px 0; color: var(--text-secondary); font-family: var(--font-mono);">
 SITE_DOMAIN=https://ваш-домен.com
 USE_SITE_SUBSCRIPTION=true</pre>
           </li>
-          <li>Готово! Маршрут <code>/sub/{token}</code> на этом сайте уже готов и умеет как отдавать конфиги в приложения (Happ, Streisand, v2rayNG), так и показывать красивую веб-страницу в браузере.</li>
+          <li>Готово. Маршрут <code>/sub/{token}</code> на этом сайте уже работает: отдает конфиги в приложения (Happ, Streisand, v2rayNG) и показывает веб-страницу в браузере.</li>
         </ol>
       </div>
 
       <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 14px 20px; border-radius: var(--radius-md); flex: 1;">
+        <div style="background: var(--bg-secondary); border: 1px solid var(--border-subtle); padding: 14px 20px; flex: 1;">
           <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Marzban URL</div>
-          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: #fff; margin-top: 4px;">{{ settings.marzban_base_url }}</div>
+          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: var(--text-primary); margin-top: 4px;">{{ settings.marzban_base_url }}</div>
         </div>
 
-        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 14px 20px; border-radius: var(--radius-md); flex: 1;">
+        <div style="background: var(--bg-secondary); border: 1px solid var(--border-subtle); padding: 14px 20px; flex: 1;">
           <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Префикс подписок сейчас</div>
-          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: #fff; margin-top: 4px;">{{ settings.subscription_url_prefix }}</div>
+          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: var(--text-primary); margin-top: 4px;">{{ settings.subscription_url_prefix }}</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ── TAB 6: SERVER REQUESTS ────────────────────────────────────── -->
+  <!-- TAB 6: SERVER REQUESTS -->
   <div id="tab-requests" class="tab-pane">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; flex-wrap: wrap;">
       <div>
         <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 4px;">Заявки на аренду персональных серверов</h3>
         <p style="color: var(--text-secondary); font-size: 0.88rem;">Клиенты, желающие получить личный VPN сервер от 399 ₽ / мес</p>
       </div>
-      <input 
-        type="text" 
-        id="reqSearchInput" 
-        class="input-field" 
-        placeholder="Поиск по контакту, стране..." 
+      <input
+        type="text"
+        id="reqSearchInput"
+        class="input-field"
+        placeholder="Поиск по контакту, стране..."
         style="max-width: 320px;"
         onkeyup="filterTable('reqSearchInput', 'requestsTable')"
       >
@@ -425,16 +421,16 @@ USE_SITE_SUBSCRIPTION=true</pre>
                 <td>
                   <b>{{ r.contact }}</b>
                   {% if r.contact.startswith('@') %}
-                    <a href="https://t.me/{{ r.contact.lstrip('@') }}" target="_blank" style="margin-left: 6px; color: #fff; text-decoration: underline; font-size: 0.8rem;">Открыть в TG</a>
+                    <a href="https://t.me/{{ r.contact.lstrip('@') }}" target="_blank" style="margin-left: 6px; color: var(--text-primary); text-decoration: underline; font-size: 0.8rem;">Открыть в TG</a>
                   {% endif %}
                 </td>
-                <td>{{ r.country or "—" }}</td>
-                <td>{{ r.purpose or "—" }}</td>
+                <td>{{ r.country or "-" }}</td>
+                <td>{{ r.purpose or "-" }}</td>
                 <td style="max-width: 250px; font-size: 0.85rem; color: var(--text-secondary);">
-                  {{ r.comment or "—" }}
+                  {{ r.comment or "-" }}
                 </td>
                 <td style="font-size: 0.82rem; color: var(--text-muted);">
-                  {{ r.created_at.strftime('%d.%m.%Y %H:%M') if r.created_at else '—' }}
+                  {{ r.created_at.strftime('%d.%m.%Y %H:%M') if r.created_at else '-' }}
                 </td>
                 <td>
                   {% if r.contact.startswith('@') %}
@@ -460,12 +456,12 @@ USE_SITE_SUBSCRIPTION=true</pre>
   </div>
 </div>
 
-<!-- ── MODAL: ISSUE SUBSCRIPTION ──────────────────────────────────── -->
+<!-- MODAL: ISSUE SUBSCRIPTION -->
 <div id="issueModal" class="modal-backdrop">
   <div class="modal">
     <div class="modal-header">
       <h3 class="modal-title">Выдать подписку</h3>
-      <button type="button" class="modal-close" onclick="closeModal('issueModal')">✕</button>
+      <button type="button" class="modal-close" onclick="closeModal('issueModal')">x</button>
     </div>
 
     <form id="issueSubForm" onsubmit="adminIssueSubscription(event)">
@@ -508,12 +504,12 @@ USE_SITE_SUBSCRIPTION=true</pre>
   </div>
 </div>
 
-<!-- ── MODAL: CREATE PROMO CODE ──────────────────────────────────── -->
+<!-- MODAL: CREATE PROMO CODE -->
 <div id="promoModal" class="modal-backdrop">
   <div class="modal">
     <div class="modal-header">
       <h3 class="modal-title">Создать промокод</h3>
-      <button type="button" class="modal-close" onclick="closeModal('promoModal')">✕</button>
+      <button type="button" class="modal-close" onclick="closeModal('promoModal')">x</button>
     </div>
 
     <form id="createPromoForm" onsubmit="adminCreatePromo(event)">

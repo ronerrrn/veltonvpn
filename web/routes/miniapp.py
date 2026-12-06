@@ -120,7 +120,7 @@ def _format_amount(amount: float, currency: str) -> str:
     if cur == "RUB":
         return f"{short_number(amount)} ₽"
     if cur in ("XTR", "STARS"):
-        return f"{short_number(amount)} ★"
+        return f"{short_number(amount)} Stars"
     if cur in ("USD", "USDT"):
         return f"${amount:.2f}"
     return f"{short_number(amount)} {cur}".strip()
@@ -241,7 +241,7 @@ async def get_miniapp_profile(
         payments_payload.append(
             {
                 "title": f"Тариф «{plan_name}»",
-                "date": p.created_at.strftime("%d.%m.%Y") if p.created_at else "—",
+                "date": p.created_at.strftime("%d.%m.%Y") if p.created_at else "-",
                 "method": METHOD_LABELS.get(p.method, p.method),
                 "amount": _format_amount(p.amount, p.currency),
             }
@@ -295,7 +295,7 @@ async def get_miniapp_profile(
                     "createdAt": (
                         payout.created_at.strftime("%d.%m.%Y")
                         if payout.created_at
-                        else "—"
+                        else "-"
                     ),
                     "paidAt": (
                         payout.paid_at.strftime("%d.%m.%Y")
@@ -393,7 +393,7 @@ async def create_miniapp_payment(
         )
         api_url = f"https://api.telegram.org/bot{settings.bot_token}/createInvoiceLink"
         payload = {
-            "title": f"VelTon — {plan['name']}",
+            "title": f"VelTon · {plan['name']}",
             "description": f"Подписка VelTon на {plan['name']}. 500 GB/мес, до 3 устройств.",
             "payload": f"{payment.id}:{action}:{req.plan_key}",
             "provider_token": "",

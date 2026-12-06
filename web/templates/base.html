@@ -3,44 +3,35 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}VelTon  {% endblock %}</title>
+  <title>{% block title %}VelTon{% endblock %}</title>
   <link rel="icon" type="image/png" href="/static/favicon.png">
-  <meta name="description" content="VelTon — быстрый и безопасный доступ в интернет на протоколе VLESS Reality. Стабильное соединение, защита данных и высокая скорость.">
+  <meta name="description" content="VelTon: быстрый и безопасный доступ в интернет на протоколе VLESS Reality. Стабильное соединение, защита данных и высокая скорость.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="VelTon VPN">
-  <meta property="og:title" content="VelTon — Быстрый и безопасный доступ в интернет">
+  <meta property="og:title" content="VelTon · Быстрый и безопасный доступ в интернет">
   <meta property="og:description" content="Современный VLESS Reality без логов, скорость до 10 Gbps, 500 GB трафика и подключение за 30 секунд.">
   <meta property="og:image" content="/static/favicon.png">
   <meta name="twitter:card" content="summary">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#0d0e10">
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Onest-cyrillic.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-cyrillic.woff2" crossorigin>
-  <link rel="stylesheet" href="/static/css/main.css?v=7.4">
+  <link rel="stylesheet" href="/static/css/main.css?v=8.0">
   {% block extra_head %}{% endblock %}
 </head>
 <body>
   <!-- Reading Progress Bar -->
   <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
 
-  <!-- Ambient Monochrome Background -->
-  <div class="bg-ambient" aria-hidden="true">
-    <div id="bgCursorGlow" class="bg-cursor-glow"></div>
-    <canvas id="ambientBgCanvas" class="bg-particles-canvas"></canvas>
-    <div class="bg-vignette"></div>
-  </div>
-
-  {# Interactive Elastic Grid Background (раскомментируйте canvas и script ниже, чтобы вернуть сетку)
-  <canvas id="elasticGridCanvas" class="elastic-grid-canvas" aria-hidden="true"></canvas> #}
-
   <!-- Header -->
   <header class="header">
     <div class="container nav">
       <a href="/" class="logo">
         <div class="logo-icon">V</div>
-        <span>VELTON </span>
+        <span>VELTON</span>
       </a>
 
       <ul class="nav-links">
+        <li><a href="/#demo" class="nav-link">Демо</a></li>
         <li><a href="/#tariffs" class="nav-link">Тарифы</a></li>
         <li><a href="/#dedicated" class="nav-link">Личный сервер</a></li>
         <li><a href="/#features" class="nav-link">Преимущества</a></li>
@@ -51,8 +42,9 @@
 
       <div class="nav-actions">
         <a href="/subscription" class="btn btn-secondary btn-sm">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="2" y="6" width="7" height="8" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M9 10H18V13M14 10V12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
           </svg>
           Проверить подписку
         </a>
@@ -65,6 +57,7 @@
     <!-- Mobile Navigation Drawer -->
     <nav id="mobileNav" class="mobile-nav" aria-label="Мобильное меню">
       <div class="mobile-nav-inner">
+        <a href="/#demo" class="mobile-nav-link">Демо</a>
         <a href="/#tariffs" class="mobile-nav-link">Тарифы</a>
         <a href="/#dedicated" class="mobile-nav-link">Личный сервер</a>
         <a href="/#features" class="mobile-nav-link">Преимущества</a>
@@ -84,11 +77,12 @@
   <footer class="footer">
     <div class="container footer-inner">
       <div>
-        <div style="font-weight: 700; color: #fff; margin-bottom: 6px;">VELTON </div>
-        <p>Современный VLESS Reality с высокой скоростью, стабильностью и повышенной конфиденциальностью</p>
+        <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 6px;">VELTON</div>
+        <p>Современный VLESS Reality с высокой скоростью, стабильностью и конфиденциальностью</p>
       </div>
 
       <ul class="footer-links">
+        <li><a href="/#demo" class="footer-link">Демо</a></li>
         <li><a href="/#tariffs" class="footer-link">Тарифы</a></li>
         <li><a href="/#dedicated" class="footer-link">Личный сервер</a></li>
         <li><a href="/subscription" class="footer-link">Моя подписка</a></li>
@@ -101,18 +95,12 @@
   <div class="toast-container"></div>
 
   <button type="button" id="backToTop" class="back-to-top" aria-label="Наверх" title="Наверх">
-    <svg class="back-to-top-ring" viewBox="0 0 44 44" aria-hidden="true">
-      <circle class="ring-track" cx="22" cy="22" r="20"/>
-      <circle id="backToTopProgress" class="ring-progress" cx="22" cy="22" r="20"/>
-    </svg>
-    <svg class="back-to-top-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-      <path d="M12 19V5M5 12l7-7 7 7"/>
+    <svg class="back-to-top-arrow" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="M4 13L10 7L16 13" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
     </svg>
   </button>
 
-  <script src="/static/js/main.js?v=6.4" defer></script>
-  {# Раскомментируйте строку ниже, чтобы вернуть эластичную сетку
-  <script src="/static/js/elastic-grid.js?v=1.0" defer></script> #}
+  <script src="/static/js/main.js?v=7.0" defer></script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

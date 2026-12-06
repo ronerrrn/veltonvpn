@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Подписка VelTon — {{ token }}{% endblock %}
+{% block title %}Подписка VelTon · {{ token }}{% endblock %}
 
 {% block content %}
 <div class="container sub-page-wrap">
@@ -8,7 +8,7 @@
     <div class="sub-header">
       <div>
         <span class="badge badge-outline" style="margin-bottom: 10px;">Конфигурация VelTon</span>
-        <h1 style="font-size: 1.55rem; font-weight: 800; font-family: var(--font-sans);">
+        <h1 style="font-size: 1.5rem; font-weight: 800; font-family: var(--font-sans);">
           {{ token }}
         </h1>
       </div>
@@ -34,12 +34,12 @@
     </div>
 
     <div class="sub-metrics-grid">
-      <div class="sub-metric-tile scroll-reveal stagger-1">
+      <div class="sub-metric-tile">
         <div class="sub-metric-label">Осталось времени</div>
         <div class="sub-metric-val">{{ days_left }} дн.</div>
       </div>
 
-      <div class="sub-metric-tile scroll-reveal stagger-2">
+      <div class="sub-metric-tile">
         <div class="sub-metric-label">Действует до</div>
         <div class="sub-metric-val text">{{ expires_at }}</div>
       </div>
@@ -50,10 +50,10 @@
       <label class="form-label">Ссылка на подписку для клиента:</label>
       <div class="copy-input-group">
         <input type="text" class="copy-input" value="{{ sub_url }}" readonly>
-        <button type="button" class="btn btn-primary btn-sm" onclick="copyToClipboard('{{ sub_url }}')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        <button type="button" class="btn btn-primary btn-sm" data-url="{{ sub_url }}" onclick="copyToClipboard(this.dataset.url)">
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="7" y="7" width="10" height="10" stroke="currentColor" stroke-width="1.8"/>
+            <polyline points="13,7 13,3 3,3 3,13 7,13" stroke="currentColor" stroke-width="1.8"/>
           </svg>
           Скопировать
         </button>
@@ -65,7 +65,8 @@
       <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
         Сканируйте для добавления серверов в Happ или Incy:
       </div>
-      <div class="qr-box">
+      <div id="subQrBox" class="qr-box">
+        <div class="qr-skeleton" aria-hidden="true"></div>
         <div id="subQrcode"></div>
       </div>
     </div>
@@ -73,7 +74,7 @@
     <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px;">
       <a href="/#platforms" class="btn btn-secondary btn-sm">Инструкция по настройке</a>
       {% if support_url %}
-      <a href="{{ support_url }}" target="_blank" class="btn btn-secondary btn-sm">Поддержка в Telegram</a>
+      <a href="{{ support_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Поддержка в Telegram</a>
       {% endif %}
     </div>
   </div>
@@ -84,11 +85,15 @@
 <script src="/static/js/qrcode.min.js?v=1.2" defer></script>
 <script>
   document.addEventListener('DOMContentLoaded', function() {
+    const box = document.getElementById('subQrBox');
     new QRCode("subQrcode", {
-      text: "{{ sub_url }}",
+      text: {{ sub_url | tojson }},
       width: 180,
-      height: 180
+      height: 180,
+      colorDark: "#0d0e10",
+      colorLight: "#eceae2"
     });
+    if (box) box.classList.add('is-ready');
   });
 </script>
 {% endblock %}

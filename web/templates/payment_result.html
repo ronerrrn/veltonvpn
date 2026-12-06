@@ -1,20 +1,14 @@
 {% extends "base.html" %}
 
-{% block title %}{{ "Оплата получена" if success else "Оплата не завершена" }} — VelTon{% endblock %}
+{% block title %}{{ "Оплата получена" if success else "Оплата не завершена" }} · VelTon{% endblock %}
 
 {% block content %}
-<div class="status-page-wrap status-enter">
+<div class="status-page-wrap">
   <div class="status-icon-circle {{ 'is-success' if success else 'warn' }}">
     {% if success %}
-      <svg class="status-check-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="20 6 9 17 4 12"/>
-      </svg>
+      <span style="font-family: var(--font-mono); font-size: 0.9rem; font-weight: 800; letter-spacing: 0.06em;">OK</span>
     {% else %}
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="9"/>
-        <line x1="12" y1="8" x2="12" y2="12"/>
-        <line x1="12" y1="16" x2="12.01" y2="16"/>
-      </svg>
+      <span style="font-family: var(--font-mono); font-size: 1.15rem; font-weight: 800;">!</span>
     {% endif %}
   </div>
 
@@ -24,14 +18,14 @@
 
   <p style="color: var(--text-secondary); line-height: 1.65; margin-bottom: 28px;">
     {% if success %}
-      Подписка активируется автоматически. Вернись в Telegram — бот пришлёт ссылку на подключение.
+      Подписка активируется автоматически. Вернитесь в Telegram: бот пришлёт ссылку на подключение.
     {% else %}
       Оплата была отменена или не прошла. Деньги не списаны. Можно вернуться в Telegram и попробовать снова.
     {% endif %}
   </p>
 
   {% if payment_id %}
-  <p style="font-family: var(--font-sans); font-size: 0.84rem; color: var(--text-muted); margin-bottom: 28px;">
+  <p style="font-family: var(--font-mono); font-size: 0.84rem; color: var(--text-muted); margin-bottom: 28px;">
     Номер заказа: {{ payment_id }}
   </p>
   {% endif %}
@@ -42,9 +36,9 @@
   </div>
 
   <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 34px; line-height: 1.6;">
-    Если оплата прошла, но подписка не появилась — напиши в поддержку
+    Если оплата прошла, но подписка не появилась, напишите в поддержку
     <a href="{{ support_url }}" style="color: var(--text-secondary); text-decoration: underline;">{{ support_url }}</a>
-    и укажи номер заказа.
+    и укажите номер заказа.
   </p>
 </div>
 {% endblock %}

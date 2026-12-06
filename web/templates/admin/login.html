@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Вход в панель управления — VelTon VPN{% endblock %}
+{% block title %}Вход в панель управления · VelTon VPN{% endblock %}
 
 {% block content %}
 <div class="container" style="padding: 100px 24px;">
@@ -14,7 +14,7 @@
     </div>
 
     {% if error %}
-    <div style="background: rgba(255, 255, 255, 0.08); border: 1px solid var(--border-medium); border-radius: var(--radius-md); padding: 12px; margin-bottom: 20px; font-size: 0.88rem; text-align: center; color: #ffffff;">
+    <div style="background: var(--bg-secondary); border: 1px solid var(--signal-accent); padding: 12px; margin-bottom: 20px; font-size: 0.88rem; text-align: center; color: var(--text-primary);">
       {{ error }}
     </div>
     {% endif %}
@@ -22,27 +22,27 @@
     <form action="/admin-panel/login" method="POST">
       <div class="form-group">
         <label class="form-label" for="username">Логин</label>
-        <input 
-          type="text" 
-          id="username" 
-          name="username" 
-          class="input-field" 
-          style="width: 100%;" 
-          placeholder="admin" 
-          required 
+        <input
+          type="text"
+          id="username"
+          name="username"
+          class="input-field"
+          style="width: 100%;"
+          placeholder="admin"
+          required
           autofocus
         >
       </div>
 
       <div class="form-group" style="margin-bottom: 28px;">
         <label class="form-label" for="password">Пароль</label>
-        <input 
-          type="password" 
-          id="password" 
-          name="password" 
-          class="input-field" 
-          style="width: 100%;" 
-          placeholder="••••••••" 
+        <input
+          type="password"
+          id="password"
+          name="password"
+          class="input-field"
+          style="width: 100%;"
+          placeholder="••••••••"
           required
         >
       </div>

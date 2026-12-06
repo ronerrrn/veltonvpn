@@ -1,32 +1,43 @@
 {% extends "base.html" %}
 
-{% block title %}Моя подписка — VelTon{% endblock %}
+{% block title %}Моя подписка · VelTon{% endblock %}
 
 {% block content %}
 <div class="container sub-page-wrap">
   <div class="sub-page-head scroll-reveal">
-    <span class="badge badge-outline" style="margin-bottom: 14px;">Личный кабинет</span>
+    <span class="badge badge-outline">Личный кабинет</span>
     <h1 class="sub-page-title">Информация о подписке</h1>
     <p style="color: var(--text-secondary); font-size: 0.95rem;">
       Введите вашу ссылку на подписку для просмотра статуса и остатка трафика.
     </p>
 
     <!-- Search Box -->
-    <form action="/subscription" method="GET" class="search-form search-command-bar">
-      <svg class="search-command-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-      </svg>
-      <input 
-        type="text" 
-        name="q" 
-        class="input-field" 
-        placeholder="Ссылка на подписку" 
+    <form action="/subscription" method="GET" class="search-input-group" onsubmit="showLookupSkeleton('subLookupSkeleton')">
+      <input
+        type="text"
+        name="q"
+        class="input-field"
+        placeholder="Вставьте ссылку на подписку"
         value="{{ query }}"
         required
       >
-      <button type="submit" class="btn btn-primary btn-sm search-command-btn">Проверить</button>
+      <button type="submit" class="btn btn-primary btn-sm">Проверить</button>
     </form>
+  </div>
+
+  <div id="subLookupSkeleton" class="sub-lookup-skeleton" aria-hidden="true">
+    <div style="display: flex; justify-content: space-between; margin-bottom: 20px;">
+      <div class="skeleton-line lg" style="width: 48%;"></div>
+      <div class="skeleton-line" style="width: 90px;"></div>
+    </div>
+    <div class="skeleton-line sm" style="margin-bottom: 10px;"></div>
+    <div class="skeleton-line" style="margin-bottom: 22px;"></div>
+    <div class="sub-metrics-grid">
+      <div class="sub-metric-tile"><div class="skeleton-line sm" style="margin-bottom: 8px;"></div><div class="skeleton-line lg"></div></div>
+      <div class="sub-metric-tile"><div class="skeleton-line sm" style="margin-bottom: 8px;"></div><div class="skeleton-line lg"></div></div>
+      <div class="sub-metric-tile"><div class="skeleton-line sm" style="margin-bottom: 8px;"></div><div class="skeleton-line lg"></div></div>
+      <div class="sub-metric-tile"><div class="skeleton-line sm" style="margin-bottom: 8px;"></div><div class="skeleton-line lg"></div></div>
+    </div>
   </div>
 
   {% if error_msg %}
@@ -73,27 +84,32 @@
       </div>
     </div>
 
-    <!-- Expiration & Details Grid -->
+    <!-- Expiration & Details 2x2 Grid (Never 3 cards in a row) -->
     <div class="sub-metrics-grid">
-      <div class="sub-metric-tile scroll-reveal stagger-1">
+      <div class="sub-metric-tile">
         <div class="sub-metric-label">Осталось дней</div>
         <div class="sub-metric-val">
           {% if sub_data.days_left is not none %}
             {{ sub_data.days_left }} дн.
           {% else %}
-            ∞
+            Без лимита
           {% endif %}
         </div>
       </div>
 
-      <div class="sub-metric-tile scroll-reveal stagger-2">
+      <div class="sub-metric-tile">
         <div class="sub-metric-label">Срок действия до</div>
         <div class="sub-metric-val text">{{ sub_data.expires_at_str }}</div>
       </div>
 
-      <div class="sub-metric-tile scroll-reveal stagger-3">
+      <div class="sub-metric-tile">
         <div class="sub-metric-label">Тариф</div>
         <div class="sub-metric-val text">{{ sub_data.sub.plan_key }}</div>
+      </div>
+
+      <div class="sub-metric-tile">
+        <div class="sub-metric-label">Устройства</div>
+        <div class="sub-metric-val text">до 3 одновременно</div>
       </div>
     </div>
 
@@ -103,9 +119,9 @@
       <div class="copy-input-group">
         <input type="text" id="subUrlInput" class="copy-input" value="{{ sub_data.sub_url }}" readonly>
         <button type="button" class="btn btn-primary btn-sm" data-url="{{ sub_data.sub_url }}" onclick="copyToClipboard(this.dataset.url)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="7" y="7" width="10" height="10" stroke="currentColor" stroke-width="1.8"/>
+            <polyline points="13,7 13,3 3,3 3,13 7,13" stroke="currentColor" stroke-width="1.8"/>
           </svg>
           Скопировать
         </button>
@@ -117,7 +133,8 @@
       <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 14px;">
         Или отсканируйте QR-код в приложении Happ или Incy:
       </div>
-      <div class="qr-box">
+      <div id="subQrBox" class="qr-box">
+        <div class="qr-skeleton" aria-hidden="true"></div>
         <div id="subQrcode"></div>
       </div>
     </div>
@@ -126,7 +143,7 @@
     <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px;">
       <a href="/#platforms" class="btn btn-secondary btn-sm">Гайды по настройке</a>
       {% if support_url %}
-      <a href="{{ support_url }}" target="_blank" class="btn btn-secondary btn-sm">Поддержка 24/7</a>
+      <a href="{{ support_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Поддержка 24/7</a>
       {% endif %}
     </div>
   </div>
@@ -139,11 +156,15 @@
 <script src="/static/js/qrcode.min.js?v=1.2" defer></script>
 <script>
   document.addEventListener('DOMContentLoaded', function() {
+    const box = document.getElementById('subQrBox');
     new QRCode("subQrcode", {
       text: {{ sub_data.sub_url | tojson }},
       width: 180,
-      height: 180
+      height: 180,
+      colorDark: "#0d0e10",
+      colorLight: "#eceae2"
     });
+    if (box) box.classList.add('is-ready');
   });
 </script>
 {% endif %}

@@ -3,11 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>VelTon — Личный кабинет</title>
+  <title>VelTon · Личный кабинет</title>
   <link rel="icon" type="image/png" href="/static/favicon.png" />
-  <meta name="theme-color" content="#080808" />
+  <meta name="theme-color" content="#0d0e10" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
+    @font-face {
+      font-family: "Onest";
+      font-style: normal;
+      font-weight: 400 800;
+      font-display: swap;
+      src: url("/static/fonts/Onest-cyrillic.woff2") format("woff2");
+      unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+    }
+
+    @font-face {
+      font-family: "Onest";
+      font-style: normal;
+      font-weight: 400 800;
+      font-display: swap;
+      src: url("/static/fonts/Onest-latin.woff2") format("woff2");
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+
     @font-face {
       font-family: "Unbounded";
       font-style: normal;
@@ -20,36 +38,35 @@
     }
 
     :root {
-      --bg: #080808;
-      --card: #141416;
-      --card-elevated: #1c1c20;
-      --border: #27272a;
-      --border-strong: #3f3f46;
-      --text-main: #ffffff;
-      --text-secondary: #a1a1aa;
-      --text-muted: #71717a;
-      --accent: #ffffff;
-      --accent-text: #080808;
-      --status-active: #22c55e;
-      --status-inactive: #ef4444;
-      --radius-lg: 22px;
-      --radius-md: 16px;
-      --radius-sm: 12px;
+      --bg: #0d0e10;
+      --card: #15171c;
+      --card-elevated: #1c1f26;
+      --border: #242730;
+      --border-strong: #363b47;
+      --text-main: #eceae2;
+      --text-secondary: #9ea3ae;
+      --text-muted: #727784;
+      --accent: #eceae2;
+      --accent-text: #0d0e10;
+      --signal: #d65a31;
+      --status-active: #2ea043;
+      --status-inactive: #d65a31;
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
+      border-radius: 0;
       -webkit-tap-highlight-color: transparent;
     }
 
     html {
-      background-color: #080808;
+      background-color: var(--bg);
     }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      font-family: "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background-color: var(--bg);
       color: var(--text-main);
       padding: 16px 16px calc(92px + env(safe-area-inset-bottom));
@@ -70,6 +87,20 @@
       }
     }
 
+    .skeleton-line {
+      display: inline-block;
+      height: 14px;
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      animation: skeletonPulse 1.2s ease-in-out infinite;
+      vertical-align: middle;
+    }
+
+    @keyframes skeletonPulse {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 0.9; }
+    }
+
     .header {
       display: flex;
       justify-content: space-between;
@@ -88,7 +119,6 @@
       flex: 0 0 34px;
       width: 34px;
       height: 34px;
-      border-radius: 6px;
       background: var(--accent);
       color: var(--accent-text);
       font-weight: 900;
@@ -100,7 +130,7 @@
     }
 
     .brand-title {
-      font-family: "Unbounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: "Unbounded", "Onest", sans-serif;
       font-size: 1.1rem;
       font-weight: 700;
       letter-spacing: -0.01em;
@@ -112,7 +142,6 @@
       flex-shrink: 0;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
       padding: 3px;
     }
 
@@ -123,9 +152,8 @@
       font-size: 13px;
       font-weight: 600;
       padding: 6px 13px;
-      border-radius: 9px;
       cursor: pointer;
-      transition: background 0.2s, color 0.2s;
+      transition: background-color 0.16s, color 0.16s;
     }
 
     .tab-btn.active {
@@ -135,16 +163,10 @@
 
     .view {
       display: none;
-      animation: fadeIn 0.22s ease;
     }
 
     .view.active {
       display: block;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(5px); }
-      to { opacity: 1; transform: translateY(0); }
     }
 
     .profile-strip {
@@ -153,7 +175,6 @@
       align-items: center;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: var(--radius-md);
       padding: 12px 14px;
       margin-bottom: 14px;
       gap: 12px;
@@ -169,7 +190,6 @@
     .avatar {
       width: 40px;
       height: 40px;
-      border-radius: 50%;
       background: var(--accent);
       color: var(--accent-text);
       font-weight: 800;
@@ -196,12 +216,12 @@
       font-size: 12px;
       color: var(--text-muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-top: 2px;
     }
 
     .hero-card {
-      background: linear-gradient(160deg, #1d1d21 0%, #111113 100%);
+      background: var(--card-elevated);
       border: 1px solid var(--border-strong);
-      border-radius: var(--radius-lg);
       padding: 20px;
       margin-bottom: 14px;
     }
@@ -226,15 +246,12 @@
     .status-dot {
       width: 9px;
       height: 9px;
-      border-radius: 50%;
       background: var(--status-active);
-      box-shadow: 0 0 10px var(--status-active);
       flex-shrink: 0;
     }
 
     .status-dot.inactive {
       background: var(--status-inactive);
-      box-shadow: 0 0 10px var(--status-inactive);
     }
 
     .expire-date {
@@ -255,16 +272,11 @@
       align-items: center;
       gap: 14px;
       padding: 14px 16px;
-      border-radius: var(--radius-md);
       border: none;
       cursor: pointer;
       text-align: left;
       margin-bottom: 10px;
-      transition: transform 0.12s, opacity 0.15s;
-    }
-
-    .step-btn:active {
-      transform: scale(0.985);
+      transition: background-color 0.14s ease, color 0.14s ease;
     }
 
     .step-btn.primary {
@@ -273,7 +285,7 @@
     }
 
     .step-btn.secondary {
-      background: #222226;
+      background: var(--card);
       color: var(--text-main);
       border: 1px solid var(--border-strong);
     }
@@ -281,7 +293,7 @@
     .step-label {
       font-size: 12px;
       font-weight: 600;
-      opacity: 0.55;
+      opacity: 0.65;
       min-width: 42px;
     }
 
@@ -299,9 +311,8 @@
     }
 
     .meta-box {
-      background: rgba(9, 9, 11, 0.75);
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 14px;
       padding: 12px 14px;
     }
 
@@ -319,7 +330,6 @@
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
       padding: 18px;
       margin-bottom: 14px;
     }
@@ -356,23 +366,18 @@
 
     .progress-track {
       width: 100%;
-      height: 28px;
-      background: #202024;
-      border-radius: 999px;
-      padding: 3px;
+      height: 16px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 2px;
       overflow: hidden;
     }
 
     .progress-fill {
       height: 100%;
-      min-width: 28px;
+      min-width: 10px;
       background: var(--accent);
-      border-radius: 999px;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      padding-right: 6px;
-      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: width 0.35s ease;
     }
 
     .copy-box {
@@ -381,7 +386,6 @@
       justify-content: space-between;
       background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 14px;
       padding: 10px 10px 10px 14px;
       margin-top: 10px;
       gap: 10px;
@@ -389,7 +393,7 @@
 
     .copy-text {
       font-size: 13px;
-      color: #d4d4d8;
+      color: var(--text-secondary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -400,7 +404,6 @@
       background: var(--accent);
       color: var(--accent-text);
       border: none;
-      border-radius: 9px;
       padding: 7px 12px;
       font-size: 12px;
       font-weight: 700;
@@ -409,11 +412,6 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      transition: transform 0.1s;
-    }
-
-    .btn-small:active {
-      transform: scale(0.96);
     }
 
     .accordion-trigger {
@@ -430,7 +428,7 @@
 
     .accordion-chevron {
       color: var(--text-muted);
-      transition: transform 0.25s ease;
+      transition: transform 0.2s ease;
       flex-shrink: 0;
     }
 
@@ -466,7 +464,6 @@
     .guide-num {
       width: 20px;
       height: 20px;
-      border-radius: 50%;
       background: var(--card-elevated);
       border: 1px solid var(--border-strong);
       color: var(--text-main);
@@ -531,15 +528,10 @@
     .tariff-card {
       background: var(--card);
       border: 1.5px solid var(--border);
-      border-radius: var(--radius-md);
       padding: 15px;
       cursor: pointer;
       position: relative;
-      transition: border-color 0.15s, background 0.15s, transform 0.1s;
-    }
-
-    .tariff-card:active {
-      transform: scale(0.98);
+      transition: border-color 0.15s, background-color 0.15s;
     }
 
     .tariff-card.selected {
@@ -551,12 +543,11 @@
       position: absolute;
       top: 10px;
       right: 10px;
-      background: var(--accent);
-      color: var(--accent-text);
+      background: var(--signal);
+      color: var(--text-main);
       font-size: 10px;
       font-weight: 800;
       padding: 2px 6px;
-      border-radius: 6px;
     }
 
     .tariff-period {
@@ -584,11 +575,10 @@
       gap: 12px;
       background: var(--card);
       border: 1.5px solid var(--border);
-      border-radius: var(--radius-md);
       padding: 14px 16px;
       margin-bottom: 10px;
       cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
+      transition: border-color 0.15s, background-color 0.15s;
     }
 
     .method-item.selected {
@@ -608,9 +598,8 @@
     }
 
     .radio-circle {
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
+      width: 16px;
+      height: 16px;
       border: 2px solid var(--text-muted);
       display: flex;
       align-items: center;
@@ -626,7 +615,6 @@
       content: "";
       width: 8px;
       height: 8px;
-      border-radius: 50%;
       background: var(--accent);
     }
 
@@ -635,17 +623,12 @@
       background: var(--accent);
       color: var(--accent-text);
       border: none;
-      border-radius: var(--radius-md);
       padding: 16px;
       font-size: 15px;
       font-weight: 800;
       cursor: pointer;
       margin-top: 8px;
-      transition: opacity 0.15s, transform 0.1s;
-    }
-
-    .cta-button:active {
-      transform: scale(0.985);
+      transition: opacity 0.15s;
     }
 
     .cta-button:disabled {
@@ -660,21 +643,14 @@
       background: var(--card-elevated);
       color: var(--text-main);
       border: 1px solid var(--border-strong);
-      border-radius: 999px;
-      padding: 11px 16px;
+      padding: 10px 16px;
       font-size: 13px;
       font-weight: 600;
       display: flex;
       align-items: center;
       gap: 8px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
       cursor: pointer;
       z-index: 50;
-      transition: transform 0.12s;
-    }
-
-    .support-fab:active {
-      transform: scale(0.96);
     }
 
     .toast {
@@ -684,12 +660,11 @@
       transform: translateX(-50%) translateY(-90px);
       background: var(--accent);
       color: var(--accent-text);
+      border: 1px solid var(--accent-text);
       padding: 10px 18px;
-      border-radius: 999px;
       font-size: 13px;
       font-weight: 700;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.22s ease;
       z-index: 100;
       white-space: nowrap;
       max-width: 90vw;
@@ -727,8 +702,8 @@
       <div class="user-info">
         <div class="avatar" id="user-avatar">U</div>
         <div class="user-meta">
-          <div class="user-name" id="user-name">Загрузка...</div>
-          <div class="user-id" id="user-id">ID: —</div>
+          <div class="user-name" id="user-name"><span class="skeleton-line" style="width: 120px;"></span></div>
+          <div class="user-id" id="user-id"><span class="skeleton-line" style="width: 80px; height: 11px;"></span></div>
         </div>
       </div>
       <button class="btn-small" onclick="switchTab('pay')">Продлить</button>
@@ -738,11 +713,11 @@
       <div class="status-row">
         <div class="status-badge">
           <span class="status-dot" id="status-dot"></span>
-          <span id="status-title">Загрузка...</span>
+          <span id="status-title"><span class="skeleton-line" style="width: 140px; height: 18px;"></span></span>
         </div>
         <span class="expire-date" id="expire-date"></span>
       </div>
-      <div class="hero-subtext" id="hero-subtext">Проверяем статус доступа</div>
+      <div class="hero-subtext" id="hero-subtext"><span class="skeleton-line" style="width: 180px; height: 12px;"></span></div>
 
       <div id="active-actions" class="hidden">
         <button class="step-btn primary" onclick="openDownloadApp()">
@@ -765,7 +740,7 @@
       <div class="meta-grid">
         <div class="meta-box">
           <div class="meta-caption">Текущий тариф</div>
-          <div class="meta-value" id="meta-plan">—</div>
+          <div class="meta-value" id="meta-plan"><span class="skeleton-line" style="width: 72px;"></span></div>
         </div>
         <div class="meta-box">
           <div class="meta-caption">Устройства</div>
@@ -780,11 +755,7 @@
         <div class="traffic-numbers" id="traffic-text">0 / 500 <span>ГБ</span></div>
       </div>
       <div class="progress-track">
-        <div class="progress-fill" id="traffic-bar" style="width: 8%;">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="#080808" xmlns="http://www.w3.org/2000/svg">
-            <path d="M13 2L3 14H12L11 22L21 10H12L13 2Z"/>
-          </svg>
-        </div>
+        <div class="progress-fill" id="traffic-bar" style="width: 8%;"></div>
       </div>
     </div>
 
@@ -792,7 +763,7 @@
       <div class="card-title">Ключ подписки</div>
       <div class="card-desc">Скопируйте ключ и вставьте в приложение Happ вручную</div>
       <div class="copy-box">
-        <div class="copy-text" id="sub-link">—</div>
+        <div class="copy-text" id="sub-link">-</div>
         <button class="btn-small" onclick="copyText('sub-link', this)">Копировать</button>
       </div>
     </div>
@@ -803,8 +774,8 @@
           <div class="card-title">Пошаговая установка</div>
           <div class="card-desc">Краткая инструкция по настройке за 1 минуту</div>
         </div>
-        <svg class="accordion-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 12 15 18 9"></polyline>
+        <svg class="accordion-chevron" width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M4 7L10 13L16 7" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
         </svg>
       </button>
       <div class="accordion-body">
@@ -821,9 +792,9 @@
         <div class="card-title">Пригласить друга</div>
         <div class="card-desc" id="ref-count" style="margin-top: 0;">Приглашено: 0</div>
       </div>
-      <div class="card-desc" id="ref-desc">За первую оплату друга — <strong>+10 дней</strong>, затем <strong>+5 дней</strong> за каждый оплаченный месяц его подписки</div>
+      <div class="card-desc" id="ref-desc">За первую оплату друга +10 дней, затем +5 дней за каждый оплаченный месяц его подписки</div>
       <div class="copy-box">
-        <div class="copy-text" id="ref-link">—</div>
+        <div class="copy-text" id="ref-link">-</div>
         <button class="btn-small" onclick="copyText('ref-link', this)">Копировать</button>
       </div>
       <div class="card-desc" id="ref-earnings" style="display: none; margin-top: 8px;"></div>
@@ -832,8 +803,11 @@
     </div>
 
     <div class="card">
-      <div class="card-title" style="margin-bottom: 6px;">Платежи</div>
-      <div id="payments-list"><div class="empty-state">Загрузка...</div></div>
+      <div class="card-title" style="margin-bottom: 10px;">Платежи</div>
+      <div id="payments-list">
+        <div class="skeleton-line" style="width: 100%; height: 16px; margin-bottom: 10px;"></div>
+        <div class="skeleton-line" style="width: 80%; height: 14px;"></div>
+      </div>
     </div>
   </div>
 
@@ -841,7 +815,7 @@
   <div id="view-pay" class="view">
     <div style="margin-bottom: 16px;">
       <div style="font-size: 19px; font-weight: 800; letter-spacing: -0.3px;">Выбор тарифа</div>
-      <div style="font-size: 13px; color: var(--text-secondary); margin-top: 2px;">500 ГБ трафика ежемесячно • До 3 устройств</div>
+      <div style="font-size: 13px; color: var(--text-secondary); margin-top: 2px;">500 ГБ трафика ежемесячно · До 3 устройств</div>
     </div>
 
     <div class="tariff-grid" id="tariff-grid"></div>
@@ -884,7 +858,7 @@
       <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
         <div>
           <div style="font-weight:700;font-size:14px;">Списать бонусы</div>
-          <div id="bonus-pay-sub" style="font-size:12px;color:var(--muted);">Доступно: 0 б.</div>
+          <div id="bonus-pay-sub" style="font-size:12px;color:var(--text-muted);">Доступно: 0 б.</div>
         </div>
         <input type="checkbox" id="use-bonus-toggle" onchange="onBonusToggle()" style="width:18px;height:18px;accent-color:var(--accent);" />
       </label>
@@ -896,8 +870,9 @@
   </div>
 
   <button class="support-fab" onclick="openSupport()">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect x="2" y="4" width="16" height="12" stroke="currentColor" stroke-width="1.8"/>
+      <polyline points="2,5 10,11 18,5" stroke="currentColor" stroke-width="1.8"/>
     </svg>
     <span>Поддержка</span>
   </button>
@@ -988,7 +963,7 @@
     }
 
     function formatPlanPrice(plan, method) {
-      if (method === 'stars') return `${plan.stars} ★`;
+      if (method === 'stars') return `${plan.stars} Stars`;
       if (method === 'cryptobot') return `$${Number(plan.usd).toFixed(2)}`;
       if (method === 'bonus') return `${Number(plan.rub).toLocaleString('ru-RU')} б.`;
       return `${Number(plan.rub).toLocaleString('ru-RU')} ₽`;
@@ -996,7 +971,7 @@
 
     function formatMonthlySub(plan, method) {
       const months = Math.max(1, Math.round(plan.days / 30));
-      if (method === 'stars') return `${Math.round(plan.stars / months)} ★ / мес`;
+      if (method === 'stars') return `${Math.round(plan.stars / months)} Stars / мес`;
       if (method === 'cryptobot') return `$${(plan.usd / months).toFixed(2)} / мес`;
       if (method === 'bonus') return `${Math.round(plan.rub / months)} б. / мес`;
       return `${Math.round(plan.rub / months)} ₽ / мес`;
@@ -1041,7 +1016,7 @@
         methodBonus.style.display = state.bonusBalance > 0 ? 'flex' : 'none';
         if (methodBonusSub && state.bonusBalance > 0) {
           methodBonusSub.textContent = state.bonusBalance >= planRub
-            ? `Доступно: ${state.bonusBalance} б. • Оплата 100%`
+            ? `Доступно: ${state.bonusBalance} б. · Оплата 100%`
             : `Доступно: ${state.bonusBalance} б. (для скидки выберите СБП)`;
         }
       }
@@ -1070,8 +1045,8 @@
         const left = Math.max(0, planRub - discount);
         if (sub) {
           sub.textContent = left === 0
-            ? `Доступно: ${state.bonusBalance} б. • Оплата 100% бонусами`
-            : `Доступно: ${state.bonusBalance} б. • Скидка −${discount} ₽`;
+            ? `Доступно: ${state.bonusBalance} б. · Оплата 100% бонусами`
+            : `Доступно: ${state.bonusBalance} б. · Скидка -${discount} ₽`;
         }
         if (state.useBonus) {
           cta.textContent = left === 0
@@ -1107,16 +1082,16 @@
         const parts = Object.keys(totals || {}).sort().map((cur) => {
           const amount = Number(totals[cur] || 0);
           if (cur === 'RUB') return `${amount.toFixed(2)} ₽`;
-          if (cur === 'XTR' || cur === 'STARS') return `${amount.toFixed(2)} ⭐`;
+          if (cur === 'XTR' || cur === 'STARS') return `${amount.toFixed(2)} Stars`;
           if (cur === 'USD' || cur === 'USDT') return `$${amount.toFixed(2)}`;
           return `${amount.toFixed(2)} ${cur}`;
         });
-        return parts.length ? parts.join(' • ') : '—';
+        return parts.length ? parts.join(' · ') : '-';
       };
       if (user.isAdvertiser) {
         refDesc.innerHTML = '<strong>50%</strong> с каждой оплаты приглашённых пользователей';
         document.getElementById('ref-count').textContent =
-          `Приглашено: ${user.referralsCount ?? 0} • Оплатили: ${user.advertiserPayers ?? 0}`;
+          `Приглашено: ${user.referralsCount ?? 0} · Оплатили: ${user.advertiserPayers ?? 0}`;
         refEarnings.style.display = 'block';
         refEarnings.innerHTML =
           `<strong>Начислено:</strong> ${formatTotals(user.advertiserEarnings)}`;
@@ -1127,21 +1102,21 @@
         } else {
           refPayouts.style.display = 'block';
           refPayouts.innerHTML =
-            `<div><strong>⏳ В заявках:</strong> ${formatTotals(user.advertiserPending)}</div>` +
-            `<div><strong>✅ Выплачено:</strong> ${formatTotals(user.advertiserPaid)}</div>` +
-            `<div><strong>💵 Доступно к выводу:</strong> ${formatTotals(user.advertiserAvailable)}</div>`;
+            `<div><strong>В заявках:</strong> ${formatTotals(user.advertiserPending)}</div>` +
+            `<div><strong>Выплачено:</strong> ${formatTotals(user.advertiserPaid)}</div>` +
+            `<div><strong>Доступно к выводу:</strong> ${formatTotals(user.advertiserAvailable)}</div>`;
 
           const payouts = user.advertiserPayouts || [];
           const statusLabels = {
-            pending: '⏳ В обработке',
-            paid: '✅ Выплачено',
-            rejected: '❌ Отклонено'
+            pending: 'В обработке',
+            paid: 'Выплачено',
+            rejected: 'Отклонено'
           };
           if (payouts.length) {
             const rows = payouts.map((p) =>
               `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);">` +
-              `<span>#${p.id} • ${p.createdAt}</span>` +
-              `<span>${p.amount} • ${statusLabels[p.status] || p.status}</span>` +
+              `<span>#${p.id} · ${p.createdAt}</span>` +
+              `<span>${p.amount} · ${statusLabels[p.status] || p.status}</span>` +
               `</div>`
             ).join('');
             payoutHistory.style.display = 'block';
@@ -1157,7 +1132,7 @@
         refPayouts.style.display = 'none';
         payoutHistory.style.display = 'none';
         document.getElementById('ref-count').textContent =
-          `Приглашено: ${user.referralsCount ?? 0} • Оформили: ${rewarded} • Баланс: ${state.bonusBalance} б.`;
+          `Приглашено: ${user.referralsCount ?? 0} · Оформили: ${rewarded} · Баланс: ${state.bonusBalance} б.`;
       }
       document.getElementById('os-download-label').textContent = `Скачать Happ для ${userOS.name}`;
 
@@ -1170,7 +1145,7 @@
         statusDot.classList.remove('inactive');
         statusTitle.textContent = `Осталось ${subscription.daysLeft} дн.`;
         expireDate.textContent = `до ${subscription.expiresAt}`;
-        heroSubtext.textContent = 'Подписка активна • Доступ открыт';
+        heroSubtext.textContent = 'Подписка активна · Доступ открыт';
         document.getElementById('meta-plan').textContent = subscription.planName;
         document.getElementById('meta-devices').textContent = `до ${subscription.devicesLimit} устройств`;
         document.getElementById('active-actions').classList.remove('hidden');
@@ -1190,7 +1165,7 @@
         expireDate.textContent = '';
         heroSubtext.textContent = 'Оформите тариф, чтобы получить доступ';
         document.getElementById('meta-plan').textContent = 'Нет тарифа';
-        document.getElementById('meta-devices').textContent = '—';
+        document.getElementById('meta-devices').textContent = '-';
         document.getElementById('active-actions').classList.add('hidden');
         document.getElementById('inactive-actions').classList.remove('hidden');
         document.getElementById('traffic-card').classList.add('hidden');
@@ -1205,7 +1180,7 @@
           <div class="payment-item">
             <div>
               <div class="payment-title">${p.title}</div>
-              <div class="payment-date">${p.date} • ${p.method}</div>
+              <div class="payment-date">${p.date} · ${p.method}</div>
             </div>
             <div class="payment-amount">${p.amount}</div>
           </div>
@@ -1506,8 +1481,8 @@
       if (tg) {
         tg.ready();
         tg.expand();
-        tg.setHeaderColor('#080808');
-        tg.setBackgroundColor('#080808');
+        tg.setHeaderColor('#0d0e10');
+        tg.setBackgroundColor('#0d0e10');
 
         const urlParams = new URLSearchParams(window.location.search);
         const startParam = tg.initDataUnsafe?.start_param || urlParams.get('tab');
