@@ -988,12 +988,11 @@ async def admin_users(callback: CallbackQuery) -> None:
         await callback.answer("⛔ Нет доступа", show_alert=True)
         return
 
-    users = await crud.get_all_users()
-    total = len(users)
-    recent = users[-10:]
+    total = await crud.count_users()
+    recent = await crud.get_all_users(limit=10)
 
     lines = []
-    for u in reversed(recent):
+    for u in recent:
         sub = await crud.get_active_subscription(u.telegram_id)
         sub_status = "✅" if sub else "❌"
         name = u.username or u.first_name or str(u.telegram_id)
