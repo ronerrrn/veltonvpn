@@ -12,6 +12,9 @@ from loguru import logger
 from bot.config import settings
 from bot.database import init_db
 from bot.handlers import start, subscription, advertiser, admin
+from bot.services.expiry_notifier import expiry_notification_loop
+
+_expiry_task: asyncio.Task | None = None
 
 
 # ── Logging ──────────────────────────────────────────────────
@@ -50,6 +53,10 @@ async def on_startup(bot: Bot) -> None:
     else:
         logger.warning("⚠️ Marzban connection FAILED — check settings")
 
+    # Start background expiry notifications
+    global _expiry_task
+    _expiry_task = asyncio.create_task(expiry_notification_loop(bot))
+
     # Notify admins
     for admin_id in settings.admin_ids:
         try:
@@ -67,6 +74,14 @@ async def on_startup(bot: Bot) -> None:
 async def on_shutdown(bot: Bot) -> None:
     """Actions on bot shutdown."""
     logger.info("🔴 VelTon VPN Bot shutting down...")
+    global _expiry_task
+    if _expiry_task and not _expiry_task.done():
+        _expiry_task.cancel()
+        try:
+            await _expiry_task
+        except asyncio.CancelledError:
+            pass
+        _expiry_task = None
     for admin_id in settings.admin_ids:
         try:
             await bot.send_message(

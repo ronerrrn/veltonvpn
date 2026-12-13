@@ -8,6 +8,22 @@ from bot.config import PLANS, settings
 #  MAIN MENU
 # ═══════════════════════════════════════════════════════════════
 
+def pay_miniapp_kb() -> InlineKeyboardMarkup:
+    """Single-button keyboard opening the payment tab in the Mini App."""
+    base_url = settings.site_domain.rstrip("/")
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🛒 Оплатить подписку",
+                    web_app=WebAppInfo(url=f"{base_url}/app?tab=pay"),
+                    style="success",
+                )
+            ]
+        ]
+    )
+
+
 def main_menu_kb() -> InlineKeyboardMarkup:
     base_url = settings.site_domain.rstrip("/")
     return InlineKeyboardMarkup(

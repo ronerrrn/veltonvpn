@@ -78,6 +78,12 @@ def _apply_light_migrations(sync_conn) -> None:
             "CREATE INDEX IF NOT EXISTS ix_users_referred_by ON users (referred_by)"
         )
     if "subscriptions" in tables:
+        columns = {col["name"] for col in inspector.get_columns("subscriptions")}
+        for col_name in ("notified_24h", "notified_10h", "notified_1h"):
+            if col_name not in columns:
+                sync_conn.exec_driver_sql(
+                    f"ALTER TABLE subscriptions ADD COLUMN {col_name} BOOLEAN DEFAULT 0"
+                )
         sync_conn.exec_driver_sql(
             "CREATE INDEX IF NOT EXISTS ix_subscriptions_status ON subscriptions (status)"
         )

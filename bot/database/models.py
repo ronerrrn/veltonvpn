@@ -61,6 +61,9 @@ class Subscription(Base):
     traffic_limit_bytes = Column(BigInteger, nullable=True)
     status = Column(String(20), default="active", index=True)
     expires_at = Column(DateTime, nullable=True)
+    notified_24h = Column(Boolean, default=False)
+    notified_10h = Column(Boolean, default=False)
+    notified_1h = Column(Boolean, default=False)
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
 

@@ -1202,7 +1202,63 @@ async def set_subscription_expiry(sub_id: int, expires_at: datetime) -> None:
         await session.execute(
             update(Subscription)
             .where(Subscription.id == sub_id)
-            .values(expires_at=expires_at, updated_at=datetime.utcnow())
+            .values(
+                expires_at=expires_at,
+                notified_24h=False,
+                notified_10h=False,
+                notified_1h=False,
+                updated_at=datetime.utcnow(),
+            )
+        )
+        await session.commit()
+
+
+async def get_expiring_subscriptions(
+    now: datetime,
+    max_ahead: timedelta,
+) -> List[Subscription]:
+    """Return active subscriptions expiring within ``max_ahead`` that still have pending alerts."""
+    deadline = now + max_ahead
+    async with async_session() as session:
+        result = await session.execute(
+            select(Subscription).where(
+                Subscription.status == "active",
+                Subscription.expires_at.is_not(None),
+                Subscription.expires_at > now,
+                Subscription.expires_at <= deadline,
+                or_(
+                    Subscription.notified_24h.is_(False),
+                    Subscription.notified_24h.is_(None),
+                    Subscription.notified_10h.is_(False),
+                    Subscription.notified_10h.is_(None),
+                    Subscription.notified_1h.is_(False),
+                    Subscription.notified_1h.is_(None),
+                ),
+            )
+        )
+        return list(result.scalars().all())
+
+
+async def mark_subscription_notified(
+    sub_id: int,
+    *,
+    notified_24h: bool = False,
+    notified_10h: bool = False,
+    notified_1h: bool = False,
+) -> None:
+    """Persist sent expiry notification flags for a subscription."""
+    values: dict = {"updated_at": datetime.utcnow()}
+    if notified_24h:
+        values["notified_24h"] = True
+    if notified_10h:
+        values["notified_10h"] = True
+    if notified_1h:
+        values["notified_1h"] = True
+    if len(values) == 1:
+        return
+    async with async_session() as session:
+        await session.execute(
+            update(Subscription).where(Subscription.id == sub_id).values(**values)
         )
         await session.commit()
 
