@@ -270,6 +270,65 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 app.dependency_overrides.clear()
 
+    async def test_expired_limited_disabled_stub_for_happ(self):
+        from urllib.parse import unquote
+
+        token = make_marzban_token("VelTonVPN_expired", ts=1700000000)
+        async with self.session_factory() as session:
+            session.add(
+                models.Subscription(
+                    telegram_id=5555,
+                    marzban_username="VelTonVPN_expired",
+                    plan_key="1month",
+                    subscription_url=f"https://veltonvpn.win/sub/{token}",
+                    traffic_limit_bytes=500 * 1024**3,
+                    status="expired",
+                    expires_at=datetime.utcnow() - timedelta(days=2),
+                )
+            )
+            await session.commit()
+
+        scenarios = [
+            ("expired", "⛔ Подписка истекла", "Подписка истекла"),
+            ("limited", "⛔ Трафик исчерпан", "Трафик исчерпан"),
+            ("disabled", "⛔ Подписка отключена", "Подписка отключена"),
+        ]
+
+        client = TestClient(app)
+        for status_val, expected_entry, expected_announce in scenarios:
+            marzban_info = {
+                "username": "VelTonVPN_expired",
+                "status": status_val,
+                "used_traffic": 500 * 1024**3,
+                "data_limit": 500 * 1024**3,
+                "expire": int((datetime.now(timezone.utc) - timedelta(days=2)).timestamp()),
+                "subscription_url": f"/sub/{token}",
+            }
+            with (
+                patch("bot.services.subscription_lookup.marzban.get_user", new=AsyncMock(return_value=marzban_info)),
+                patch("bot.services.subscription_lookup.marzban.resolve_by_token", new=AsyncMock(return_value=None)),
+            ):
+                resp = client.get(f"/sub/{token}", headers={"User-Agent": "Happ/2.0.0"})
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.headers.get("profile-update-interval"), "1")
+                self.assertIn("expire=", resp.headers.get("subscription-userinfo", ""))
+
+                announce_hdr = resp.headers.get("announce", "")
+                self.assertTrue(announce_hdr.startswith("base64:"))
+                announce_txt = base64.b64decode(announce_hdr.split(":", 1)[1]).decode("utf-8")
+                self.assertIn(expected_announce, announce_txt)
+
+                decoded_body = base64.b64decode(resp.content).decode("utf-8")
+                decoded_unquoted = unquote(decoded_body)
+                self.assertIn("vless://00000000-0000-0000-0000-000000000000@127.0.0.1:443", decoded_body)
+                self.assertIn(expected_entry, decoded_unquoted)
+                self.assertIn("Продлить", decoded_unquoted)
+
+                # Browser still gets the HTML status page
+                browser_resp = client.get(f"/sub/{token}", headers={"User-Agent": "Mozilla/5.0"})
+                self.assertEqual(browser_resp.status_code, 200)
+                self.assertIn("text/html", browser_resp.headers.get("content-type", ""))
+
     async def test_marzban_client_http_token_verification(self):
         valid_token = "VmVsVG9uVlBOX2dldXB4LDE3OTY1MTA5NTQPw5CG87QtY"
         forged_token = make_marzban_token("VelTonVPN_geupx", ts=1796510954, sig="FAKE000000")

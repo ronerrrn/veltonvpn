@@ -212,6 +212,154 @@ def _add_happ_descriptions(content: bytes) -> bytes:
     return content
 
 
+_INACTIVE_REASONS = {
+    "expired": (
+        "⛔ Подписка истекла",
+        "⛔ Подписка истекла. Продлите доступ в боте",
+    ),
+    "limited": (
+        "⛔ Трафик исчерпан",
+        "⛔ Трафик исчерпан. Продлите или обновите тариф в боте",
+    ),
+    "disabled": (
+        "⛔ Подписка отключена",
+        "⛔ Подписка отключена. Обратитесь в поддержку или продлите в боте",
+    ),
+}
+
+
+def _inactive_subscription_reason(
+    sub,
+    marzban_user_info: Optional[dict],
+) -> Optional[str]:
+    """Return the reason a subscription cannot serve configs, or None if active."""
+    now_ts = datetime.now(timezone.utc).timestamp()
+
+    if marzban_user_info:
+        m_status = str(marzban_user_info.get("status") or "").strip().lower()
+        if m_status in _INACTIVE_REASONS:
+            return m_status
+        if m_status == "on_hold":
+            return None
+
+        expire_ts = marzban_user_info.get("expire")
+        if expire_ts and float(expire_ts) <= now_ts:
+            return "expired"
+
+        data_limit = marzban_user_info.get("data_limit") or 0
+        used_traffic = marzban_user_info.get("used_traffic") or 0
+        if data_limit > 0 and used_traffic >= data_limit:
+            return "limited"
+
+        if m_status == "active":
+            return None
+
+    db_status = str(getattr(sub, "status", "") or "").strip().lower()
+    if db_status in _INACTIVE_REASONS:
+        return db_status
+    if db_status in ("canceled", "cancelled"):
+        return "disabled"
+
+    expires_at = getattr(sub, "expires_at", None)
+    if expires_at is not None:
+        exp_utc = expires_at if expires_at.tzinfo else expires_at.replace(tzinfo=timezone.utc)
+        if exp_utc.timestamp() <= now_ts:
+            return "expired"
+
+    return None
+
+
+def _build_subscription_headers(
+    *,
+    content_type: str = "text/plain; charset=utf-8",
+    update_interval: str = "24",
+    userinfo: Optional[str] = None,
+    announce_override: Optional[str] = None,
+    page_url_override: Optional[str] = None,
+) -> dict[str, str]:
+    """Build standard Happ/VPN-client response headers."""
+    headers: dict[str, str] = {
+        "Content-Type": content_type,
+        "profile-title": "VelTon VPN",
+        "profile-update-interval": update_interval,
+    }
+    if userinfo:
+        headers["subscription-userinfo"] = userinfo
+
+    provider_id = (settings.happ_provider_id or "").strip()
+    if provider_id:
+        headers["providerid"] = provider_id
+
+    # Standard Happ fields (no premium Provider ID needed):
+    #   profile-web-page-url -> left button (info)
+    #   support-url          -> right button (Telegram icon)
+    #   announce             -> text under the status row
+    meta = _load_happ_meta()
+    page_url = page_url_override or meta.get("support_url", "")
+    channel_url = meta.get("channel_url", "")
+    announce = announce_override if announce_override is not None else meta.get("announce", "")
+
+    if page_url:
+        headers["profile-web-page-url"] = page_url
+    if channel_url:
+        headers["support-url"] = channel_url
+    if announce:
+        encoded = base64.b64encode(announce.encode("utf-8")).decode("ascii")
+        headers["announce"] = f"base64:{encoded}"
+
+    return headers
+
+
+def _build_inactive_stub_response(
+    reason: str,
+    sub,
+    marzban_user_info: Optional[dict],
+) -> Response:
+    """Return a base64 VLESS stub telling the user to renew their subscription."""
+    title_label, announce_prefix = _INACTIVE_REASONS[reason]
+    bot_handle = (settings.bot_username or "").strip().lstrip("@")
+
+    labels = [title_label]
+    if bot_handle:
+        labels.append(f"💳 Продлить → @{bot_handle}")
+        announce_text = f"{announce_prefix} @{bot_handle}"
+        page_url = f"https://t.me/{bot_handle}"
+    else:
+        labels.append("💳 Продлите подписку в боте")
+        announce_text = announce_prefix
+        page_url = None
+
+    dummy_uris = [
+        f"vless://00000000-0000-0000-0000-000000000000@127.0.0.1:443"
+        f"?encryption=none&security=none&type=tcp#{quote(label, safe='')}"
+        for label in labels
+    ]
+    body = base64.b64encode("\n".join(dummy_uris).encode("utf-8"))
+
+    if marzban_user_info:
+        used = int(marzban_user_info.get("used_traffic") or 0)
+        total = int(marzban_user_info.get("data_limit") or 0)
+        expire = int(marzban_user_info.get("expire") or 0)
+    else:
+        used = 0
+        total = int(getattr(sub, "traffic_limit_bytes", 0) or 0)
+        expires_at = getattr(sub, "expires_at", None)
+        if expires_at is not None:
+            exp_utc = expires_at if expires_at.tzinfo else expires_at.replace(tzinfo=timezone.utc)
+            expire = int(exp_utc.timestamp())
+        else:
+            expire = 0
+
+    userinfo = f"upload=0; download={used}; total={total}; expire={expire}"
+    headers = _build_subscription_headers(
+        update_interval="1",
+        userinfo=userinfo,
+        announce_override=announce_text,
+        page_url_override=page_url,
+    )
+    return Response(content=body, status_code=200, headers=headers)
+
+
 @router.get("/sub/{token_or_user}")
 async def serve_subscription(
     token_or_user: str,
@@ -264,6 +412,10 @@ async def serve_subscription(
 
     # If this is a VPN client requesting configs
     if is_vpn_client:
+        inactive_reason = _inactive_subscription_reason(sub, marzban_user_info)
+        if inactive_reason:
+            return _build_inactive_stub_response(inactive_reason, sub, marzban_user_info)
+
         if not marzban_sub_url:
             raise HTTPException(status_code=404, detail="Subscription not found")
 
@@ -285,31 +437,10 @@ async def serve_subscription(
 
             if "happ" in ua:
                 content = _add_happ_descriptions(content)
-            headers = {
-                "Content-Type": resp_headers.get("Content-Type", "text/plain; charset=utf-8"),
-                "profile-title": "VelTon VPN",
-                "profile-update-interval": "24",
-            }
-            if "subscription-userinfo" in resp_headers:
-                headers["subscription-userinfo"] = resp_headers["subscription-userinfo"]
-            provider_id = (settings.happ_provider_id or "").strip()
-            if provider_id:
-                headers["providerid"] = provider_id
-            # Standard Happ fields (no premium Provider ID needed):
-            #   profile-web-page-url -> left button (info)
-            #   support-url          -> right button (Telegram icon)
-            #   announce             -> text under the status row
-            meta = _load_happ_meta()
-            page_url = meta.get("support_url", "")
-            channel_url = meta.get("channel_url", "")
-            announce = meta.get("announce", "")
-            if page_url:
-                headers["profile-web-page-url"] = page_url
-            if channel_url:
-                headers["support-url"] = channel_url
-            if announce:
-                encoded = base64.b64encode(announce.encode("utf-8")).decode("ascii")
-                headers["announce"] = f"base64:{encoded}"
+            headers = _build_subscription_headers(
+                content_type=resp_headers.get("Content-Type", "text/plain; charset=utf-8"),
+                userinfo=resp_headers.get("subscription-userinfo"),
+            )
             return Response(content=content, status_code=resp_status, headers=headers)
         except Exception as e:
             # If Marzban panel is direct or unreachable, return a helpful raw message
