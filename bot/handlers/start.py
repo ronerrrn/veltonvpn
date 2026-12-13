@@ -194,26 +194,29 @@ async def cmd_sub(message: Message) -> None:
         )
         return
 
+    live_status = sub.status
+    live_expires = sub.expires_at
     try:
+        from bot.services.subscription_lookup import sync_sub_from_marzban_data
+
         usage = await marzban.get_user_usage(sub.marzban_username)
         used = format_bytes(usage.get("used_traffic", 0))
         limit = format_bytes(usage.get("data_limit", 0))
         remaining = format_bytes(usage.get("remaining", 0))
-        status_emoji = "🟢" if usage.get("status") == "active" else "🔴"
+        live_status, live_expires = await sync_sub_from_marzban_data(sub, usage)
     except Exception:
         used = limit = remaining = "—"
-        status_emoji = "⚪"
 
-    status_emoji = "🟢" if sub.status == "active" else "🔴"
+    status_emoji = "🟢" if live_status == "active" else "🔴"
     plan = PLANS.get(sub.plan_key, {})
-    time_left = format_remaining_time(sub.expires_at)
+    time_left = format_remaining_time(live_expires)
     sub_url = await resolve_subscription_url(sub)
 
     text = (
         f"📊 <b>Моя подписка VelTon</b>\n\n"
-        f"{status_emoji} Статус: <b>{sub.status}</b>\n"
+        f"{status_emoji} Статус: <b>{live_status}</b>\n"
         f"{plan.get('emoji', '🔘')} Тариф: <b>{plan.get('name', sub.plan_key)}</b>\n"
-        f"📅 До: <b>{sub.expires_at.strftime('%d.%m.%Y %H:%M') if sub.expires_at else '—'}</b>\n"
+        f"📅 До: <b>{live_expires.strftime('%d.%m.%Y %H:%M') if live_expires else '—'}</b>\n"
         f"⏳ Осталось: <b>{time_left}</b>\n\n"
         f"📊 <b>Трафик:</b>\n"
         f"   Использовано: {used}\n"

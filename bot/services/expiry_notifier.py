@@ -8,6 +8,8 @@ from loguru import logger
 
 from bot.database import crud
 from bot.database.models import Subscription
+from bot.services.marzban import marzban
+from bot.services.subscription_lookup import sync_sub_from_marzban_data
 
 if TYPE_CHECKING:
     from aiogram import Bot
@@ -75,6 +77,32 @@ def _pick_notification(sub: Subscription, now: datetime) -> Optional[tuple[str, 
     return None
 
 
+async def sync_subscriptions_from_marzban() -> None:
+    """Sync local active subscriptions with Marzban so manual panel edits take effect."""
+    try:
+        users = await marzban.get_users()
+    except Exception as exc:
+        logger.debug(f"Skipping Marzban sync in expiry notifier: {exc}")
+        return
+
+    if not users:
+        return
+
+    by_username = {
+        str(u.get("username") or "").strip(): u
+        for u in users
+        if u.get("username")
+    }
+    if not by_username:
+        return
+
+    active_subs = await crud.get_all_active_subscriptions()
+    for sub in active_subs:
+        m_user = by_username.get(sub.marzban_username)
+        if m_user:
+            await sync_sub_from_marzban_data(sub, m_user)
+
+
 async def check_expiring_subscriptions(bot: "Bot", now: Optional[datetime] = None) -> int:
     """Check active subscriptions and send 24h / 10h / 1h expiry reminders.
 
@@ -82,6 +110,7 @@ async def check_expiring_subscriptions(bot: "Bot", now: Optional[datetime] = Non
     """
     from bot.keyboards.inline import pay_miniapp_kb
 
+    await sync_subscriptions_from_marzban()
     current_time = now or datetime.utcnow()
     subs = await crud.get_expiring_subscriptions(current_time, _MAX_LOOKAHEAD)
     sent_count = 0

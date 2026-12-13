@@ -160,6 +160,51 @@ class ExpiryNotifierTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(refreshed.notified_10h)
         self.assertFalse(refreshed.notified_1h)
 
+    async def test_manual_marzban_expiry_sync_triggers_notification(self):
+        from datetime import timezone
+        from unittest.mock import patch
+
+        now = datetime(2026, 12, 13, 12, 0, 0)
+        far_future = now + timedelta(days=978)
+        panel_expiry = now + timedelta(hours=9, minutes=8)
+
+        async with self.session_factory() as session:
+            sub = models.Subscription(
+                telegram_id=3001,
+                marzban_username="VelTonVPN_3001",
+                plan_key="1month",
+                status="active",
+                expires_at=far_future,
+            )
+            session.add(sub)
+            await session.commit()
+            await session.refresh(sub)
+            sub_id = sub.id
+
+        marzban_users = [
+            {
+                "username": "VelTonVPN_3001",
+                "status": "active",
+                "expire": int(panel_expiry.replace(tzinfo=timezone.utc).timestamp()),
+            }
+        ]
+        bot = AsyncMock()
+        bot.send_message = AsyncMock()
+
+        with patch(
+            "bot.services.expiry_notifier.marzban.get_users",
+            new=AsyncMock(return_value=marzban_users),
+        ):
+            sent = await check_expiring_subscriptions(bot, now=now)
+
+        self.assertEqual(sent, 1)
+        self.assertIn("10 часов", bot.send_message.call_args.kwargs["text"])
+
+        refreshed = await crud.get_subscription_by_id(sub_id)
+        assert refreshed is not None
+        self.assertEqual(refreshed.expires_at, panel_expiry)
+        self.assertTrue(refreshed.notified_10h)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 """Shared subscription lookup across the local DB and Marzban."""
 
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from bot.config import settings
@@ -7,6 +8,43 @@ from bot.database import crud
 from bot.database.models import Subscription
 from bot.services.marzban import marzban
 from bot.utils.helpers import parse_subscription_query
+
+
+async def sync_sub_from_marzban_data(
+    sub: Subscription,
+    marzban_data: Optional[dict[str, Any]],
+) -> tuple[str, Optional[datetime]]:
+    """Sync local DB ``status`` and ``expires_at`` from a Marzban user/usage dict.
+
+    Returns the live ``(status, expires_at)`` pair (falling back to DB values
+    when Marzban data is unavailable).
+    """
+    live_status = sub.status
+    live_expires = sub.expires_at
+    if not marzban_data:
+        return live_status, live_expires
+
+    m_status = str(marzban_data.get("status") or "").strip().lower()
+    if m_status and m_status != "unknown":
+        live_status = m_status
+        if m_status != sub.status:
+            await crud.update_subscription_status(sub.id, m_status)
+            sub.status = m_status
+
+    expire_ts = marzban_data.get("expire")
+    if expire_ts:
+        m_expires = datetime.fromtimestamp(float(expire_ts), tz=timezone.utc).replace(
+            tzinfo=None
+        )
+        live_expires = m_expires
+        if not sub.expires_at or abs((m_expires - sub.expires_at).total_seconds()) > 60:
+            await crud.set_subscription_expiry(sub.id, m_expires)
+            sub.expires_at = m_expires
+            sub.notified_24h = False
+            sub.notified_10h = False
+            sub.notified_1h = False
+
+    return live_status, live_expires
 
 
 def build_public_sub_url(

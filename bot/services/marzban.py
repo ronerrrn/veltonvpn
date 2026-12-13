@@ -234,6 +234,25 @@ class MarzbanAPI:
         except Exception:
             return None
 
+    async def get_users(self, status: Optional[str] = None, limit: int = 500) -> list[Dict[str, Any]]:
+        """Fetch users from Marzban (paginated) for status/expiry sync."""
+        users: list[Dict[str, Any]] = []
+        offset = 0
+        while True:
+            params: Dict[str, Any] = {"offset": offset, "limit": limit}
+            if status:
+                params["status"] = status
+            data = await self._request("GET", "/users", params=params)
+            batch = data.get("users") if isinstance(data, dict) else None
+            if not batch:
+                break
+            users.extend(batch)
+            total = int(data.get("total") or 0)
+            offset += len(batch)
+            if len(batch) < limit or (total and offset >= total):
+                break
+        return users
+
     async def modify_user(self, username: str, data: Dict[str, Any]) -> Dict[str, Any]:
         """Modify a Marzban user (extend, change limits, etc.)."""
         return await self._request("PUT", f"/user/{quote(username, safe='')}", json_data=data)

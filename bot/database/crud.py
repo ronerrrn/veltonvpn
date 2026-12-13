@@ -1213,6 +1213,15 @@ async def set_subscription_expiry(sub_id: int, expires_at: datetime) -> None:
         await session.commit()
 
 
+async def get_all_active_subscriptions() -> List[Subscription]:
+    """Return all subscriptions currently marked active in the local DB."""
+    async with async_session() as session:
+        result = await session.execute(
+            select(Subscription).where(Subscription.status == "active")
+        )
+        return list(result.scalars().all())
+
+
 async def get_expiring_subscriptions(
     now: datetime,
     max_ahead: timedelta,
