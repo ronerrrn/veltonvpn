@@ -24,7 +24,7 @@
             ▼                         ▼
  ┌──────────────────────┐     ┌──────────────────────┐
  │      Web Service     │────▶│      SQLite DB       │
- │   (Flask / FastAPI)  │◀───▶│  (Пользователи,      │
+ │  (FastAPI / Uvicorn) │◀───▶│  (Пользователи,      │
  └──────────┬───────────┘     │   подписки, платежи, │
             │                 │   промокоды)         │
             │                 └──────────────────────┘
@@ -41,7 +41,7 @@
             ┌───────────────────────┐
             │       Xray Core       │
             │ (VLESS Reality /      │
-            │  VMess / Trojan)      │
+            │  VMess / Shadowsocks) │
             └───────────────────────┘
 ```
 
@@ -52,17 +52,18 @@
 ### 1. Telegram-интерфейс (`/bot`)
 - **Движок**: Асинхронный фреймворк `aiogram 3.x`.
 - **Функционал**:
-  - Обработка сценариев пользователя (`/start`, проверка подписки, продление, реферальная система, партнёрская программа рекламодателей (50%), активация промокодов).
-  - Интеграция с платежными шлюзами (Telegram Stars, CryptoBot, Platega СБП).
-  - Административный интерфейс бота (статистика, рассылка сообщений, ручное управление пользователями, рекламодатели и заявки на выплату).
+  - Пользовательские сценарии (`/start`, `/buy`, `/sub`, `/profile`, `/howto`, реферальная и бонусная системы, партнёрская программа рекламодателей 50%, активация промокодов).
+  - Автоматические уведомления о скором истечении подписки (`expiry_notifier.py`).
+  - Интеграция с платежными шлюзами (Telegram Stars, CryptoBot, Platega СБП) и оплата бонусами.
+  - Административный интерфейс бота (статистика, рассылка сообщений, управление пользователями и промокодами, заявки на вывод средств).
 
 ### 2. Веб-интерфейс (`/web`)
-- **Frontend**: Адаптивный монохромный интерфейс (Black & White Minimalist).
+- **Frontend**: Адаптивный монохромный интерфейс (Black & White Minimalist) + Telegram Mini App (`/app`).
 - **Backend (`app.py`, `auth.py`, `routes/`)**:
-  - **Публичная витрина**: Презентация возможностей и характеристик сервиса.
+  - **Публичная витрина**: Презентация возможностей, тарифов и заявка на персональный сервер.
   - **Личный кабинет / Проверка подписки (`/subscription`)**: Просмотр лимитов, расхода трафика, времени действия ключа и генерация динамического QR-кода.
-  - **Эндпоинт подписок (`/sub/{token}`)**: Универсальный маршрут выдачи конфигураций для VPN-клиентов (Happ, Streisand, v2rayNG, Nekobox, FoXray).
-  - **Веб Админ-панель (`/admin`)**: Мониторинг нод, фильтрация базы подписок, ручной сброс трафика, продление и управление промокодами.
+  - **Эндпоинт подписок (`/sub/{token}`)**: Универсальный маршрут выдачи конфигураций для VPN-клиентов (Happ, Streisand, v2rayNG, Nekobox, FoXray) с поддержкой метаданных Happ.
+  - **Веб Админ-панель (`/admin`, `/admin-panel`)**: Мониторинг нод, выдача и продление подписок, сброс трафика, управление промокодами и заявками на серверы.
 
 ### 3. База данных (`velton.db`)
 - **СУБД**: SQLite через асинхронный слой SQLAlchemy.
@@ -117,7 +118,7 @@ https://veltonvpn.win/api/payments/platega/callback
 На основе фактической файловой структуры проекта:
 
 ```
-velton-vpn/
+veltonvpn/
 ├── bot/                           # Исходный код Telegram-бота
 │   ├── database/                  # Инициализация DB, модели SQLAlchemy, CRUD
 │   │   ├── __init__.py
@@ -125,16 +126,24 @@ velton-vpn/
 │   │   └── models.py
 │   ├── handlers/                  # Обработчики команд и диалогов (aiogram)
 │   │   ├── admin.py
+│   │   ├── advertiser.py
 │   │   ├── start.py
 │   │   └── subscription.py
 │   ├── keyboards/                 # Клавиатуры и inline-разметка
 │   │   └── inline.py
-│   ├── services/                  # Внешние интеграции (Marzban API, шлюзы оплат)
+│   ├── services/                  # Внешние интеграции и бизнес-логика
+│   │   ├── activation.py
+│   │   ├── expiry_notifier.py
 │   │   ├── marzban.py
-│   │   └── payment.py
-│   ├── utils/                     # Вспомогательные функции и фильтры
-│   │   └── helpers.py
-│   ├── config.py                  # Конфигурация бота и окружения
+│   │   ├── payment.py
+│   │   ├── platega.py
+│   │   ├── referral.py
+│   │   └── subscription_lookup.py
+│   ├── utils/                     # Вспомогательные функции
+│   │   ├── bot_info.py
+│   │   ├── helpers.py
+│   │   └── notify.py
+│   ├── config.py                  # Конфигурация бота, веба и окружения (.env)
 │   ├── main.py                    # Точка входа запуска бота
 │   └── __init__.py
 ├── deploy/                        # Инфраструктурные скрипты и конфигурации
@@ -142,21 +151,35 @@ velton-vpn/
 │   ├── deploy_bot.sh              # Скрипт развертывания (Bash)
 │   ├── nginx-site.conf            # Конфигурация реверс-прокси Nginx
 │   ├── setup_server.sh            # Первичная настройка окружения ОС
+│   ├── velton-sub-headers         # Скрипт/юниты синхронизации заголовков подписок
+│   ├── velton-sub-headers.path
+│   ├── velton-sub-headers.service
 │   └── velton-web.service         # Конфигурация Systemd сервиса для веб-части
+├── docs/                          # Правовые документы сервиса
+│   ├── privacy.md
+│   ├── refund.md
+│   └── terms.md
+├── tests/                         # Автотесты (unittest)
+│   ├── test_expiry_notifier.py
+│   ├── test_platega_amounts.py
+│   ├── test_subscription_lookup.py
+│   └── test_web_optimization.py
 ├── web/                           # Веб-приложение сервиса
-│   ├── routes/                    # Маршрутизация веб-эндпоинтов
-│   ├── static/                    # Статические ассеты (CSS, JS, иконки)
-│   ├── templates/                 # Jinja2-шаблоны страниц
-│   ├── app.py                     # Основная логика и маршруты веб-сервера
+│   ├── routes/                    # Маршрутизация (api, miniapp, pages, platega, sub_proxy)
+│   ├── static/                    # Статические ассеты (CSS, JS, шрифты, иконки)
+│   ├── templates/                 # Jinja2-шаблоны страниц и админки
+│   ├── app.py                     # Основная логика и инициализация FastAPI
 │   ├── auth.py                    # Аутентификация администратора
 │   └── __init__.py
 ├── .env.example                   # Шаблон переменных окружения
-├── deploy.py                      # Скрипт автоматизации деплоя
+├── .gitignore
+├── deploy.py                      # Скрипт автоматизации деплоя (Paramiko)
 ├── deploy_to_server.bat           # Быстрый запуск деплоя из Windows
+├── happ_descriptions.json         # Описания серверов для клиента Happ
+├── happ_meta.json                 # Метаданные подписки для клиента Happ
 ├── requirements.txt               # Список зависимостей Python
 ├── run_web.py                     # Точка входа для запуска веб-приложения
 ├── start_web.bat                  # Пакетный файл локального запуска веба
-├── velton.db                      # Файл базы данных SQLite
 └── README.md                      # Документация архитектуры проекта
 ```
 
@@ -168,8 +191,8 @@ velton-vpn/
 |---|---|
 | **Язык разработки** | Python 3.10+ |
 | **Telegram Bot** | `aiogram 3.x` |
-| **База данных & ORM** | SQLite, SQLAlchemy (Async) |
-| **Веб-сервер & API** | Python Web Framework, Nginx (Reverse Proxy), Systemd |
+| **База данных & ORM** | SQLite (`aiosqlite`), SQLAlchemy (Async) |
+| **Веб-сервер & API** | FastAPI, Uvicorn, Jinja2, Nginx (Reverse Proxy), Systemd |
 | **VPN Core & Panel** | Marzban, Xray-Core |
-| **Сетевые протоколы** | VLESS (XTLS Reality), VMess, Trojan |
+| **Сетевые протоколы** | VLESS (XTLS Reality), VMess, Shadowsocks |
 | **Интеграции платежей** | Telegram Stars API, CryptoBot API, Platega (СБП) |
