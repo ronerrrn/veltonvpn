@@ -407,7 +407,7 @@ def about_kb() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(
-                    text="🔐 Обработка персональных данных",
+                    text="💳 Правила возврата",
                     url="https://telegra.ph/Obrabotka-personalnyh-dannyh-11-12-2",
                 )
             ],
