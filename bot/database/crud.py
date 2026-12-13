@@ -1097,6 +1097,90 @@ async def use_promo_code(promo_id: int, telegram_id: int) -> None:
         await session.commit()
 
 
+async def claim_promo_code(promo_id: int, telegram_id: int) -> Optional[str]:
+    """Atomically reserve one promo code use for ``telegram_id``.
+
+    Returns ``None`` on success, or an error key: ``"already_used"``,
+    ``"not_found"``, ``"exhausted"``, ``"inactive"``, ``"expired"``, ``"bound"``.
+    """
+    now = datetime.utcnow()
+    already_used_exists = (
+        select(PromoUsage.id)
+        .where(
+            PromoUsage.promo_code_id == promo_id,
+            PromoUsage.telegram_id == telegram_id,
+        )
+        .exists()
+    )
+    async with async_session() as session:
+        claimed = await session.execute(
+            update(PromoCode)
+            .where(
+                PromoCode.id == promo_id,
+                PromoCode.is_active.is_(True),
+                PromoCode.used_count < PromoCode.max_uses,
+                or_(PromoCode.expires_at.is_(None), PromoCode.expires_at > now),
+                or_(
+                    PromoCode.bound_telegram_id.is_(None),
+                    PromoCode.bound_telegram_id == telegram_id,
+                ),
+                ~already_used_exists,
+            )
+            .values(used_count=PromoCode.used_count + 1)
+        )
+        if claimed.rowcount == 1:
+            session.add(PromoUsage(promo_code_id=promo_id, telegram_id=telegram_id))
+            await session.commit()
+            return None
+
+        await session.rollback()
+        promo_res = await session.execute(
+            select(PromoCode).where(PromoCode.id == promo_id)
+        )
+        promo = promo_res.scalar_one_or_none()
+        if not promo:
+            return "not_found"
+        if promo.bound_telegram_id and promo.bound_telegram_id != telegram_id:
+            return "bound"
+        if not promo.is_active:
+            return "inactive"
+        if promo.expires_at and now > promo.expires_at:
+            return "expired"
+
+        existing_res = await session.execute(
+            select(PromoUsage.id).where(
+                PromoUsage.promo_code_id == promo_id,
+                PromoUsage.telegram_id == telegram_id,
+            )
+        )
+        if existing_res.scalar_one_or_none() is not None:
+            return "already_used"
+        return "exhausted"
+
+
+async def release_promo_claim(promo_id: int, telegram_id: int) -> None:
+    """Undo a promo code reservation if VPN activation failed."""
+    async with async_session() as session:
+        usage_res = await session.execute(
+            select(PromoUsage)
+            .where(
+                PromoUsage.promo_code_id == promo_id,
+                PromoUsage.telegram_id == telegram_id,
+            )
+            .order_by(PromoUsage.id.desc())
+        )
+        usage = usage_res.scalars().first()
+        if not usage:
+            return
+        await session.delete(usage)
+        await session.execute(
+            update(PromoCode)
+            .where(PromoCode.id == promo_id, PromoCode.used_count > 0)
+            .values(used_count=PromoCode.used_count - 1)
+        )
+        await session.commit()
+
+
 async def list_promo_codes(
     active_only: bool = False,
     include_personal: bool = False,
@@ -1300,8 +1384,12 @@ async def get_subscription_by_marzban_username(username: str) -> Optional[Subscr
         return result.scalar_one_or_none()
 
 
-async def find_subscription(query: str) -> Optional[Subscription]:
-    """Find subscription by marzban_username or matching subscription_url token/path."""
+async def find_subscription(
+    query: str,
+    *,
+    allow_username: bool = True,
+) -> Optional[Subscription]:
+    """Find subscription by subscription_url token/path (and optionally marzban_username)."""
     parsed = parse_subscription_query(query)
     if not parsed or not parsed.token_or_user:
         return None
@@ -1309,25 +1397,26 @@ async def find_subscription(query: str) -> Optional[Subscription]:
     token_or_user = parsed.token_or_user
 
     async with async_session() as session:
-        # 1. Exact marzban_username
-        result = await session.execute(
-            select(Subscription)
-            .where(Subscription.marzban_username == token_or_user)
-            .order_by(Subscription.id.desc())
-        )
-        sub = result.scalars().first()
-        if sub:
-            return sub
+        if allow_username:
+            # 1. Exact marzban_username
+            result = await session.execute(
+                select(Subscription)
+                .where(Subscription.marzban_username == token_or_user)
+                .order_by(Subscription.id.desc())
+            )
+            sub = result.scalars().first()
+            if sub:
+                return sub
 
-        # 2. Case-insensitive marzban_username
-        result = await session.execute(
-            select(Subscription)
-            .where(func.lower(Subscription.marzban_username) == token_or_user.lower())
-            .order_by(Subscription.id.desc())
-        )
-        sub = result.scalars().first()
-        if sub:
-            return sub
+            # 2. Case-insensitive marzban_username
+            result = await session.execute(
+                select(Subscription)
+                .where(func.lower(Subscription.marzban_username) == token_or_user.lower())
+                .order_by(Subscription.id.desc())
+            )
+            sub = result.scalars().first()
+            if sub:
+                return sub
 
         # 3. By subscription_url ending with /<token_or_user> (or exact match),
         # escaping LIKE wildcards so "_" / "%" in tokens match literally.
@@ -1349,6 +1438,12 @@ async def find_subscription(query: str) -> Optional[Subscription]:
         )
         sub = result.scalars().first()
         if sub:
+            if (
+                not allow_username
+                and sub.marzban_username
+                and sub.marzban_username.lower() == token_or_user.lower()
+            ):
+                return None
             return sub
 
         return None

@@ -13,6 +13,69 @@ from bot.config import settings
 
 COOKIE_NAME = "velton_admin_session"
 SESSION_DURATION_SECONDS = 7 * 86400  # 7 days
+LOGIN_WINDOW_SECONDS = 900  # 15 minutes
+LOGIN_MAX_ATTEMPTS = 5
+_TRUSTED_PROXY_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient", ""}
+_login_failures: dict[str, list[float]] = {}
+
+
+def extract_client_ip(request: Request) -> str:
+    """Return client IP, trusting forwarding headers only from local reverse proxies."""
+    client_host = request.client.host if request.client else ""
+    if client_host in _TRUSTED_PROXY_HOSTS:
+        real_ip = (request.headers.get("x-real-ip") or "").strip()
+        if real_ip:
+            return real_ip
+        forwarded = (request.headers.get("x-forwarded-for") or "").strip()
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return client_host or "unknown"
+
+
+def is_https_request(request: Request) -> bool:
+    """Return True when the original client connection used HTTPS."""
+    proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    if proto:
+        return proto == "https"
+    return request.url.scheme == "https"
+
+
+def _prune_login_failures(now: float) -> None:
+    cutoff = now - LOGIN_WINDOW_SECONDS
+    for ip in list(_login_failures):
+        recent = [ts for ts in _login_failures[ip] if ts > cutoff]
+        if recent:
+            _login_failures[ip] = recent
+        else:
+            _login_failures.pop(ip, None)
+
+
+def is_login_rate_limited(client_ip: str) -> bool:
+    """Check whether ``client_ip`` exceeded allowed failed login attempts."""
+    now = time.monotonic()
+    cutoff = now - LOGIN_WINDOW_SECONDS
+    recent = [ts for ts in _login_failures.get(client_ip, []) if ts > cutoff]
+    if recent:
+        _login_failures[client_ip] = recent
+    else:
+        _login_failures.pop(client_ip, None)
+    return len(recent) >= LOGIN_MAX_ATTEMPTS
+
+
+def record_failed_login(client_ip: str) -> None:
+    """Record a failed admin login attempt for ``client_ip``."""
+    now = time.monotonic()
+    cutoff = now - LOGIN_WINDOW_SECONDS
+    recent = [ts for ts in _login_failures.get(client_ip, []) if ts > cutoff]
+    recent.append(now)
+    _login_failures[client_ip] = recent
+    if len(_login_failures) > 2048:
+        _prune_login_failures(now)
+
+
+def clear_login_failures(client_ip: str) -> None:
+    """Clear failed login tracking after a successful authentication."""
+    _login_failures.pop(client_ip, None)
 
 
 def create_session_token(username: str) -> str:
@@ -62,6 +125,11 @@ def verify_session_token(token: str) -> Optional[dict]:
         if payload.get("exp", 0) < time.time():
             return None
 
+        expected_user = settings.web_admin_username.strip()
+        token_user = str(payload.get("username") or "")
+        if not expected_user or not hmac.compare_digest(token_user, expected_user):
+            return None
+
         return payload
     except Exception:
         return None
@@ -109,7 +177,12 @@ def require_admin(request: Request) -> str:
     return admin_user
 
 
-def set_admin_cookie(response: Response, username: str) -> None:
+def set_admin_cookie(
+    response: Response,
+    username: str,
+    *,
+    secure: bool = False,
+) -> None:
     """Set secure session cookie on response."""
     token = create_session_token(username)
     response.set_cookie(
@@ -118,7 +191,7 @@ def set_admin_cookie(response: Response, username: str) -> None:
         max_age=SESSION_DURATION_SECONDS,
         httponly=True,
         samesite="lax",
-        secure=False,  # Can work on HTTP or HTTPS
+        secure=secure,
     )
 
 

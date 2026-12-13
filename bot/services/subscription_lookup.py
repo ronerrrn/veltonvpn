@@ -88,11 +88,13 @@ async def resolve_subscription_for_query(
     *,
     allow_marzban_only_by_token: bool = False,
     allow_marzban_only_by_username: bool = False,
+    allow_username_lookup: bool = False,
 ) -> tuple[Optional[Subscription], Optional[dict[str, Any]]]:
-    """Find a subscription by URL, token, or Marzban username.
+    """Find a subscription by URL, token, or (when permitted) Marzban username.
 
     Resolution order:
-    1. Local DB match by username or stored subscription URL segment.
+    1. Local DB match by stored subscription URL segment (or username if
+       ``allow_username_lookup`` is enabled).
     2. Marzban token resolution/verification (handles rotated tokens and
        subscriptions created directly in Marzban when permitted).
     3. Optional Marzban-only bare username fallback (for admin lookups).
@@ -101,7 +103,7 @@ async def resolve_subscription_for_query(
     if not parsed or not parsed.token_or_user:
         return None, None
 
-    sub = await crud.find_subscription(query)
+    sub = await crud.find_subscription(query, allow_username=allow_username_lookup)
     if sub:
         marzban_user = None
         try:
@@ -119,7 +121,7 @@ async def resolve_subscription_for_query(
         username = str(resolved.get("username") or "").strip()
         marzban_user = resolved.get("user")
         if username:
-            sub = await crud.find_subscription(username)
+            sub = await crud.find_subscription(username, allow_username=True)
             if sub:
                 if not marzban_user:
                     try:

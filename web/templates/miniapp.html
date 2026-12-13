@@ -1113,13 +1113,19 @@
         });
         return parts.length ? parts.join(' • ') : '—';
       };
+      const esc = (val) => String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
       if (user.isAdvertiser) {
         refDesc.innerHTML = '<strong>50%</strong> с каждой оплаты приглашённых пользователей';
         document.getElementById('ref-count').textContent =
           `Приглашено: ${user.referralsCount ?? 0} • Оплатили: ${user.advertiserPayers ?? 0}`;
         refEarnings.style.display = 'block';
         refEarnings.innerHTML =
-          `<strong>Начислено:</strong> ${formatTotals(user.advertiserEarnings)}`;
+          `<strong>Начислено:</strong> ${esc(formatTotals(user.advertiserEarnings))}`;
 
         if (user.advertiserPayoutsEnabled === false) {
           refPayouts.style.display = 'none';
@@ -1127,9 +1133,9 @@
         } else {
           refPayouts.style.display = 'block';
           refPayouts.innerHTML =
-            `<div><strong>⏳ В заявках:</strong> ${formatTotals(user.advertiserPending)}</div>` +
-            `<div><strong>✅ Выплачено:</strong> ${formatTotals(user.advertiserPaid)}</div>` +
-            `<div><strong>💵 Доступно к выводу:</strong> ${formatTotals(user.advertiserAvailable)}</div>`;
+            `<div><strong>⏳ В заявках:</strong> ${esc(formatTotals(user.advertiserPending))}</div>` +
+            `<div><strong>✅ Выплачено:</strong> ${esc(formatTotals(user.advertiserPaid))}</div>` +
+            `<div><strong>💵 Доступно к выводу:</strong> ${esc(formatTotals(user.advertiserAvailable))}</div>`;
 
           const payouts = user.advertiserPayouts || [];
           const statusLabels = {
@@ -1140,8 +1146,8 @@
           if (payouts.length) {
             const rows = payouts.map((p) =>
               `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);">` +
-              `<span>#${p.id} • ${p.createdAt}</span>` +
-              `<span>${p.amount} • ${statusLabels[p.status] || p.status}</span>` +
+              `<span>#${esc(p.id)} • ${esc(p.createdAt)}</span>` +
+              `<span>${esc(p.amount)} • ${esc(statusLabels[p.status] || p.status)}</span>` +
               `</div>`
             ).join('');
             payoutHistory.style.display = 'block';
@@ -1204,10 +1210,10 @@
         paymentsEl.innerHTML = payments.map(p => `
           <div class="payment-item">
             <div>
-              <div class="payment-title">${p.title}</div>
-              <div class="payment-date">${p.date} • ${p.method}</div>
+              <div class="payment-title">${esc(p.title)}</div>
+              <div class="payment-date">${esc(p.date)} • ${esc(p.method)}</div>
             </div>
-            <div class="payment-amount">${p.amount}</div>
+            <div class="payment-amount">${esc(p.amount)}</div>
           </div>
         `).join('');
       }

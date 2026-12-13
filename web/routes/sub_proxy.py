@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 import aiohttp
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse
+from loguru import logger
 
 from bot.config import settings
 from bot.services.marzban import marzban
@@ -373,6 +374,7 @@ async def serve_subscription(
         token_or_user,
         allow_marzban_only_by_token=False,
         allow_marzban_only_by_username=False,
+        allow_username_lookup=False,
     )
 
     # Detect if request is from a browser or VPN client
@@ -443,9 +445,9 @@ async def serve_subscription(
             )
             return Response(content=content, status_code=resp_status, headers=headers)
         except Exception as e:
-            # If Marzban panel is direct or unreachable, return a helpful raw message
+            logger.error(f"Subscription proxy error for {sub.marzban_username}: {e}")
             return PlainTextResponse(
-                f"# VelTon VPN Subscription\n# Direct URL: {marzban_sub_url}\n# Error: {str(e)}",
+                "# VelTon VPN Subscription temporarily unavailable",
                 status_code=502,
             )
 

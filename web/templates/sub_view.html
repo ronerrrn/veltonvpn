@@ -50,7 +50,7 @@
       <label class="form-label">Ссылка на подписку для клиента:</label>
       <div class="copy-input-group">
         <input type="text" class="copy-input" value="{{ sub_url }}" readonly>
-        <button type="button" class="btn btn-primary btn-sm" onclick="copyToClipboard('{{ sub_url }}')">
+        <button type="button" class="btn btn-primary btn-sm" data-url="{{ sub_url }}" onclick="copyToClipboard(this.dataset.url)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -73,7 +73,7 @@
     <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px;">
       <a href="/#platforms" class="btn btn-secondary btn-sm">Инструкция по настройке</a>
       {% if support_url %}
-      <a href="{{ support_url }}" target="_blank" class="btn btn-secondary btn-sm">Поддержка в Telegram</a>
+      <a href="{{ support_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Поддержка в Telegram</a>
       {% endif %}
     </div>
   </div>
@@ -85,7 +85,7 @@
 <script>
   document.addEventListener('DOMContentLoaded', function() {
     new QRCode("subQrcode", {
-      text: "{{ sub_url }}",
+      text: {{ sub_url | tojson }},
       width: 180,
       height: 180
     });

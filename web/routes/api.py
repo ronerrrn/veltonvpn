@@ -15,7 +15,7 @@ from bot.services.subscription_lookup import (
     resolve_subscription_for_query,
 )
 from bot.utils.helpers import format_bytes, generate_vpn_username
-from web.auth import require_admin
+from web.auth import extract_client_ip, require_admin
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -68,16 +68,6 @@ class ServerLeaseRequest(BaseModel):
 _SERVER_REQ_WINDOW_SEC = 600
 _SERVER_REQ_MAX_PER_IP = 5
 _server_request_hits: Dict[str, List[float]] = {}
-
-
-def _extract_client_ip(request: Request) -> str:
-    real_ip = (request.headers.get("x-real-ip") or "").strip()
-    if real_ip:
-        return real_ip
-    forwarded = (request.headers.get("x-forwarded-for") or "").strip()
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
 
 
 def _check_server_request_rate_limit(client_ip: str) -> None:
@@ -301,6 +291,7 @@ async def lookup_subscription(
         q,
         allow_marzban_only_by_token=True,
         allow_marzban_only_by_username=True,
+        allow_username_lookup=True,
     )
     if not sub and not marzban_user:
         return {"found": False}
@@ -355,7 +346,7 @@ async def submit_server_request(req: ServerLeaseRequest, request: Request):
             detail="Пожалуйста, укажите ваш контакт (Telegram @username или номер)",
         )
 
-    _check_server_request_rate_limit(_extract_client_ip(request))
+    _check_server_request_rate_limit(extract_client_ip(request))
 
     saved = await crud.create_server_request(
         contact=req.contact,

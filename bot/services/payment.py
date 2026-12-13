@@ -36,7 +36,8 @@ class CryptoBotService:
         headers = {"Crypto-Pay-API-Token": self.token}
         url = f"{self.base_url}/{endpoint}"
 
-        async with aiohttp.ClientSession() as session:
+        timeout = aiohttp.ClientTimeout(total=15)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.request(
                 method, url, headers=headers, json=params
             ) as resp:
@@ -132,6 +133,41 @@ class CryptoBotService:
         """Check if an invoice is paid."""
         invoice = await self.check_invoice(invoice_id)
         return invoice.get("status") == "paid"
+
+
+def invoice_matches_payment(payment: Any, invoice: Dict[str, Any]) -> bool:
+    """Verify a CryptoBot invoice really belongs to and covers ``payment``."""
+    if not isinstance(invoice, dict) or invoice.get("status") != "paid":
+        return False
+
+    inv_id = invoice.get("invoice_id")
+    if payment.external_id and inv_id is not None:
+        if str(inv_id) != str(payment.external_id):
+            return False
+
+    expected_payload = f"{payment.id}:{payment.telegram_id}:{payment.plan_key}"
+    payload = invoice.get("payload")
+    if payload is not None and str(payload) != "" and str(payload) != expected_payload:
+        return False
+
+    asset = invoice.get("asset") or invoice.get("paid_asset")
+    expected_currency = str(getattr(payment, "currency", "") or "USDT").upper()
+    if asset and str(asset).upper() != expected_currency:
+        return False
+
+    raw_amount = invoice.get("amount")
+    if raw_amount is None:
+        raw_amount = invoice.get("paid_amount")
+    if raw_amount is None:
+        return False
+
+    try:
+        paid_value = float(raw_amount)
+        expected_value = float(payment.amount)
+    except (TypeError, ValueError):
+        return False
+
+    return paid_value + 1e-6 >= expected_value
 
 
 # Global instance

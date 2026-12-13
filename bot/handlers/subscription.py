@@ -31,7 +31,7 @@ from bot.keyboards.inline import (
 )
 from bot.services.activation import activate_subscription, format_activation_message
 from bot.services.marzban import marzban
-from bot.services.payment import cryptobot
+from bot.services.payment import cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
 from bot.services.referral import (
     ADVERTISER_COMMISSION_PERCENT,
@@ -237,7 +237,14 @@ async def process_stars_payment(message: Message) -> None:
 
     payload = payment_info.invoice_payload
     parts = payload.split(":")
-    payment_id = int(parts[0])
+    if len(parts) < 3:
+        logger.warning(f"Stars payment invalid payload: {payload!r}")
+        return
+    try:
+        payment_id = int(parts[0])
+    except ValueError:
+        logger.warning(f"Stars payment invalid payment_id in payload: {payload!r}")
+        return
     action = parts[1]
     plan_key = parts[2]
 
@@ -246,27 +253,44 @@ async def process_stars_payment(message: Message) -> None:
     if not payment or payment.telegram_id != message.from_user.id:
         logger.warning(f"Stars payment {payment_id}: not found or wrong user")
         return
+    if payment.method != "stars":
+        logger.warning(f"Stars payment {payment_id}: wrong method {payment.method}")
+        return
     if payment.status == "paid":
         logger.info(f"Stars payment {payment_id} already processed")
         return
-    if payment.plan_key != plan_key:
+    if payment.plan_key != plan_key or plan_key not in PLANS:
         logger.warning(f"Stars payment {payment_id}: plan mismatch")
         return
+    if payment_info.currency != "XTR" or payment_info.total_amount < int(payment.amount):
+        logger.warning(
+            f"Stars payment {payment_id}: amount/currency mismatch "
+            f"({payment_info.total_amount} {payment_info.currency} vs {payment.amount} XTR)"
+        )
+        return
+
+    if not await crud.claim_payment_for_activation(payment_id):
+        logger.info(f"Stars payment {payment_id} already claimed or processed")
+        return
+
+    try:
+        await _activate_vpn(
+            telegram_id=message.from_user.id,
+            plan_key=plan_key,
+            action=action,
+            message=message,
+            tg_username=message.from_user.username,
+            paid=True,
+            payment_id=payment_id,
+        )
+    except Exception:
+        await crud.release_payment_claim(payment_id)
+        raise
 
     await crud.update_payment_status(
         payment_id,
         status="paid",
         telegram_charge_id=payment_info.telegram_payment_charge_id,
-    )
-
-    await _activate_vpn(
-        telegram_id=message.from_user.id,
-        plan_key=plan_key,
-        action=action,
-        message=message,
-        tg_username=message.from_user.username,
-        paid=True,
-        payment_id=payment_id,
     )
 
 
@@ -333,30 +357,66 @@ async def pay_with_crypto(callback: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("check_crypto:"))
 async def check_crypto_payment(callback: CallbackQuery) -> None:
     """Check if CryptoBot invoice is paid."""
-    parts = callback.data.split(":")  # type: ignore[union-attr]
+    parts = (callback.data or "").split(":")
+    if len(parts) < 5:
+        await callback.answer("❌ Некорректный платёж", show_alert=True)
+        return
+
     action = parts[1]
     plan_key = parts[2]
     invoice_id = parts[3]
-    payment_id = int(parts[4])
+    try:
+        payment_id = int(parts[4])
+    except ValueError:
+        await callback.answer("❌ Некорректный платёж", show_alert=True)
+        return
 
     # Idempotency: don't grant the same order twice on repeated button clicks
     payment = await crud.get_payment_by_id(payment_id)
     if not payment or payment.telegram_id != callback.from_user.id:
         await callback.answer("❌ Платёж не найден", show_alert=True)
         return
+    if payment.method != "cryptobot":
+        await callback.answer("❌ Неверный способ оплаты", show_alert=True)
+        return
     if payment.status == "paid":
         await callback.answer("✅ Оплата уже подтверждена", show_alert=True)
         return
-    if payment.plan_key != plan_key:
+    if payment.plan_key != plan_key or plan_key not in PLANS:
         await callback.answer("❌ Платёж не соответствует тарифу", show_alert=True)
+        return
+    if not payment.external_id or str(payment.external_id) != str(invoice_id):
+        await callback.answer("❌ Счёт не соответствует платежу", show_alert=True)
         return
 
     try:
-        is_paid = await cryptobot.is_invoice_paid(invoice_id)
+        invoice = await cryptobot.check_invoice(str(payment.external_id))
+        if invoice.get("status") != "paid":
+            await callback.answer(
+                "⏳ Оплата ещё не получена. Попробуй через минуту.",
+                show_alert=True,
+            )
+            return
 
-        if is_paid:
-            await crud.update_payment_status(payment_id, status="paid")
+        if not invoice_matches_payment(payment, invoice):
+            logger.error(
+                f"CryptoBot invoice {payment.external_id} mismatch for payment #{payment.id}"
+            )
+            await callback.answer(
+                "❌ Данные платежа не совпадают. Обратись в поддержку.",
+                show_alert=True,
+            )
+            return
 
+        if not await crud.claim_payment_for_activation(payment_id):
+            latest = await crud.get_payment_by_id(payment_id)
+            if latest and latest.status == "paid":
+                await callback.answer("✅ Оплата уже подтверждена", show_alert=True)
+            else:
+                await callback.answer("⏳ Платёж уже обрабатывается.", show_alert=True)
+            return
+
+        try:
             await _activate_vpn(
                 telegram_id=callback.from_user.id,
                 plan_key=plan_key,
@@ -366,12 +426,12 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
                 paid=True,
                 payment_id=payment_id,
             )
-            await callback.answer("✅ Оплата подтверждена!", show_alert=True)
-        else:
-            await callback.answer(
-                "⏳ Оплата ещё не получена. Попробуй через минуту.",
-                show_alert=True,
-            )
+        except Exception:
+            await crud.release_payment_claim(payment_id)
+            raise
+
+        await crud.update_payment_status(payment_id, status="paid")
+        await callback.answer("✅ Оплата подтверждена!", show_alert=True)
     except Exception as e:
         logger.error(f"CryptoBot check error: {e}")
         await callback.answer("❌ Ошибка проверки. Попробуй позже.", show_alert=True)
@@ -622,18 +682,32 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
         await message.answer(f"❌ {reason}", reply_markup=main_menu_kb())
         return
 
-    # Check if user already used this promo
-    already_used = await crud.has_user_used_promo(promo.id, message.from_user.id)
-    if already_used:
+    # Atomically claim promo code before provisioning VPN so concurrent clicks
+    # cannot redeem the same promo twice.
+    claim_err = await crud.claim_promo_code(promo.id, message.from_user.id)
+    if claim_err == "already_used":
         await message.answer(
             "❌ Ты уже использовал этот промокод.",
             reply_markup=main_menu_kb(),
         )
         return
+    if claim_err == "bound":
+        await message.answer(
+            "❌ Этот промокод персональный и не может быть использован другим пользователем.",
+            reply_markup=main_menu_kb(),
+        )
+        return
+    if claim_err is not None:
+        reason = {
+            "inactive": "Промокод деактивирован.",
+            "expired": "Срок действия промокода истёк.",
+        }.get(claim_err, "Промокод уже использован максимальное количество раз.")
+        await message.answer(f"❌ {reason}", reply_markup=main_menu_kb())
+        return
 
     # Apply promo code
     try:
-        if promo.reward_type == "plan" and promo.reward_plan_key:
+        if promo.reward_type == "plan" and promo.reward_plan_key and promo.reward_plan_key in PLANS:
             # Give a full plan
             plan_key = promo.reward_plan_key
             await _activate_vpn(
@@ -643,7 +717,7 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
                 message=message,
                 tg_username=message.from_user.username,
             )
-        elif promo.reward_type == "days" and promo.reward_days:
+        elif promo.reward_type == "days" and promo.reward_days and promo.reward_days > 0:
             # Extend existing sub or create short one
             existing = await crud.get_active_subscription(message.from_user.id)
             if existing:
@@ -693,9 +767,8 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
                     parse_mode="HTML",
                     reply_markup=main_menu_kb(),
                 )
-
-        # Record usage
-        await crud.use_promo_code(promo.id, message.from_user.id)
+        else:
+            raise ValueError(f"Unsupported promo configuration: {promo.id}")
 
         # Create payment record
         await crud.create_payment(
@@ -708,6 +781,7 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
         )
 
     except Exception as e:
+        await crud.release_promo_claim(promo.id, message.from_user.id)
         logger.error(f"Promo activation error: {e}")
         await message.answer(
             f"❌ Ошибка активации промокода. Обратись в поддержку: @sidneyvpn\n"

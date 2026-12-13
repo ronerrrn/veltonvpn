@@ -79,7 +79,11 @@ class Settings(BaseSettings):
     # Set to false to hide withdrawal requests/payout buttons without code changes.
     advertiser_payouts_enabled: bool = True
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 settings = Settings()  # type: ignore[call-arg]

@@ -13,6 +13,7 @@ from bot.config import settings
 from bot.database import init_db
 from bot.handlers import start, subscription, advertiser, admin
 from bot.services.expiry_notifier import expiry_notification_loop
+from bot.utils.status_messages import consume_startup_message, pick_shutdown_message
 
 _expiry_task: asyncio.Task | None = None
 
@@ -58,11 +59,12 @@ async def on_startup(bot: Bot) -> None:
     _expiry_task = asyncio.create_task(expiry_notification_loop(bot))
 
     # Notify admins
+    startup_text = consume_startup_message()
     for admin_id in settings.admin_ids:
         try:
             await bot.send_message(
                 admin_id,
-                "🟢 <b>нормалды!</b>",
+                f"🟢 <b>{startup_text}</b>",
                 parse_mode="HTML",
             )
         except Exception:
@@ -82,11 +84,12 @@ async def on_shutdown(bot: Bot) -> None:
         except asyncio.CancelledError:
             pass
         _expiry_task = None
+    shutdown_text = pick_shutdown_message()
     for admin_id in settings.admin_ids:
         try:
             await bot.send_message(
                 admin_id,
-                "🔴 <b>пизда мне!</b>",
+                f"🔴 <b>{shutdown_text}</b>",
                 parse_mode="HTML",
             )
         except Exception:

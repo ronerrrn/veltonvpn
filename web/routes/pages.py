@@ -19,7 +19,12 @@ from bot.services.subscription_lookup import (
 from bot.utils.helpers import format_bytes, format_remaining_time
 from web.auth import (
     clear_admin_cookie,
+    clear_login_failures,
+    extract_client_ip,
     get_current_admin,
+    is_https_request,
+    is_login_rate_limited,
+    record_failed_login,
     require_admin,
     set_admin_cookie,
     verify_credentials,
@@ -132,6 +137,7 @@ async def subscription_page(request: Request, q: Optional[str] = None):
             q_clean,
             allow_marzban_only_by_token=True,
             allow_marzban_only_by_username=False,
+            allow_username_lookup=False,
         )
         if sub or marzban_user:
             username = (
@@ -242,12 +248,28 @@ async def admin_login_submit(
     password: str = Form(...),
 ):
     """Handle admin login form submission."""
+    client_ip = extract_client_ip(request)
+    templates = request.app.state.templates
+
+    if is_login_rate_limited(client_ip):
+        return templates.TemplateResponse(
+            request=request,
+            name="admin/login.html",
+            context={"error": "Слишком много попыток входа. Попробуйте через 15 минут."},
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
     if verify_credentials(username, password):
+        clear_login_failures(client_ip)
         resp = RedirectResponse(url="/admin-panel", status_code=status.HTTP_302_FOUND)
-        set_admin_cookie(resp, username)
+        set_admin_cookie(
+            resp,
+            settings.web_admin_username.strip(),
+            secure=is_https_request(request),
+        )
         return resp
 
-    templates = request.app.state.templates
+    record_failed_login(client_ip)
     return templates.TemplateResponse(
         request=request,
         name="admin/login.html",

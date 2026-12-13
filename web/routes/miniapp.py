@@ -5,18 +5,20 @@ from datetime import datetime
 import hashlib
 import hmac
 import json
+import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qsl
 
 import aiohttp
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from loguru import logger
 from pydantic import BaseModel
 
 from bot.config import PLANS, settings
 from bot.database import crud
 from bot.services.activation import activate_subscription
 from bot.services.marzban import marzban
-from bot.services.payment import cryptobot
+from bot.services.payment import cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
 from bot.utils.bot_info import get_bot_username
 
@@ -42,18 +44,22 @@ class CreatePaymentRequest(BaseModel):
 
 class CheckCryptoRequest(BaseModel):
     payment_id: int
-    invoice_id: str
-    plan_key: str
+    invoice_id: Optional[str] = None
+    plan_key: Optional[str] = None
 
 
 class CheckPlategaRequest(BaseModel):
     payment_id: int
 
 
+INIT_DATA_MAX_AGE_SECONDS = 86400  # 24 hours
+INIT_DATA_MAX_FUTURE_SKEW_SECONDS = 300
+
+
 def verify_telegram_init_data(
     x_telegram_init_data: str = Header(default="", alias="X-Telegram-Init-Data"),
 ) -> Dict[str, Any]:
-    """Проверка подписи Telegram WebApp initData через BOT_TOKEN."""
+    """Проверка подписи и свежести Telegram WebApp initData через BOT_TOKEN."""
     if not x_telegram_init_data:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -92,6 +98,22 @@ def verify_telegram_init_data(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Неверная подпись Telegram",
+        )
+
+    try:
+        auth_date = int(parsed.get("auth_date") or 0)
+    except (TypeError, ValueError):
+        auth_date = 0
+
+    now = time.time()
+    if (
+        auth_date <= 0
+        or auth_date > now + INIT_DATA_MAX_FUTURE_SKEW_SECONDS
+        or (now - auth_date) > INIT_DATA_MAX_AGE_SECONDS
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Сессия Telegram устарела, откройте приложение заново",
         )
 
     user_raw = parsed.get("user")
@@ -369,11 +391,12 @@ async def create_miniapp_payment(
                 payment_id=payment.id,
             )
         except Exception as exc:
+            logger.exception(f"Miniapp bonus activation failed for user {tg_id}: {exc}")
             await crud.update_payment_status(payment.id, status="failed")
             await crud.refund_payment_bonus(payment.id)
             raise HTTPException(
                 status_code=500,
-                detail=f"Ошибка активации подписки: {exc}",
+                detail="Ошибка активации подписки. Бонусы возвращены на баланс.",
             ) from exc
 
         return {
@@ -400,13 +423,15 @@ async def create_miniapp_payment(
             "currency": "XTR",
             "prices": [{"label": plan["name"], "amount": int(plan["stars"])}],
         }
-        async with aiohttp.ClientSession() as session:
+        timeout = aiohttp.ClientTimeout(total=15)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(api_url, json=payload) as resp:
                 data = await resp.json()
                 if not data.get("ok"):
+                    logger.error(f"Telegram Stars invoice error: {data.get('description')}")
                     raise HTTPException(
                         status_code=502,
-                        detail=f"Ошибка Telegram Stars: {data.get('description')}",
+                        detail="Не удалось создать счёт Telegram Stars. Попробуй позже.",
                     )
                 return {
                     "mode": "invoice",
@@ -444,9 +469,10 @@ async def create_miniapp_payment(
                 use_bonus=req.use_bonus,
             )
         except Exception as exc:
+            logger.error(f"Miniapp Platega create_payment error for user {tg_id}: {exc}")
             raise HTTPException(
                 status_code=502,
-                detail=f"Не удалось создать платёж: {exc}",
+                detail="Не удалось создать платёж СБП. Попробуй позже.",
             ) from exc
 
         return {
@@ -479,20 +505,68 @@ async def check_miniapp_crypto_payment(
     if not payment or payment.telegram_id != tg_id:
         raise HTTPException(status_code=404, detail="Платёж не найден")
 
+    if payment.method != "cryptobot":
+        raise HTTPException(status_code=400, detail="Неверный способ оплаты")
+
     if payment.status == "paid":
         return {"paid": True, "message": "Подписка уже активирована"}
 
-    is_paid = await cryptobot.is_invoice_paid(req.invoice_id)
-    if not is_paid:
+    if not payment.external_id:
+        raise HTTPException(status_code=400, detail="У платежа нет ID счёта")
+
+    if req.invoice_id and req.invoice_id.strip() != str(payment.external_id):
+        raise HTTPException(status_code=400, detail="Счёт не соответствует платежу")
+
+    if req.plan_key and req.plan_key != payment.plan_key:
+        raise HTTPException(status_code=400, detail="Тариф не соответствует платежу")
+
+    try:
+        invoice = await cryptobot.check_invoice(str(payment.external_id))
+    except Exception as exc:
+        logger.error(f"Miniapp CryptoBot check_invoice error for payment {payment.id}: {exc}")
+        raise HTTPException(
+            status_code=502,
+            detail="Не удалось проверить платёж. Попробуй позже.",
+        ) from exc
+
+    if invoice.get("status") != "paid":
         return {"paid": False, "message": "Оплата ещё не поступила. Попробуй через несколько секунд."}
 
+    if not invoice_matches_payment(payment, invoice):
+        logger.error(
+            f"Miniapp CryptoBot invoice {payment.external_id} mismatch for payment #{payment.id}"
+        )
+        raise HTTPException(
+            status_code=409,
+            detail="Данные платежа не совпадают. Обратись в поддержку.",
+        )
+
+    claimed = await crud.claim_payment_for_activation(payment.id)
+    if not claimed:
+        latest = await crud.get_payment_by_id(payment.id)
+        if latest and latest.status == "paid":
+            return {"paid": True, "message": "Подписка уже активирована"}
+        return {
+            "paid": False,
+            "message": "Платёж уже обрабатывается. Подожди несколько секунд.",
+        }
+
+    try:
+        await _activate_subscription_from_miniapp(
+            telegram_id=tg_id,
+            plan_key=payment.plan_key,
+            tg_username=tg_user.get("username"),
+            payment_id=payment.id,
+        )
+    except Exception as exc:
+        await crud.release_payment_claim(payment.id)
+        logger.exception(f"Miniapp CryptoBot activation failed for payment {payment.id}: {exc}")
+        raise HTTPException(
+            status_code=500,
+            detail="Ошибка активации подписки. Обратись в поддержку.",
+        ) from exc
+
     await crud.update_payment_status(payment.id, status="paid")
-    await _activate_subscription_from_miniapp(
-        telegram_id=tg_id,
-        plan_key=payment.plan_key,
-        tg_username=tg_user.get("username"),
-        payment_id=payment.id,
-    )
     return {"paid": True, "message": "Оплата подтверждена! Подписка активна."}
 
 
@@ -508,6 +582,9 @@ async def check_miniapp_platega_payment(
     if not payment or payment.telegram_id != tg_id:
         raise HTTPException(status_code=404, detail="Платёж не найден")
 
+    if not (payment.method or "").startswith("platega"):
+        raise HTTPException(status_code=400, detail="Неверный способ оплаты")
+
     if payment.status == "paid":
         return {"paid": True, "message": "Подписка уже активирована"}
 
@@ -518,9 +595,10 @@ async def check_miniapp_platega_payment(
     try:
         data = await platega.get_transaction(transaction_id)
     except Exception as exc:
+        logger.error(f"Miniapp Platega get_transaction error for payment {payment.id}: {exc}")
         raise HTTPException(
             status_code=502,
-            detail=f"Не удалось проверить платёж: {exc}",
+            detail="Не удалось проверить платёж. Попробуй позже.",
         ) from exc
 
     status = str(data.get("status") or "").upper()

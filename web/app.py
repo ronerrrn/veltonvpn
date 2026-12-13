@@ -61,6 +61,17 @@ app = FastAPI(
 
 app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=5)
 
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    path = request.url.path
+    if path.startswith(("/admin", "/api/admin")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 # Static files & Templates
 static_dir = BASE_DIR / "static"
 templates_dir = BASE_DIR / "templates"
