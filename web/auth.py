@@ -17,6 +17,10 @@ SESSION_DURATION_SECONDS = 7 * 86400  # 7 days
 
 def create_session_token(username: str) -> str:
     """Generate a signed HMAC session token."""
+    secret_key = settings.web_secret_key.strip()
+    if not secret_key:
+        raise ValueError("WEB_SECRET_KEY is not configured")
+
     payload = {
         "username": username,
         "exp": int(time.time()) + SESSION_DURATION_SECONDS,
@@ -25,7 +29,7 @@ def create_session_token(username: str) -> str:
     payload_b64 = base64.urlsafe_b64encode(payload_raw).decode("utf-8").rstrip("=")
 
     signature = hmac.new(
-        settings.web_secret_key.encode("utf-8"),
+        secret_key.encode("utf-8"),
         payload_b64.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
@@ -35,13 +39,14 @@ def create_session_token(username: str) -> str:
 
 def verify_session_token(token: str) -> Optional[dict]:
     """Verify session token and signature. Return payload dict if valid."""
-    if not token or "." not in token:
+    secret_key = settings.web_secret_key.strip()
+    if not secret_key or not token or "." not in token:
         return None
 
     try:
         payload_b64, signature = token.split(".", 1)
         expected_sig = hmac.new(
-            settings.web_secret_key.encode("utf-8"),
+            secret_key.encode("utf-8"),
             payload_b64.encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
@@ -64,8 +69,13 @@ def verify_session_token(token: str) -> Optional[dict]:
 
 def verify_credentials(username: str, password: str) -> bool:
     """Verify admin login credentials."""
-    user_match = hmac.compare_digest(username.strip(), settings.web_admin_username.strip())
-    pass_match = hmac.compare_digest(password.strip(), settings.web_admin_password.strip())
+    expected_user = settings.web_admin_username.strip()
+    expected_pass = settings.web_admin_password.strip()
+    if not expected_user or not expected_pass or not settings.web_secret_key.strip():
+        return False
+
+    user_match = hmac.compare_digest(username.strip(), expected_user)
+    pass_match = hmac.compare_digest(password.strip(), expected_pass)
     return user_match and pass_match
 
 

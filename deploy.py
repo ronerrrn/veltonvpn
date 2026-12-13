@@ -17,6 +17,13 @@ import time
 from pathlib import Path
 
 try:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).resolve().parent / ".env")
+except ImportError:
+    pass
+
+try:
     import logging
 
     import paramiko
@@ -165,16 +172,21 @@ def main():
     args = [a for a in sys.argv[1:] if a != "--check"]
     check_mode = "--check" in sys.argv[1:]
 
-    server = args[0] if len(args) > 0 else ""
-    port = args[1] if len(args) > 1 else "48192"
-    jump = args[2] if len(args) > 2 else os.environ.get("VELTON_JUMP", "root@your-jump-ip")
+    server = args[0] if len(args) > 0 else os.environ.get("DEPLOY_SERVER", "").strip()
+    port = args[1] if len(args) > 1 else (os.environ.get("DEPLOY_PORT", "").strip() or "22")
+    jump = args[2] if len(args) > 2 else (
+        os.environ.get("DEPLOY_JUMP", "").strip()
+        or os.environ.get("VELTON_JUMP", "").strip()
+    )
     if jump.strip().lower() in {"", "none", "-", "off"}:
         jump = ""
 
     if not server:
-        default_server = "root@your-server-ip"
-        user_input = input(f"Введите адрес сервера [{default_server}]: ").strip()
-        server = user_input if user_input else default_server
+        server = input("Введите адрес сервера (например root@your-server-ip): ").strip()
+        if not server:
+            print("❌ Адрес сервера не указан (задайте DEPLOY_SERVER в .env или передайте аргументом).")
+            pause()
+            sys.exit(1)
 
     if "@" not in server:
         server = f"root@{server}"
@@ -326,8 +338,8 @@ systemctl status velton-web --no-pager -n 5
             print("   Проверьте вывод ошибок выше.")
     except Exception as exc:
         print(f"\n❌ Ошибка деплоя: {type(exc).__name__}: {exc}")
-        print("   Проверьте, что RU-jump и мастер доступны, а пароли верны.")
-        print("   Быстрая проверка: python deploy.py root@your-server-ip 48192 root@your-jump-ip --check")
+        print("   Проверьте, что jump-хост (если используется) и сервер доступны, а пароли верны.")
+        print("   Быстрая проверка: python deploy.py user@server-ip 22 user@jump-ip --check")
     finally:
         if archive_path.exists():
             archive_path.unlink()

@@ -122,7 +122,7 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
             telegram_id=111222,
             marzban_username="VelTonVPN_geupx",
             plan_key="12months",
-            subscription_url=f"https://your-server-ip:8443/sub/{old_token}",
+            subscription_url=f"https://198.51.100.10:8443/sub/{old_token}",
             traffic_limit_bytes=500 * 1024**3,
             expires_at=datetime.utcnow() + timedelta(days=30),
         )
@@ -173,7 +173,7 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
             telegram_id=111222,
             marzban_username="VelTonVPN_geupx",
             plan_key="12months",
-            subscription_url=f"https://your-server-ip:8443/sub/{old_token}",
+            subscription_url=f"https://198.51.100.10:8443/sub/{old_token}",
             traffic_limit_bytes=6000 * 1024**3,
             expires_at=datetime.utcnow() + timedelta(days=365),
         )

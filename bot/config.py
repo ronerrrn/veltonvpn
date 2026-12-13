@@ -16,15 +16,15 @@ class Settings(BaseSettings):
     web_host: str = "0.0.0.0"
     web_port: int = 8080
     web_admin_username: str = "admin"
-    web_admin_password: str = "<REDACTED_PASSWORD>"
-    web_secret_key: str = "<REDACTED_SECRET>"
+    web_admin_password: str = ""
+    web_secret_key: str = ""
     site_domain: str = "https://veltonvpn.win"  # Later when domain is purchased, e.g. "https://veltonvpn.com"
     use_site_subscription: bool = True  # False until domain is connected
 
     # Marzban
     marzban_base_url: str = "https://localhost:8443/api"
     marzban_username: str = "admin"
-    marzban_password: str = "admin"
+    marzban_password: str = ""
 
     # CryptoBot
     cryptobot_token: str = ""

@@ -87,9 +87,6 @@
     <button class="admin-tab-btn" data-tab="tab-requests" onclick="switchTab('tab-requests')">
       Заявки на серверы ({{ server_requests|length }})
     </button>
-    <button class="admin-tab-btn" data-tab="tab-domain" onclick="switchTab('tab-domain')">
-      Настройка домена и ссылок
-    </button>
   </div>
 
   <!-- ── TAB 1: SUBSCRIPTIONS ──────────────────────────────────────── -->
@@ -337,57 +334,7 @@
     </div>
   </div>
 
-  <!-- ── TAB 5: DOMAIN & SUBSCRIPTION DELIVERY SETTINGS ────────────── -->
-  <div id="tab-domain" class="tab-pane">
-    <div class="feature-card" style="margin-bottom: 24px;">
-      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px;">
-        <span class="badge badge-white">План подключения домена</span>
-        <span class="badge badge-outline">Текущий режим: Нативная выдача через Marzban</span>
-      </div>
-
-      <h3 style="font-size: 1.3rem; font-weight: 700; margin-bottom: 12px;">
-        Как выдавать ссылки подписки через ваш сайт в будущем?
-      </h3>
-
-      <p style="color: var(--text-secondary); line-height: 1.7; margin-bottom: 20px;">
-        Сейчас выдача ссылок в боте работает в стандартном режиме через Marzban (как вы и просили). 
-        Когда вы купите собственный домен, вы сможете в один клик переключить выдачу ссылок так, чтобы клиенты получали красивые адреса:
-        <br>
-        <code style="background: var(--bg-secondary); padding: 4px 8px; border-radius: 4px; font-family: var(--font-mono); color: #fff;">
-          https://ваш-домен.com/sub/username
-        </code>
-      </p>
-
-      <div style="background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px; margin-bottom: 24px;">
-        <div style="font-weight: 700; color: #fff; margin-bottom: 10px;">
-          Пошаговая инструкция при покупке домена:
-        </div>
-        <ol style="color: var(--text-secondary); line-height: 1.8; padding-left: 20px;">
-          <li>В панели регистратора домена добавьте <b>A-запись</b>, указывающую на IP вашего сервера: <code>your-server-ip</code>.</li>
-          <li>В файле конфигурации <code>.env</code> укажите:
-            <pre style="background: #000; padding: 10px; border-radius: 6px; margin: 8px 0; color: #a1a1aa; font-family: var(--font-mono);">
-SITE_DOMAIN=https://ваш-домен.com
-USE_SITE_SUBSCRIPTION=true</pre>
-          </li>
-          <li>Готово! Маршрут <code>/sub/{token}</code> на этом сайте уже готов и умеет как отдавать конфиги в приложения (Happ, Streisand, v2rayNG), так и показывать красивую веб-страницу в браузере.</li>
-        </ol>
-      </div>
-
-      <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 14px 20px; border-radius: var(--radius-md); flex: 1;">
-          <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Marzban URL</div>
-          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: #fff; margin-top: 4px;">{{ settings.marzban_base_url }}</div>
-        </div>
-
-        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 14px 20px; border-radius: var(--radius-md); flex: 1;">
-          <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Префикс подписок сейчас</div>
-          <div style="font-family: var(--font-mono); font-size: 0.9rem; color: #fff; margin-top: 4px;">{{ settings.subscription_url_prefix }}</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ── TAB 6: SERVER REQUESTS ────────────────────────────────────── -->
+  <!-- ── TAB 5: SERVER REQUESTS ────────────────────────────────────── -->
   <div id="tab-requests" class="tab-pane">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
       <div>

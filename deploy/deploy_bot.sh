@@ -8,13 +8,13 @@
 set -e
 
 if [ -z "$1" ]; then
-    echo "Usage: bash deploy_bot.sh user@server-ip"
-    echo "Example: bash deploy_bot.sh root@your-server-ip"
+    echo "Usage: bash deploy_bot.sh user@server-ip [port]"
+    echo "Example: bash deploy_bot.sh root@your-server-ip 22"
     exit 1
 fi
 
-SERVER=${1:-"root@your-server-ip"}
-PORT=${2:-48192}
+SERVER="$1"
+PORT=${2:-22}
 BOT_DIR="/opt/velton-bot"
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
