@@ -227,7 +227,6 @@ async def process_stars_payment(message: Message) -> None:
     except ValueError:
         logger.warning(f"Stars payment invalid payment_id in payload: {payload!r}")
         return
-    action = parts[1]
     plan_key = parts[2]
 
     # Idempotency: never activate the same payment twice
@@ -340,7 +339,6 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
         await callback.answer("❌ Некорректный платёж", show_alert=True)
         return
 
-    action = parts[1]
     plan_key = parts[2]
     invoice_id = parts[3]
     try:

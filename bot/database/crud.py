@@ -4,9 +4,8 @@ from datetime import datetime, timedelta
 from typing import Optional, List
 import secrets
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database import async_session
 from bot.database.payments import (
@@ -27,7 +26,6 @@ from bot.database.models import (
     AdvertiserEarning,
     AdvertiserPayout,
     BonusWithdrawal,
-    Payment,
     PromoCode,
     PromoUsage,
     ReferralBonus,

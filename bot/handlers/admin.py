@@ -15,6 +15,7 @@ from aiogram.types import (
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
+from bot.utils.notify import send_message
 from bot.services.activation import create_grant, extend_subscription
 from bot.keyboards.inline import (
     admin_advertisers_kb,

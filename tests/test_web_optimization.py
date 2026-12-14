@@ -139,6 +139,22 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([d["gb"] for d in result["days"]], [None, 1, 1, 1, None, None, None])
         self.assertEqual(result["remainingDays"], 4)
 
+    async def test_admin_extension_calls_service(self):
+        from fastapi import HTTPException
+        sub = await crud.create_subscription(42, "user", "promo", "url", 100, None)
+        req = api_routes.ExtendSubscriptionRequest(sub_id=sub.id, days=30)
+        with patch("bot.services.activation.marzban.extend_user") as extend:
+            extend.side_effect = TimeoutError
+            with self.assertRaises(HTTPException) as error:
+                await api_routes.extend_subscription(req, "admin")
+            self.assertEqual(error.exception.status_code, 502)
+            self.assertIsNone((await crud.get_subscription_by_id(sub.id)).expires_at)
+            extend.side_effect = None
+            extend.return_value = {"expire": 2100000000, "data_limit": 100}
+            result = await api_routes.extend_subscription(req, "admin")
+            self.assertTrue(result["success"])
+            self.assertIsNotNone((await crud.get_subscription_by_id(sub.id)).expires_at)
+
     async def test_sales_separate_currencies(self):
         from bot.services.analytics import sales_summary
         paid = await crud.create_payment(1, "1month", "sbp", 100, "RUB", status="paid")

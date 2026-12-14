@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
-from bot.services.activation import create_grant, extend_subscription
+from bot.services.activation import create_grant, extend_subscription as extend_grant
 from bot.services.marzban import marzban
 from bot.services.subscription_lookup import (
     build_public_sub_url,
@@ -152,7 +152,7 @@ async def extend_subscription(
 
     # Update in Marzban
     try:
-        new_expires = await extend_subscription(target_sub, req.days)
+        new_expires = await extend_grant(target_sub, req.days)
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Не удалось продлить подписку") from exc
 
