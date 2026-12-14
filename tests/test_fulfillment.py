@@ -122,3 +122,17 @@ class Payments(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await crud.claim_payment_for_activation(old.id, stale_after_seconds=-1))
         with self.assertRaises(ValueError):
             await service.reserve(old.id, 7, "1month")
+
+    async def test_no_phantom_grant_if_panel_is_offline(self):
+        from bot.services.activation import create_grant
+        with patch("bot.services.activation.marzban", self.remote):
+            self.remote.create_user.side_effect = TimeoutError
+            with self.assertRaises(TimeoutError):
+                await create_grant(42, "promo", 3, 500)
+            self.assertIsNone(await crud.get_active_subscription(42))
+            self.remote.create_user.side_effect = None
+            self.remote.create_user.return_value = {
+                "expire": 2100000000, "data_limit": 600, "subscription_url": "https://example.org"
+            }
+            sub = await create_grant(42, "promo", 3, 500)
+            self.assertEqual(sub.traffic_limit_bytes, 600)

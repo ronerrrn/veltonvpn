@@ -74,24 +74,8 @@ async def activate_subscription(
             marzban_username=existing.marzban_username,
         )
 
-    vpn_username = generate_vpn_username(telegram_id, tg_username)
-    await marzban.create_user(
-        username=vpn_username,
-        days=plan["days"],
-        traffic_bytes=total_traffic,
-        note="VelTon",
-    )
-    sub_url = await marzban.get_subscription_url(vpn_username) or ""
-    expires_at = datetime.utcnow() + timedelta(days=plan["days"])
-
-    await crud.create_subscription(
-        telegram_id=telegram_id,
-        marzban_username=vpn_username,
-        plan_key=plan_key,
-        subscription_url=sub_url,
-        traffic_limit_bytes=total_traffic,
-        expires_at=expires_at,
-    )
+    sub = await create_grant(telegram_id, plan_key, plan["days"], total_traffic, tg_username)
+    expires_at, sub_url, vpn_username = sub.expires_at, sub.subscription_url, sub.marzban_username
 
     return ActivationResult(
         created=True,
@@ -161,3 +145,20 @@ async def extend_subscription(sub, days: int, traffic: int = 0, plan_key=None) -
         notified_24h=False, notified_10h=False, notified_1h=False,
     ))
     return expires
+
+
+async def create_grant(telegram_id, plan_key, days, traffic, tg_username=None, note="VelTon"):
+    """Register a manual or promotional grant only after Marzban confirms creation."""
+    username = generate_vpn_username(telegram_id, tg_username)
+    remote = await marzban.create_user(
+        username=username, days=days, traffic_bytes=traffic, note=note,
+    )
+    expires = datetime.fromtimestamp(remote["expire"], timezone.utc).replace(tzinfo=None)
+    url = (remote.get("subscription_url") or "").strip()
+    if not url.startswith(("https://", "http://")):
+        url = await marzban.get_subscription_url(username) or url
+    return await crud.create_subscription(
+        telegram_id=telegram_id, marzban_username=username, plan_key=plan_key,
+        subscription_url=url, traffic_limit_bytes=remote.get("data_limit", traffic),
+        expires_at=expires,
+    )

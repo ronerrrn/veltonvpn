@@ -1,6 +1,5 @@
 """VelTon VPN Bot — Subscription purchase & management handlers."""
 
-from datetime import datetime, timedelta
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -26,14 +25,13 @@ from bot.keyboards.inline import (
     plans_kb,
     subscription_kb,
 )
-from bot.services.activation import activate_subscription, extend_subscription, format_activation_message
+from bot.services.activation import activate_subscription, create_grant, extend_subscription, format_activation_message
 from bot.services.marzban import marzban
 from bot.services.payment import cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
 from bot.utils.helpers import (
     format_bytes,
     format_remaining_time,
-    generate_vpn_username,
     resolve_subscription_url,
 )
 from loguru import logger
@@ -705,27 +703,12 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
                 )
             else:
                 # Create new sub with promo days
-                vpn_username = generate_vpn_username(
-                    message.from_user.id, message.from_user.username
-                )
                 traffic_bytes = int(promo.reward_traffic_gb * (promo.reward_days / 30) * 1024**3)
-                await marzban.create_user(
-                    username=vpn_username,
-                    days=promo.reward_days,
-                    traffic_bytes=traffic_bytes,
-                    note=f"PROMO:{code} TG:{message.from_user.id}",
+                sub = await create_grant(
+                    message.from_user.id, "promo", promo.reward_days, traffic_bytes,
+                    message.from_user.username, f"PROMO:{code} TG:{message.from_user.id}",
                 )
-                sub_url = await marzban.get_subscription_url(vpn_username)
-                expires_at = datetime.utcnow() + timedelta(days=promo.reward_days)
-
-                await crud.create_subscription(
-                    telegram_id=message.from_user.id,
-                    marzban_username=vpn_username,
-                    plan_key="promo",
-                    subscription_url=sub_url or "",
-                    traffic_limit_bytes=traffic_bytes,
-                    expires_at=expires_at,
-                )
+                sub_url = sub.subscription_url
                 await message.answer(
                     f"🎉 <b>Промокод активирован! Velton подключён!</b>\n\n"
                     f"📅 Дней: {promo.reward_days}\n"
