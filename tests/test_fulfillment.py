@@ -19,6 +19,7 @@ class Payments(unittest.IsolatedAsyncioTestCase):
         self.remote = self.enterContext(patch.object(service, "marzban", AsyncMock()))
         self.remote.get_subscription_url.return_value = "https://example.org/sub"
         payment = await crud.create_payment(42, "1month", "stars", 100, "XTR")
+        await crud.claim_payment_for_activation(payment.id, charge_id="charge")
         self.args = (payment.id, 42, "1month", 30, 500)
 
     async def test_creation_timeout(self):
@@ -91,8 +92,10 @@ class Payments(unittest.IsolatedAsyncioTestCase):
         from bot.database.models import Payment
         from datetime import datetime
         payment_id = self.args[0]
-        self.assertFalse(await crud.claim_payment_for_activation(payment_id, recovery=True))
-        self.assertTrue(await crud.claim_payment_for_activation(payment_id, charge_id="charge"))
+        unpaid = await crud.create_payment(43, "1month", "stars", 100, "XTR")
+        self.assertFalse(await crud.claim_payment_for_activation(unpaid.id, recovery=True))
+        with self.assertRaises(ValueError):
+            await service.reserve(unpaid.id, 43, "1month")
         self.assertFalse(await crud.claim_payment_for_activation(payment_id, recovery=True))
         async with self.sessions() as db, db.begin():
             payment = await db.get(Payment, payment_id)
@@ -107,8 +110,15 @@ class Payments(unittest.IsolatedAsyncioTestCase):
     async def test_two_purchases_for_same_account(self):
         await service.reserve(*self.args[:3])
         second = await crud.create_payment(42, "1month", "stars", 100, "XTR")
+        await crud.claim_payment_for_activation(second.id)
         with self.assertRaises(RuntimeError):
             await service.reserve(second.id, 42, "1month")
         self.remote.get_user.return_value = None
         await service.fulfill(*self.args)
         self.assertEqual((await service.reserve(second.id, 42, "1month")).owner, 42)
+
+    async def test_old_processing_payment_needs_manual_reconciliation(self):
+        old = await crud.create_payment(7, "1month", "stars", 100, "XTR", status="processing")
+        self.assertFalse(await crud.claim_payment_for_activation(old.id, stale_after_seconds=-1))
+        with self.assertRaises(ValueError):
+            await service.reserve(old.id, 7, "1month")

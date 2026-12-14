@@ -131,10 +131,10 @@ async def recover_payments():
     """Retry confirmed payments or reserved bonus purchases after worker interruption."""
     from loguru import logger
     from sqlalchemy import select
-    from bot.database.models import Payment
+    from bot.database.models import Activation, Payment
 
     async with crud.async_session() as db:
-        ids = list(await db.scalars(select(Payment.id).where(
+        ids = list(await db.scalars(select(Payment.id).join(Activation, Activation.payment_id == Payment.id).where(
             Payment.status == "processing",
             Payment.updated_at < datetime.utcnow() - timedelta(minutes=10),
         )))

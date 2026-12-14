@@ -4,8 +4,8 @@ import secrets
 import time
 from datetime import datetime, timezone
 
-from sqlalchemy import select
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from bot.database import crud
 from bot.database.models import Activation, Payment, Subscription
@@ -17,13 +17,18 @@ async def reserve(payment_id, telegram_id, plan_key):
         payment = await db.get(Payment, payment_id)
         if not payment or (payment.telegram_id, payment.plan_key) != (telegram_id, plan_key):
             raise ValueError("Payment does not match subscription")
-        await db.execute(
-            insert(Activation).values(payment_id=payment_id, owner=telegram_id)
-            .on_conflict_do_nothing()
-        )
+        try:
+            await db.execute(
+                update(Activation).where(
+                    Activation.payment_id == payment_id, Activation.owner.is_(None),
+                    Activation.expiry.is_(None),
+                ).values(owner=telegram_id)
+            )
+        except IntegrityError as exc:
+            raise RuntimeError("Another purchase awaits reconciliation") from exc
         job = await db.get(Activation, payment_id)
-        if job is None:
-            raise RuntimeError("Another purchase awaits reconciliation")
+        if job is None or payment.status not in {"processing", "paid"}:
+            raise ValueError("Payment has not been confirmed")
         return job
 
 
@@ -39,7 +44,7 @@ async def prepare(job, days, traffic):
         traffic += remote.get("data_limit") or 0
     else:
         # Keep the identifier stable across retries and independent of Telegram renames.
-        name = f"VelTonVPN_{job.owner}_{secrets.token_hex(4)}"
+        name = f"VelTonVPN_{secrets.token_hex(10)}"
 
     async with crud.async_session() as db, db.begin():
         target = await db.get(Activation, job.payment_id)

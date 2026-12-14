@@ -5,7 +5,8 @@ from typing import List, Optional
 
 from sqlalchemy import and_, func, or_, select, update
 
-from bot.database.models import Payment, User
+from bot.database.models import Activation, Payment, User
+from sqlalchemy.dialects.sqlite import insert
 
 
 def async_session():
@@ -50,8 +51,10 @@ async def create_payment(
             status=status,
         )
         session.add(payment)
+        await session.flush()
+        if status == "processing" and method == "bonus":
+            session.add(Activation(payment_id=payment.id))
         await session.commit()
-        await session.refresh(payment)
         return payment
 
 
@@ -84,7 +87,9 @@ async def update_payment_external_id(payment_id: int, external_id: str) -> None:
 async def claim_payment_for_activation(
     payment_id: int,
     stale_after_seconds: int = 600,
-    *, charge_id: str | None = None, recovery: bool = False,
+    *,
+    charge_id: str | None = None,
+    recovery: bool = False,
 ) -> bool:
     """Atomically mark a payment as being activated.
 
@@ -95,23 +100,28 @@ async def claim_payment_for_activation(
     """
     now = datetime.utcnow()
     stale_before = now - timedelta(seconds=stale_after_seconds)
-    async with async_session() as session:
+    stale = and_(
+        Payment.status == "processing",
+        Payment.updated_at < stale_before,
+        Payment.id.in_(select(Activation.payment_id)),
+    )
+    eligible = stale if recovery else or_(
+        Payment.status.in_(("pending", "failed", "canceled")), stale
+    )
+    values = dict(status="processing", updated_at=now)
+    if charge_id:
+        values["telegram_charge_id"] = charge_id
+    async with async_session() as session, session.begin():
         result = await session.execute(
-            update(Payment)
-            .where(Payment.id == payment_id)
-            .where(
-                or_(
-                    Payment.status.in_(("pending", "failed", "canceled")) if not recovery else False,
-                    and_(
-                        Payment.status == "processing",
-                        Payment.updated_at < stale_before,
-                    ),
-                )
-            )
-            .values(status="processing", updated_at=now, **({"telegram_charge_id": charge_id} if charge_id else {}))
+            update(Payment).where(Payment.id == payment_id, eligible).values(**values)
         )
-        await session.commit()
-        return result.rowcount == 1
+        if result.rowcount != 1:
+            return False
+        # A durable queue marker distinguishes new purchases from legacy processing rows.
+        await session.execute(
+            insert(Activation).values(payment_id=payment_id).on_conflict_do_nothing()
+        )
+        return True
 
 
 async def refund_payment_bonus(payment_id: int) -> int:
