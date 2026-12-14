@@ -127,6 +127,18 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(limited.status_code, 429)
 
+    async def test_traffic_history_skips_resets_and_gaps(self):
+        from datetime import date, timedelta
+        from bot.services.traffic import record_usage, usage_history
+        sub = await crud.create_subscription(42, "user", "promo", "url", 100, None)
+        today = date(2026, 12, 14)
+        for offset, gb in [(8, 30), (7, 1), (6, 2), (5, 3), (4, 4), (2, 8)]:
+            await record_usage([sub], {"user": {"used_traffic": gb * 1024**3}},
+                               today - timedelta(days=offset))
+        result = await usage_history(sub.id, 8 * 1024**3, 12 * 1024**3, today)
+        self.assertEqual([d["gb"] for d in result["days"]], [None, 1, 1, 1, None, None, None])
+        self.assertEqual(result["remainingDays"], 4)
+
     async def test_sales_separate_currencies(self):
         from bot.services.analytics import sales_summary
         paid = await crud.create_payment(1, "1month", "sbp", 100, "RUB", status="paid")

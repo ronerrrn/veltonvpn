@@ -257,3 +257,13 @@ class Activation(Base):
     expiry = Column(BigInteger)
     traffic = Column(BigInteger)
     url = Column(Text)
+
+
+class TrafficSnapshot(Base):
+    """Last observed cumulative Marzban counter per UTC day."""
+
+    __tablename__ = "traffic_snapshots"
+
+    subscription_id = Column(Integer, primary_key=True)
+    day = Column(String(10), primary_key=True)
+    used = Column(BigInteger, nullable=False)

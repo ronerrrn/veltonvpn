@@ -18,6 +18,7 @@ from bot.config import PLANS, settings
 from bot.database import crud
 from bot.services.activation import activate_subscription
 from bot.services.marzban import marzban
+from bot.services.traffic import usage_history
 from bot.services.payment import cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
 from bot.utils.bot_info import get_bot_username
@@ -254,6 +255,10 @@ async def get_miniapp_profile(
             "usedGb": round(used_bytes / (1024**3), 2),
             "limitGb": max(1, round(limit_bytes / (1024**3))),
             "subUrl": sub_url,
+            "history": await usage_history(
+                sub.id, (marzban_user or {}).get("used_traffic"), limit_bytes
+            ),
+            "usageAvailable": (marzban_user or {}).get("used_traffic") is not None,
         }
 
     raw_payments = await crud.get_payments(tg_id)
