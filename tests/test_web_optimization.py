@@ -127,6 +127,18 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(limited.status_code, 429)
 
+    async def test_sales_separate_currencies(self):
+        from bot.services.analytics import sales_summary
+        paid = await crud.create_payment(1, "1month", "sbp", 100, "RUB", status="paid")
+        await crud.create_payment(1, "1month", "stars", 50, "XTR", status="paid")
+        await crud.create_payment(2, "1month", "sbp", 200, "RUB")
+        await crud.create_payment(3, "1month", "bonus", 0, "RUB", status="paid")
+        await crud.add_advertiser_earning(paid.id, 9, 1, 50, "RUB", 50)
+        summary = await sales_summary()
+        self.assertEqual((summary["buyers"], summary["repeat"]), (1, 1))
+        self.assertEqual(summary["currencies"]["RUB"]["net"], 50)
+        self.assertEqual(summary["currencies"]["XTR"]["gross"], 50)
+
     def test_admin_dashboard_loads_admin_js_and_unified_table(self):
         with (
             patch("web.routes.pages.get_current_admin", return_value="admin"),
