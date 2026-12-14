@@ -1,0 +1,67 @@
+.mini {
+  --radius: 22px;
+  --safe: max(12px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+  padding: max(16px, var(--tg-content-safe-area-inset-top, 0px)) 14px calc(105px + var(--safe));
+  background: linear-gradient(#102349, transparent 460px);
+  min-height: 100dvh;
+  font-size: 15px;
+}
+.pocket { max-width: 520px; margin: auto; grid-template-columns: minmax(0, 1fr) }
+.pocket .row { justify-content: space-between }
+.pocket header { margin: 8px 0 10px; font-size: 14px }
+.pocket header .icon { width: 14px }
+.pocket h1 { font-size: clamp(32px, 8vw, 42px) }
+.pocket .panel { padding: 22px }
+.pocket #startup, .panorama { background: linear-gradient(95deg, #071122 2%, #061533bc 50%,transparent 99%), url(/static/peak/planet.webp) 77% bottom / cover }
+#startup { margin-top: 9vh; padding: 32px 22px 110px }
+#startup p { max-width: 66%; color: var(--ink) }
+#startup .btn { width: fit-content }
+#profile { justify-content: start; padding: 0 6px }
+#avatar, #refresh { height: 40px; width: 40px; border-radius: 50%; display: grid; place-items: center }
+#avatar { background: var(--ink); color: var(--bg); font-size: 18px }
+#profile strong { font-size: 17px }
+#profile small { display: block }
+#refresh { margin-left: auto; background: #fff1 }
+#refresh:disabled { animation: turn 1s linear infinite }
+@keyframes turn { to { transform: rotate(360deg) } }
+.panorama h1 { margin: 19px 0 5px }
+.panorama .btn { margin-top: 32px; min-height: 44px }
+.panorama .badge { background: var(--paper); color: var(--accent) }
+.panorama .good { color: #61ead3 }
+.mini summary { font-size: 17px; padding: 0 }
+.mini details[open] summary { margin-bottom: 16px }
+.mini details:not(.panel) { border: 0 }
+.mini .clients { margin: 0 }
+.mini .clients button { padding-inline: 8px; flex: auto }
+.mini .clients .btn { padding-inline: 10px; flex: auto }
+.mini small { font-size: 13px }
+.mini section:not([hidden]) { animation: rise .35s var(--ease) }
+.mini #toast { bottom: calc(90px + var(--safe)) }
+#usage { font-size: 14px; font-weight: 550 }
+.bars { display: flex; gap: 5px; justify-content: space-between; align-items: flex-end; text-align: center; margin-top: 6px }
+.bars > div { flex: 1; font-size: 11px }
+.bars i { display: block; border-radius: 5px; background: var(--cyan); margin: 6px auto; width: 60% }
+.bars small { font-size: 11px }
+.line-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 }
+.line-item + .line-item { border-top: 1px solid var(--line) }
+.line-item strong { font-size: 16px; text-align: right }
+.line-item small { display: block; margin-top: 4px }
+#terms { gap: 9px }
+#terms label { display: flex; flex-direction: row; align-items: center; gap: 12px; font-size: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 18px; cursor: pointer }
+#terms label:has(:checked) { border-color: var(--cyan); background: #1a3055 }
+#terms strong { margin-left: auto; font-size: 19px }
+#terms input, #bonus-row input { margin: 0; width: 19px; height: 19px; accent-color: var(--cyan) }
+#bonus-row { display: flex; gap: 10px; align-items: center; justify-content: start }
+.dock {
+  position: fixed; bottom: var(--safe); left: 50%; transform: translateX(-50%); width: min(520px,100% - 28px);
+  background: #10192dee; display: flex; padding: 6px; border-radius: 26px; border: 1px solid var(--line);
+  box-shadow: 0 6px 40px #2b191422; backdrop-filter: blur(18px);
+}
+.dock button { flex: 1; display: grid; place-items: center; gap: 4px; padding: 8px; font-size: 12px; border-radius: 21px; font-weight: 550 }
+.dock .icon { width: 21px; height: 21px }
+.dock [aria-pressed=true] { color: var(--bg); background: var(--ink) }
+@media (max-width: 380px) {
+  .pocket .panel { padding: 16px }
+  .pocket header { font-size: 12px }
+  .mini .clients button { padding-inline: 4px }
+}

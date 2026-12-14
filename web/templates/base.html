@@ -1,118 +1,45 @@
-<!DOCTYPE html>
+{% from "ui.html" import icon, brand, clients %}
+{% set bot = 'https://t.me/' ~ (bot_username|default('VelTonVPN_bot', true)) %}
+{% set support = support_url|default('https://t.me/sidneyvpn', true) %}
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}VelTon  {% endblock %}</title>
-  <link rel="icon" type="image/png" href="/static/favicon.png">
-  <meta name="description" content="VelTon — быстрый и безопасный доступ в интернет на протоколе VLESS Reality. Стабильное соединение, защита данных и высокая скорость.">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="VelTon VPN">
-  <meta property="og:title" content="VelTon — Быстрый и безопасный доступ в интернет">
-  <meta property="og:description" content="Современный VLESS Reality без логов, скорость до 10 Gbps, 500 GB трафика и подключение за 30 секунд.">
-  <meta property="og:image" content="/static/favicon.png">
-  <meta name="twitter:card" content="summary">
-  <meta name="theme-color" content="#000000">
-  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Onest-cyrillic.woff2" crossorigin>
-  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-cyrillic.woff2" crossorigin>
-  <link rel="stylesheet" href="/static/css/main.css?v=7.4">
-  {% block extra_head %}{% endblock %}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#030611">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}VelTon VPN{% endblock %}</title>
+  <link rel="icon" href="/static/peak/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/Onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/Onest-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/css/main.css?v=7.4-peak1">
+  <script defer src="/static/js/main.js?v=6.4-peak1"></script>
+  {% block head %}{% endblock %}
 </head>
-<body>
-  <!-- Reading Progress Bar -->
-  <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
-
-  <!-- Ambient Monochrome Background -->
-  <div class="bg-ambient" aria-hidden="true">
-    <div id="bgCursorGlow" class="bg-cursor-glow"></div>
-    <canvas id="ambientBgCanvas" class="bg-particles-canvas"></canvas>
-    <div class="bg-vignette"></div>
-  </div>
-
-  {# Interactive Elastic Grid Background (раскомментируйте canvas и script ниже, чтобы вернуть сетку)
-  <canvas id="elasticGridCanvas" class="elastic-grid-canvas" aria-hidden="true"></canvas> #}
-
-  <!-- Header -->
-  <header class="header">
-    <div class="container nav">
-      <a href="/" class="logo">
-        <div class="logo-icon">V</div>
-        <span>VELTON </span>
-      </a>
-
-      <ul class="nav-links">
-        <li><a href="/#tariffs" class="nav-link">Тарифы</a></li>
-        <li><a href="/#dedicated" class="nav-link">Личный сервер</a></li>
-        <li><a href="/#features" class="nav-link">Преимущества</a></li>
-        <li><a href="/#platforms" class="nav-link">Приложения</a></li>
-        <li><a href="/#faq" class="nav-link">FAQ</a></li>
-        <li><a href="/subscription" class="nav-link">Моя подписка</a></li>
-      </ul>
-
-      <div class="nav-actions">
-        <a href="/subscription" class="btn btn-secondary btn-sm">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
-          </svg>
-          Проверить подписку
-        </a>
-        <button type="button" id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Открыть меню" aria-expanded="false">
-          <span></span><span></span><span></span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Mobile Navigation Drawer -->
-    <nav id="mobileNav" class="mobile-nav" aria-label="Мобильное меню">
-      <div class="mobile-nav-inner">
-        <a href="/#tariffs" class="mobile-nav-link">Тарифы</a>
-        <a href="/#dedicated" class="mobile-nav-link">Личный сервер</a>
-        <a href="/#features" class="mobile-nav-link">Преимущества</a>
-        <a href="/#platforms" class="mobile-nav-link">Приложения</a>
-        <a href="/#faq" class="mobile-nav-link">FAQ</a>
-        <a href="/subscription" class="mobile-nav-link">Моя подписка</a>
-      </div>
-    </nav>
-  </header>
-
-  <!-- Main Content -->
-  <main>
-    {% block content %}{% endblock %}
-  </main>
-
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div>
-        <div style="font-weight: 700; color: #fff; margin-bottom: 6px;">VELTON </div>
-        <p>Современный VLESS Reality с высокой скоростью, стабильностью и повышенной конфиденциальностью</p>
-      </div>
-
-      <ul class="footer-links">
-        <li><a href="/#tariffs" class="footer-link">Тарифы</a></li>
-        <li><a href="/#dedicated" class="footer-link">Личный сервер</a></li>
-        <li><a href="/subscription" class="footer-link">Моя подписка</a></li>
-        <li><a href="https://t.me/VelTonVPN_bot" target="_blank" rel="noopener noreferrer" class="footer-link">Telegram-бот</a></li>
-        <li><a href="https://t.me/sidneyvpn" target="_blank" rel="noopener noreferrer" class="footer-link">Поддержка</a></li>
-      </ul>
-    </div>
-  </footer>
-
-  <div class="toast-container"></div>
-
-  <button type="button" id="backToTop" class="back-to-top" aria-label="Наверх" title="Наверх">
-    <svg class="back-to-top-ring" viewBox="0 0 44 44" aria-hidden="true">
-      <circle class="ring-track" cx="22" cy="22" r="20"/>
-      <circle id="backToTopProgress" class="ring-progress" cx="22" cy="22" r="20"/>
-    </svg>
-    <svg class="back-to-top-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-      <path d="M12 19V5M5 12l7-7 7 7"/>
-    </svg>
-  </button>
-
-  <script src="/static/js/main.js?v=6.4" defer></script>
-  {# Раскомментируйте строку ниже, чтобы вернуть эластичную сетку
-  <script src="/static/js/elastic-grid.js?v=1.0" defer></script> #}
-  {% block extra_scripts %}{% endblock %}
+<body class="{% block page %}inner{% endblock %}">
+{% block header %}
+<header class="site-head wrap">
+  {{ brand() }}
+  <nav id="navigation" aria-label="Навигация по сайту">
+    <a href="/#plans">Тарифы</a>
+    <a href="/#connect">Подключение</a>
+    <a href="/#server">Свой сервер</a>
+    <a href="/#faq">FAQ</a>
+    <a href="{{ support }}" target="_blank" rel="noopener">Поддержка {{ icon('out') }}</a>
+  </nav>
+  <a class="btn account" href="/subscription">{{ icon('user') }} Моя подписка</a>
+  <button class="menu" aria-label="Меню" aria-controls="navigation" aria-expanded="false">{{ icon('menu') }}{{ icon('close') }}</button>
+</header>
+{% endblock %}
+{% block content %}{% endblock %}
+{% block footer %}
+<footer class="wrap">
+  {{ brand() }}
+  <div><a href="{{ bot }}">@VelTonVPN_bot</a><a href="https://t.me/sidneyvpn">@sidneyvpn</a>
+  {% if channel_url %}<a href="{{ channel_url }}">Канал {{ icon('out') }}</a>{% endif %}</div>
+  <a href="/subscription">Проверить подписку {{ icon('arrow') }}</a>
+</footer>
+{% endblock %}
+<div id="toast" role="status"></div>
 </body>
 </html>

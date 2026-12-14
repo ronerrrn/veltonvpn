@@ -1,0 +1,8 @@
+Night lights: NASA Earth Observatory, NASA/GSFC (Miguel Román), Joshua Stevens.
+Black Marble 2016, Suomi NPP VIIRS, global colour composite (3 km).
+Source: https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+Credits: https://svs.gsfc.nasa.gov/30876
+
+night.webp and night-small.webp are resampled WebP copies for the orbital view.
+planet.webp is a static frame of the VelTon WebGL scene using the same map.
+Routes and light pulses are illustrative, not live traffic or server locations.

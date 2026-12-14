@@ -1,528 +1,188 @@
 {% extends "base.html" %}
-
-{% block title %}Панель управления — VelTon VPN{% endblock %}
-
-{% block content %}
-<div class="container admin-layout">
-  <!-- Top Admin Header -->
-  <div class="admin-header">
-    <div>
-      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 6px;">
-        <h1 style="font-size: 1.8rem; font-weight: 800; letter-spacing: -0.02em;">
-          Панель администратора
-        </h1>
-        {% if marzban_online %}
-          <span class="badge badge-white">● Marzban Online</span>
-        {% else %}
-          <span class="badge badge-outline">○ Marzban Offline</span>
-        {% endif %}
-      </div>
-      <div style="color: var(--text-muted); font-size: 0.88rem;">
-        Авторизован как: <b style="color: #ffffff;">{{ admin_user }}</b>
-      </div>
-    </div>
-
-    <div style="display: flex; gap: 10px;">
-      <button type="button" class="btn btn-primary btn-sm" onclick="openModal('issueModal')">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-        Выдать подписку
-      </button>
-
-      <button type="button" class="btn btn-secondary btn-sm" onclick="openModal('promoModal')">
-        + Промокод
-      </button>
-
-      <a href="/admin-panel/logout" class="btn btn-secondary btn-sm" style="color: #ff6b6b;">
-        Выйти
-      </a>
-    </div>
-  </div>
-
-  <!-- Metric Summary Cards -->
-  <div class="admin-metrics-grid">
-    <div class="metric-card">
-      <div class="metric-card-title">Всего пользователей</div>
-      <div class="metric-card-val">{{ total_users }}</div>
-    </div>
-
-    <div class="metric-card">
-      <div class="metric-card-title">Активные подписки</div>
-      <div class="metric-card-val">{{ active_subs }}</div>
-    </div>
-
-    <div class="metric-card">
-      <div class="metric-card-title">Успешных оплат</div>
-      <div class="metric-card-val">{{ completed_payments }} / {{ total_payments }}</div>
-    </div>
-
-    <div class="metric-card">
-      <div class="metric-card-title">Серверное ядро Xray</div>
-      <div class="metric-card-val" style="font-size: 1.3rem; margin-top: 6px;">
-        {% if marzban_online %}
-          {{ marzban_stats.get('version', 'Running') }}
-        {% else %}
-          Локальный режим
-        {% endif %}
-      </div>
-    </div>
-  </div>
-
-  <section class="metric-card" style="margin-bottom: 20px">
-    <h2 style="font-size: 1.1rem">Продажи за 30 дней</h2>
-    <p>За всё время оплатили {{ sales.buyers }} из {{ total_users }}
-      ({{ "%.1f"|format(100 * sales.buyers / total_users if total_users else 0) }}%).
-      Повторно купили {{ sales.repeat }}.</p>
-    {% for currency, row in sales.currencies|dictsort %}
-      <div class="admin-metrics-grid" aria-label="{{ currency }}">
-        {% for label, amount in [('Выручка', row.gross), ('Средний чек', row.average),
-                                 ('Партнёрам', row.fees), ('После RevShare', row.net)] %}
-          <div>
-            <div class="metric-card-title">{{ label }}</div>
-            <strong>{{ "%.2f"|format(amount) }} {{ currency }}</strong>
-          </div>
-        {% endfor %}
-      </div>
-    {% else %}
-      <p>Нет оплаченных заказов за этот период.</p>
-    {% endfor %}
-    <small>По дате создания заказа. Без бесплатных выдач и полной оплаты бонусами.
-      Комиссии платёжных систем и расходы на серверы не вычтены.</small>
-  </section>
-
-  <!-- Tabs Navigation -->
-  <div class="admin-tabs">
-    <button class="admin-tab-btn active" data-tab="tab-subs" onclick="switchTab('tab-subs')">
-      Подписки ({{ subscriptions|length }})
-    </button>
-    <button class="admin-tab-btn" data-tab="tab-users" onclick="switchTab('tab-users')">
-      Пользователи ({{ users|length }})
-    </button>
-    <button class="admin-tab-btn" data-tab="tab-promos" onclick="switchTab('tab-promos')">
-      Промокоды ({{ promo_codes|length }})
-    </button>
-    <button class="admin-tab-btn" data-tab="tab-payments" onclick="switchTab('tab-payments')">
-      Платежи ({{ payments|length }})
-    </button>
-    <button class="admin-tab-btn" data-tab="tab-requests" onclick="switchTab('tab-requests')">
-      Заявки на серверы ({{ server_requests|length }})
-    </button>
-  </div>
-
-  <!-- ── TAB 1: SUBSCRIPTIONS ──────────────────────────────────────── -->
-  <div id="tab-subs" class="tab-pane active">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-      <input 
-        type="text" 
-        id="subSearchInput" 
-        class="input-field" 
-        placeholder="Поиск по логину, ID, статусу..." 
-        style="max-width: 320px;"
-        onkeyup="filterTable('subSearchInput', 'subsTable')"
-      >
-      <div style="font-size: 0.85rem; color: var(--text-muted);">
-        Показано последних: {{ subscriptions|length }}
-      </div>
-    </div>
-
-    <div class="table-responsive">
-      <table class="table" id="subsTable">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Пользователь / TG</th>
-            <th>Тариф</th>
-            <th>Истекает</th>
-            <th>Статус</th>
-            <th>Ссылка</th>
-            <th>Действия</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for sub in subscriptions %}
-          <tr>
-            <td style="font-family: var(--font-mono);">#{{ sub.id }}</td>
-            <td>
-              <div style="font-weight: 600; color: #fff; font-family: var(--font-mono);">
-                {{ sub.marzban_username }}
-              </div>
-              <div style="font-size: 0.75rem; color: var(--text-muted);">
-                TG: {{ sub.telegram_id }}
-              </div>
-            </td>
-            <td><span class="badge badge-outline">{{ sub.plan_key }}</span></td>
-            <td style="font-family: var(--font-mono); font-size: 0.82rem;">
-              {{ sub.expires_at.strftime('%d.%m.%Y %H:%M') if sub.expires_at else 'Бессрочно' }}
-            </td>
-            <td>
-              {% if sub.status == 'active' %}
-                <span class="badge badge-white">active</span>
-              {% else %}
-                <span class="badge badge-outline">{{ sub.status }}</span>
-              {% endif %}
-            </td>
-            <td>
-              {% if sub.subscription_url %}
-                <button type="button" class="btn btn-icon" title="Скопировать ссылку" data-url="{{ sub.subscription_url }}" onclick="copyToClipboard(this.dataset.url)">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                  </svg>
-                </button>
-              {% else %}
-                —
-              {% endif %}
-            </td>
-            <td>
-              <div class="table-actions">
-                <button type="button" class="btn btn-secondary btn-sm" title="+30 дней" onclick="adminExtendSub({{ sub.id }}, 30)">
-                  +30д
-                </button>
-                <button type="button" class="btn btn-secondary btn-sm" title="Сбросить трафик" onclick="adminResetTraffic({{ sub.id }})">
-                  Сброс
-                </button>
-                {% if sub.status == 'active' %}
-                <button type="button" class="btn btn-secondary btn-sm" title="Отключить" onclick="adminToggleSub({{ sub.id }}, false)">
-                  Выкл
-                </button>
-                {% else %}
-                <button type="button" class="btn btn-primary btn-sm" title="Включить" onclick="adminToggleSub({{ sub.id }}, true)">
-                  Вкл
-                </button>
-                {% endif %}
-                <button type="button" class="btn btn-icon" style="color:#ff6b6b;" title="Удалить" onclick="adminDeleteSub({{ sub.id }})">
-                  ✕
-                </button>
-              </div>
-            </td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="7" style="text-align: center; padding: 32px; color: var(--text-muted);">
-              Подписок пока нет. Нажмите «Выдать подписку», чтобы создать первую.
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- ── TAB 2: USERS ──────────────────────────────────────────────── -->
-  <div id="tab-users" class="tab-pane">
-    <div class="table-responsive">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Telegram ID</th>
-            <th>Username</th>
-            <th>Имя</th>
-            <th>Реферальный код</th>
-            <th>Дата регистрации</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for u in users %}
-          <tr>
-            <td>#{{ u.id }}</td>
-            <td style="font-family: var(--font-mono);">{{ u.telegram_id }}</td>
-            <td>{{ '@' + u.username if u.username else '—' }}</td>
-            <td>{{ u.first_name or '—' }}</td>
-            <td style="font-family: var(--font-mono);">{{ u.referral_code or '—' }}</td>
-            <td>{{ u.created_at.strftime('%d.%m.%Y %H:%M') if u.created_at else '—' }}</td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="6" style="text-align: center; padding: 32px; color: var(--text-muted);">
-              Пользователей пока нет
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- ── TAB 3: PROMO CODES ────────────────────────────────────────── -->
-  <div id="tab-promos" class="tab-pane">
-    <div style="display: flex; justify-content: flex-end; margin-bottom: 16px;">
-      <button type="button" class="btn btn-primary btn-sm" onclick="openModal('promoModal')">
-        + Создать промокод
-      </button>
-    </div>
-
-    <div class="table-responsive">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Код</th>
-            <th>Награда</th>
-            <th>Использований</th>
-            <th>Лимит</th>
-            <th>Статус</th>
-            <th>Описание</th>
-            <th>Действия</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for promo in promo_codes %}
-          <tr>
-            <td style="font-weight: 700; font-family: var(--font-mono); color: #fff;">
-              {{ promo.code }}
-            </td>
-            <td>
-              {% if promo.reward_type == 'days' %}
-                +{{ promo.reward_days }} дней
-              {% else %}
-                Тариф {{ promo.reward_plan_key }}
-              {% endif %}
-            </td>
-            <td>{{ promo.used_count }}</td>
-            <td>{{ promo.max_uses }}</td>
-            <td>
-              {% if promo.is_active %}
-                <span class="badge badge-white">Активен</span>
-              {% else %}
-                <span class="badge badge-outline">Неактивен</span>
-              {% endif %}
-            </td>
-            <td style="color: var(--text-muted);">{{ promo.description or '—' }}</td>
-            <td>
-              <button type="button" class="btn btn-icon" style="color: #ff6b6b;" data-code="{{ promo.code }}" onclick="adminDeletePromo(this.dataset.code)">
-                ✕
-              </button>
-            </td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="7" style="text-align: center; padding: 32px; color: var(--text-muted);">
-              Промокодов пока нет
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- ── TAB 4: PAYMENTS ───────────────────────────────────────────── -->
-  <div id="tab-payments" class="tab-pane">
-    <div class="table-responsive">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Telegram ID</th>
-            <th>Тариф</th>
-            <th>Метод</th>
-            <th>Сумма</th>
-            <th>Статус</th>
-            <th>Дата</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for p in payments %}
-          <tr>
-            <td>#{{ p.id }}</td>
-            <td style="font-family: var(--font-mono);">{{ p.telegram_id }}</td>
-            <td>{{ p.plan_key }}</td>
-            <td><span class="badge badge-outline">{{ p.method }}</span></td>
-            <td style="font-weight: 700; font-family: var(--font-mono);">
-              {{ p.amount }} {{ p.currency }}
-            </td>
-            <td>
-              {% if p.status == 'paid' %}
-                <span class="badge badge-white">Оплачен</span>
-              {% elif p.status == 'pending' %}
-                <span class="badge badge-outline">Ожидание</span>
-              {% else %}
-                <span class="badge badge-outline">{{ p.status }}</span>
-              {% endif %}
-            </td>
-            <td>{{ p.created_at.strftime('%d.%m.%Y %H:%M') if p.created_at else '—' }}</td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="7" style="text-align: center; padding: 32px; color: var(--text-muted);">
-              Платежей пока не зафиксировано
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- ── TAB 5: SERVER REQUESTS ────────────────────────────────────── -->
-  <div id="tab-requests" class="tab-pane">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-      <div>
-        <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 4px;">Заявки на аренду персональных серверов</h3>
-        <p style="color: var(--text-secondary); font-size: 0.88rem;">Клиенты, желающие получить личный VPN сервер от 399 ₽ / мес</p>
-      </div>
-      <input 
-        type="text" 
-        id="reqSearchInput" 
-        class="input-field" 
-        placeholder="Поиск по контакту, стране..." 
-        style="max-width: 320px;"
-        onkeyup="filterTable('reqSearchInput', 'requestsTable')"
-      >
-    </div>
-
-    <div class="table-responsive">
-      <table class="table" id="requestsTable">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Контакт клиента</th>
-            <th>Локация / Страна</th>
-            <th>Цель использования</th>
-            <th>Комментарий</th>
-            <th>Дата заявки</th>
-            <th>Действие</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% if server_requests %}
-            {% for r in server_requests %}
-              <tr>
-                <td>#{{ r.id }}</td>
-                <td>
-                  <b>{{ r.contact }}</b>
-                  {% if r.contact.startswith('@') %}
-                    <a href="https://t.me/{{ r.contact.lstrip('@') | urlencode }}" target="_blank" rel="noopener noreferrer" style="margin-left: 6px; color: #fff; text-decoration: underline; font-size: 0.8rem;">Открыть в TG</a>
-                  {% endif %}
-                </td>
-                <td>{{ r.country or "—" }}</td>
-                <td>{{ r.purpose or "—" }}</td>
-                <td style="max-width: 250px; font-size: 0.85rem; color: var(--text-secondary);">
-                  {{ r.comment or "—" }}
-                </td>
-                <td style="font-size: 0.82rem; color: var(--text-muted);">
-                  {{ r.created_at.strftime('%d.%m.%Y %H:%M') if r.created_at else '—' }}
-                </td>
-                <td>
-                  {% if r.contact.startswith('@') %}
-                    <a href="https://t.me/{{ r.contact.lstrip('@') | urlencode }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-                      Связаться
-                    </a>
-                  {% else %}
-                    <span class="badge badge-outline">Новая</span>
-                  {% endif %}
-                </td>
-              </tr>
-            {% endfor %}
-          {% else %}
-            <tr>
-              <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 36px;">
-                Заявок на персональные серверы пока нет.
-              </td>
-            </tr>
-          {% endif %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-</div>
-
-<!-- ── MODAL: ISSUE SUBSCRIPTION ──────────────────────────────────── -->
-<div id="issueModal" class="modal-backdrop">
-  <div class="modal">
-    <div class="modal-header">
-      <h3 class="modal-title">Выдать подписку</h3>
-      <button type="button" class="modal-close" onclick="closeModal('issueModal')">✕</button>
-    </div>
-
-    <form id="issueSubForm" onsubmit="adminIssueSubscription(event)">
-      <div class="form-group">
-        <label class="form-label">Telegram ID пользователя (опционально):</label>
-        <input type="number" name="telegram_id" class="input-field" style="width: 100%;" placeholder="123456789">
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Тарифный план:</label>
-        <select name="plan_key" class="form-select">
-          <option value="1month">1 месяц (30 дней, 500 GB)</option>
-          <option value="3months">3 месяца (90 дней, 500 GB/мес)</option>
-          <option value="6months">6 месяцев (180 дней, 500 GB/мес)</option>
-          <option value="12months">12 месяцев (365 дней, 500 GB/мес)</option>
-          <option value="custom">Кастомный срок</option>
-        </select>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Количество дней (если кастомный):</label>
-        <input type="number" name="days" class="input-field" style="width: 100%;" placeholder="30">
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Лимит трафика (GB):</label>
-        <input type="number" name="traffic_gb" class="input-field" style="width: 100%;" value="500">
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Заметка / Примечание:</label>
-        <input type="text" name="note" class="input-field" style="width: 100%;" placeholder="Выдано вручную">
-      </div>
-
-      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px;">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('issueModal')">Отмена</button>
-        <button type="submit" class="btn btn-primary btn-sm">Создать и выдать</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- ── MODAL: CREATE PROMO CODE ──────────────────────────────────── -->
-<div id="promoModal" class="modal-backdrop">
-  <div class="modal">
-    <div class="modal-header">
-      <h3 class="modal-title">Создать промокод</h3>
-      <button type="button" class="modal-close" onclick="closeModal('promoModal')">✕</button>
-    </div>
-
-    <form id="createPromoForm" onsubmit="adminCreatePromo(event)">
-      <div class="form-group">
-        <label class="form-label">Код промокода:</label>
-        <input type="text" name="code" class="input-field" style="width: 100%; text-transform: uppercase;" placeholder="START2026" required>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Тип награды:</label>
-        <select name="reward_type" class="form-select">
-          <option value="days">Дни подписки</option>
-          <option value="plan">Тариф целиком</option>
-        </select>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Количество дней:</label>
-        <input type="number" name="reward_days" class="input-field" style="width: 100%;" value="30">
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Максимум активаций:</label>
-        <input type="number" name="max_uses" class="input-field" style="width: 100%;" value="10">
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Описание:</label>
-        <input type="text" name="description" class="input-field" style="width: 100%;" placeholder="Акция для первых клиентов">
-      </div>
-
-      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px;">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('promoModal')">Отмена</button>
-        <button type="submit" class="btn btn-primary btn-sm">Создать</button>
-      </div>
-    </form>
-  </div>
-</div>
+{% block title %}Управление — VelTon VPN{% endblock %}
+{% block head %}
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=1">
+<script defer src="/static/js/admin.js?v=1.0-peak1"></script>
 {% endblock %}
+{% block page %}dashboard{% endblock %}
+{% block header %}
+<header class="wrap site-head">
+  {{ brand() }}
+  <div class="row"><span>{{ admin_user }}</span><a class="btn ghost" href="/admin-panel/logout">Выйти {{ icon('out') }}</a></div>
+</header>
+{% endblock %}
+{% block footer %}{% endblock %}
+{% macro date(value) %}{{ value.strftime('%d.%m.%Y %H:%M') if value else '—' }}{% endmacro %}
+{% macro period(field) %}
+<label>Тариф<select name="{{ field }}">
+  {% for key, plan in plans.items() %}<option value="{{ key }}">{{ plan.name }} · {{ plan.days }} дн.</option>{% endfor %}
+</select></label>
+{% endmacro %}
+{% macro close() %}<button class="close" data-close aria-label="Закрыть">{{ icon('close') }}</button>{% endmacro %}
+{% set sections = [('subs','Подписки'),('users','Пользователи'),('payments','Платежи'),('codes','Промокоды'),('requests','Заявки'),('sales','Продажи')] %}
+{% block content %}
+<main class="wrap">
+  <div class="row heading">
+    <h1>Панель управления<span>.</span></h1>
+    <div class="row">
+      <span class="badge {{ 'good' if marzban_online }}">Marzban {{ marzban_stats.get('version','') }} · {{ 'онлайн' if marzban_online else 'недоступен' }}</span>
+      <button class="btn primary" data-open="issue">{{ icon('plus') }} Выдать подписку</button>
+    </div>
+  </div>
+  <div class="overview">
+    {% for label, amount in [('Активные подписки',active_subs),('Пользователи',total_users),('Успешные платежи',completed_payments),('Всего платежей',total_payments)] %}
+    <div class="panel"><div>{{ label }}</div><strong>{{ amount }}</strong></div>
+    {% endfor %}
+  </div>
+  <nav class="tabs" aria-label="Разделы панели">
+    {% for id, title in sections %}<button data-section="{{ id }}" aria-controls="{{ id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ title }}</button>{% endfor %}
+  </nav>
+  <div class="panel records">
+    <div class="row tools">
+      <input type="search" aria-label="Фильтр по таблице" placeholder="Поиск по таблице">
+      <button class="btn ghost" data-open="lookup" data-for="subs">{{ icon('search') }} Найти в Marzban</button>
+      <button class="btn" data-open="promo" data-for="codes" hidden>{{ icon('plus') }} Создать промокод</button>
+      <button class="btn ghost" id="load-requests" data-for="requests" hidden>{{ icon('refresh') }} Загрузить все заявки</button>
+    </div>
+    <section id="subs">
+      <p>Последние 500 подписок · время UTC</p>
+      <table>
+        <thead><tr><th>Подписка</th><th>Telegram ID</th><th>Тариф</th><th>Лимит</th><th>До</th><th>Статус</th><th>Действия</th></tr></thead>
+        <tbody>
+        {% for s in subscriptions %}
+        <tr>
+          <td>#{{ s.id }} · {{ s.marzban_username }}{% if s.subscription_url %}<button class="link" data-copy="{{ s.subscription_url }}" aria-label="Копировать ссылку">{{ icon('copy') }}</button>{% endif %}</td>
+          <td>{{ s.telegram_id }}</td><td>{{ plans.get(s.plan_key,{}).get('name',s.plan_key) }}</td>
+          <td>{{ ((s.traffic_limit_bytes / 1073741824)|round(1)) ~ ' GB' if s.traffic_limit_bytes else '∞' }}</td>
+          <td>{{ date(s.expires_at) if s.expires_at else 'Бессрочно' }}</td>
+          <td><span class="badge {{ 'good' if s.status == 'active' }}">{{ s.status }}</span></td>
+          <td><button class="link" data-sub="{{ s.id }}" data-name="{{ s.marzban_username }}" data-status="{{ s.status }}">Управлять</button></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section id="users" hidden>
+      <p>Последние 500 пользователей</p>
+      <table>
+        <thead><tr><th>Telegram ID</th><th>Имя</th><th>Аккаунт</th><th>Бонусы</th><th>Пригласил</th><th>Регистрация</th></tr></thead>
+        <tbody>
+        {% for u in users %}
+        <tr><td>{{ u.telegram_id }}</td><td>{{ u.first_name or '' }} {{ u.last_name or '' }}</td>
+          <td>{{ '@' ~ u.username if u.username else '—' }} {{ '· заблокирован' if u.is_blocked }} {{ '· партнёр' if u.is_advertiser }}</td>
+          <td>{{ u.bonus_balance }} ₽</td><td>{{ u.referred_by or '—' }}</td><td>{{ date(u.created_at) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section id="payments" hidden>
+      <p>Последние 50 платежей</p>
+      <table>
+        <thead><tr><th>Номер</th><th>Telegram ID</th><th>Тариф</th><th>Сумма</th><th>Бонусы</th><th>Метод</th><th>Статус</th><th>Создан</th></tr></thead>
+        <tbody>
+        {% for p in payments %}
+        <tr><td>#{{ p.id }}</td><td>{{ p.telegram_id }}</td><td>{{ plans.get(p.plan_key,{}).get('name',p.plan_key) }}</td>
+          <td>{{ p.amount }} {{ p.currency }}</td><td>{{ p.bonus_spent }}</td><td>{{ p.method }}</td>
+          <td><span class="badge {{ 'good' if p.status == 'paid' }}">{{ p.status }}</span></td><td>{{ date(p.created_at) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section id="codes" hidden>
+      <table>
+        <thead><tr><th>Код</th><th>Награда</th><th>Активации</th><th>Статус</th><th>Описание</th><th>Действия</th></tr></thead>
+        <tbody>
+        {% for p in promo_codes %}
+        <tr><td>{{ p.code }}</td><td>{{ plans.get(p.reward_plan_key,{}).get('name',p.reward_plan_key) if p.reward_type == 'plan' else p.reward_days ~ ' дн.' }} · {{ p.reward_traffic_gb }} GB</td>
+          <td>{{ p.used_count }} / {{ p.max_uses }}</td><td>{{ 'Активен' if p.is_active else 'Отключён' }}</td>
+          <td>{{ p.description or '—' }}</td><td><button class="link" data-delete-code="{{ p.code }}">Удалить</button></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section id="requests" hidden>
+      <p>Персональный сервер от 399 ₽ / мес · <span id="request-count">последние 50 заявок</span></p>
+      <table>
+        <thead><tr><th>Номер</th><th>Контакт</th><th>Страна</th><th>Цель</th><th>Комментарий</th><th>Статус</th><th>Создана</th></tr></thead>
+        <tbody>
+        {% for r in server_requests %}
+        <tr><td>{{ r.id }}</td><td>{{ r.contact }}</td><td>{{ r.country or '—' }}</td><td>{{ r.purpose or '—' }}</td>
+          <td>{{ r.comment or '—' }}</td><td>{{ r.status }}</td><td>{{ date(r.created_at) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section id="sales" hidden>
+      <h3>Продажи за 30 дней</h3>
+      <p>За всё время · покупателей {{ sales.buyers }}, повторных покупателей {{ sales.repeat }}</p>
+      <table>
+        <thead><tr><th>Валюта</th><th>Платежи</th><th>Выручка</th><th>Комиссии</th><th>Чистыми</th><th>Средний чек</th></tr></thead>
+        <tbody>
+        {% for currency, totals in sales.currencies.items() %}
+        <tr><td>{{ currency }}</td><td>{{ totals.count }}</td>
+          {% for field in ['gross','fees','net','average'] %}<td>{{ '%.2f'|format(totals[field]) }}</td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <p id="empty" hidden>Нет записей</p>
+  </div>
+</main>
 
-{% block extra_scripts %}
-<script src="/static/js/admin.js?v=1.0" defer></script>
+<dialog id="issue">
+  {{ close() }}<h2>Выдать подписку</h2>
+  <form class="stack" data-endpoint="issue-subscription">
+    <label>Telegram ID<input type="number" name="telegram_id" placeholder="Автоматически" min="1"></label>
+    {{ period('plan_key') }}
+    <label>Свой срок в днях<input type="number" name="days" min="1" placeholder="По тарифу"></label>
+    <label hidden>Общий трафик, GB<input type="number" name="traffic_gb" min="1" value="{{ settings.default_traffic_limit_gb }}" disabled required></label>
+    <label>Примечание<input name="note" maxlength="255"></label>
+    <button class="btn primary">Выдать</button>
+  </form>
+  <div class="stack" id="created" hidden>
+    <p class="notice"></p><input readonly aria-label="Новая ссылка"><button class="btn" data-copy>Скопировать ссылку</button>
+    <button class="btn ghost" data-close>Готово</button>
+  </div>
+  <p role="alert"></p>
+</dialog>
+<dialog id="manage">
+  {{ close() }}<h2>Подписка <span></span></h2>
+  <p id="sub-name"></p>
+  <form class="stack" data-endpoint="extend-subscription">
+    <label>Продлить на число дней<input type="number" required min="1" name="days" value="30"></label>
+    <button class="btn">Продлить</button>
+  </form>
+  <div class="stack">
+    <button class="btn ghost" data-operation="reset">Сбросить трафик</button>
+    <button class="btn ghost" data-operation="toggle"></button>
+    <button class="btn primary" data-operation="delete">Удалить подписку</button>
+  </div>
+  <p role="alert"></p>
+</dialog>
+<dialog id="promo">
+  {{ close() }}<h2>Новый промокод</h2>
+  <form class="stack" data-endpoint="promo/create">
+    <label>Код<input name="code" maxlength="50" pattern="[A-Za-z0-9_\-]+" title="Латинские буквы, цифры, дефис или подчёркивание" required></label>
+    <label>Тип награды<select name="reward_type"><option value="days">Дни</option><option value="plan">Тариф</option></select></label>
+    {{ period('reward_plan_key') }}
+    <label>Дни<input name="reward_days" type="number" min="1" value="30" required></label>
+    <label>Трафик, GB<input name="reward_traffic_gb" type="number" min="1" value="500" required></label>
+    <label>Лимит активаций<input name="max_uses" type="number" min="1" value="10" required></label>
+    <label>Описание<input name="description" maxlength="255"></label>
+    <button class="btn primary">Создать</button>
+  </form>
+  <p role="alert"></p>
+</dialog>
+<dialog id="lookup">
+  {{ close() }}<h2>Поиск подписки</h2>
+  <form class="stack">
+    <label>Ключ, ссылка или имя пользователя<input name="q" required autocomplete="off"></label>
+    <button class="btn">Найти</button>
+  </form>
+  <div class="stack" id="found" hidden>
+    <p></p><button class="btn ghost" data-copy>Скопировать ссылку</button>
+  </div>
+  <p role="alert"></p>
+</dialog>
 {% endblock %}

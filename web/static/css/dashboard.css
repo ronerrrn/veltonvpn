@@ -1,0 +1,47 @@
+.dashboard { --width: min(94%, 1500px); --radius: 20px; padding-bottom: 60px }
+.dashboard .site-head { height: 84px; border-bottom: 1px solid var(--line) }
+.dashboard .btn { font-size: 15px; min-height: 44px; padding-inline: 18px }
+.dashboard .heading { margin: 40px 0 24px; justify-content: space-between }
+.heading h1 { font-size: clamp(30px, 3.2vw, 52px) }
+.overview { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px }
+.overview > div { color: var(--muted); font-size: 15px; padding: 24px }
+.overview strong { display: block; color: var(--ink); margin-top: 18px; font-size: clamp(32px,3vw,52px) }
+.overview > div:first-child {
+  background: linear-gradient(110deg,#141e39 3%,#11234491 68%,transparent), url(/static/peak/planet.webp) center / cover;
+  color: var(--ink);
+}
+.tabs { display: flex; flex-wrap: wrap; margin-block: 36px 20px; gap: 4px }
+.tabs button { border-radius: 40px; padding: 10px 18px; font-weight: 500; letter-spacing: -.025em }
+.tabs button:hover { background: var(--paper) }
+.tabs [aria-pressed=true], .tabs [aria-pressed=true]:hover { color: white; background: var(--ink) }
+.records { padding: clamp(16px,2vw,34px); font-size: 14px }
+.tools { justify-content: space-between; margin-bottom: 22px }
+.tools input { max-width: 420px }
+.records p { margin: 16px 0; color: var(--muted) }
+.records table { width: 100%; text-align: left; border-collapse: collapse }
+.records th, .records td { padding: 15px 10px; max-width: 240px; border-bottom: 1px solid var(--line) }
+.records th { color: var(--muted); font-size: 13px; font-weight: 500; background: #131e32 }
+.records tbody tr:hover { background: #11192d }
+.records .link { font-weight: 550; padding: 6px }
+.dashboard dialog .stack, .dashboard [role=alert] { margin-top: 20px }
+.dashboard #manage .stack + .stack { padding-top: 20px; border-top: 1px solid var(--line) }
+@media (max-width: 940px) {
+  .overview { grid-template-columns: 1fr 1fr; gap: 10px }
+  .overview > div { padding: 18px; font-size: 13px }
+  .records thead { display: none }
+  .records table, .records tbody, .records tr { display: block }
+  .records tr { border-top: 1px solid var(--line); padding-block: 14px }
+  .records td { max-width: none; display: flex; align-items: center; padding: 5px 0; gap: 12px; border: 0 }
+  .records td::before { content: attr(data-title); flex: 0 0 34%; color: var(--muted) }
+  .tabs { gap: 4px; margin-block: 20px }
+  .tabs button { font-size: 14px; padding: 9px 11px }
+}
+@media (max-width: 540px) {
+  .dashboard .site-head .row span { display: none }
+  .dashboard .heading { margin-top: 26px }
+  .overview > div { padding: 16px 12px }
+  .overview strong { margin-top: 10px }
+  .overview > div div { min-height: 40px }
+  .dashboard .site-head { height: 70px }
+  .dashboard .panel { border-radius: 16px }
+}

@@ -1,94 +1,15 @@
 {% extends "base.html" %}
-
-{% block title %}Подписка VelTon — {{ token }}{% endblock %}
-
-{% block content %}
-<div class="container sub-page-wrap">
-  <div class="sub-box scroll-reveal is-revealed" style="max-width: 680px; margin: 0 auto;">
-    <div class="sub-header">
-      <div>
-        <span class="badge badge-outline" style="margin-bottom: 10px;">Конфигурация VelTon</span>
-        <h1 style="font-size: 1.55rem; font-weight: 800; font-family: var(--font-sans);">
-          {{ token }}
-        </h1>
-      </div>
-
-      <div>
-        {% if status == 'active' %}
-          <span class="badge badge-white">Активна</span>
-        {% else %}
-          <span class="badge badge-outline">{{ status }}</span>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Traffic Bar -->
-    <div class="progress-bar-wrap">
-      <div class="progress-labels">
-        <span>Трафик</span>
-        <span><b>{{ used_traffic_str }}</b> / {{ data_limit_str }} ({{ traffic_percent }}%)</span>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill" style="width: {{ traffic_percent }}%;"></div>
-      </div>
-    </div>
-
-    <div class="sub-metrics-grid">
-      <div class="sub-metric-tile scroll-reveal stagger-1">
-        <div class="sub-metric-label">Осталось времени</div>
-        <div class="sub-metric-val">{{ days_left }} дн.</div>
-      </div>
-
-      <div class="sub-metric-tile scroll-reveal stagger-2">
-        <div class="sub-metric-label">Действует до</div>
-        <div class="sub-metric-val text">{{ expires_at }}</div>
-      </div>
-    </div>
-
-    <!-- Copy URL -->
-    <div style="margin: 20px 0;">
-      <label class="form-label">Ссылка на подписку для клиента:</label>
-      <div class="copy-input-group">
-        <input type="text" class="copy-input" value="{{ sub_url }}" readonly>
-        <button type="button" class="btn btn-primary btn-sm" data-url="{{ sub_url }}" onclick="copyToClipboard(this.dataset.url)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          Скопировать
-        </button>
-      </div>
-    </div>
-
-    <!-- QR Code -->
-    <div class="sub-qr-section">
-      <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
-        Сканируйте для добавления серверов в Happ или Incy:
-      </div>
-      <div class="qr-box">
-        <div id="subQrcode"></div>
-      </div>
-    </div>
-
-    <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px;">
-      <a href="/#platforms" class="btn btn-secondary btn-sm">Инструкция по настройке</a>
-      {% if support_url %}
-      <a href="{{ support_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Поддержка в Telegram</a>
-      {% endif %}
-    </div>
-  </div>
-</div>
+{% block title %}Подписка — VelTon VPN{% endblock %}
+{% block head %}
+<meta name="robots" content="noindex,nofollow">
+<script defer src="/static/js/qrcode.min.js?v=1.2"></script>
+<script defer src="/static/js/qr.js?v=1"></script>
 {% endblock %}
-
-{% block extra_scripts %}
-<script src="/static/js/qrcode.min.js?v=1.2" defer></script>
-<script>
-  document.addEventListener('DOMContentLoaded', function() {
-    new QRCode("subQrcode", {
-      text: {{ sub_url | tojson }},
-      width: 180,
-      height: 180
-    });
-  });
-</script>
+{% block content %}
+<main class="center-stage">
+  <div class="stack sub-stage">
+    <h1>Ваша подписка<span>.</span></h1>
+    {% include "subscription_card.html" %}
+  </div>
+</main>
 {% endblock %}

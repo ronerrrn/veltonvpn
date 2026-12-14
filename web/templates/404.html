@@ -1,18 +1,13 @@
 {% extends "base.html" %}
-
-{% block title %}404 — Страница не найдена{% endblock %}
-
+{% block title %}Страница не найдена — VelTon VPN{% endblock %}
 {% block content %}
-<div class="status-page-wrap status-enter">
-  <span class="badge badge-outline">Ошибка маршрута</span>
-  <div class="status-code-display">404</div>
-  <h1 class="sub-page-title" style="font-size: 1.65rem;">Страница не найдена</h1>
-  <p style="color: var(--text-secondary); max-width: 440px; margin: 0 auto 32px; line-height: 1.6;">
-    Запрашиваемый адрес или ключ подписки не существует, либо был перемещён.
-  </p>
-  <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;">
-    <a href="/" class="btn btn-primary">На главную</a>
-    <a href="/subscription" class="btn btn-secondary">Проверить подписку</a>
-  </div>
-</div>
+<main class="center-stage">
+  <section class="panel stack result">
+    <strong class="error-code">404</strong>
+    <h1>Страница не найдена<span>.</span></h1>
+    <p class="muted">Проверьте адрес. Если вы ищете подписку, откройте последнюю ссылку из Telegram.</p>
+    <a class="btn primary" href="/">Вернуться на главную {{ icon('arrow') }}</a>
+    <a href="/subscription">Проверить подписку</a>
+  </section>
+</main>
 {% endblock %}

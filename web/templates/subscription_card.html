@@ -1,0 +1,34 @@
+{% set plan_names = {'1month':'1 месяц','3months':'3 месяца','6months':'6 месяцев','12months':'12 месяцев'} %}
+{% set labels = {'active':'Активна','expired':'Истекла','disabled':'Отключена','limited':'Трафик исчерпан','on_hold':'Приостановлена','revoked':'Отозвана','unknown':'Статус неизвестен'} %}
+<section class="panel stack">
+  <div class="row sub-links">
+    <h3>{{ sub.marzban_username }}</h3>
+    <span class="badge {{ 'good' if status == 'active' }}">{{ labels.get(status, status) }}</span>
+  </div>
+  <div class="facts">
+    <div><small>Тариф</small>{{ plan_names.get(sub.plan_key,sub.plan_key) }}</div>
+    <div><small>Срок действия (UTC)</small>{{ expires_at }}</div>
+    {% if days_left is not none and expires_at != 'Бессрочно' %}<div><small>Полных дней осталось</small>{{ days_left }}</div>{% endif %}
+  </div>
+  <div class="row sub-links"><span>Трафик</span><strong>{{ used_traffic_str }} / {{ data_limit_str }}</strong></div>
+  <progress aria-label="Расход трафика" max="100" value="{{ traffic_percent }}"></progress>
+  {% if sub_url %}
+  <div class="access">
+    <div class="stack">
+      <label>Ссылка для подключения<input readonly value="{{ sub_url }}" spellcheck="false"></label>
+      <small>Никому не передавайте ссылку и QR-код. Они дают доступ к вашей подписке.</small>
+      <button class="btn" data-copy="{{ sub_url }}">{{ icon('copy') }} Скопировать ссылку</button>
+    </div>
+    <div id="qr" role="img" aria-label="QR-код для подключения" data-url="{{ sub_url }}"></div>
+  </div>
+  {% endif %}
+  <div class="actions">
+    <a class="btn primary" href="{{ bot }}">{{ icon('telegram') }} Продлить подписку</a>
+    <a class="btn ghost" href="{{ support }}">Поддержка</a>
+  </div>
+  <details>
+    <summary>Как подключиться? {{ icon('plus') }}</summary>
+    <p>Установите Happ или Incy. Нажмите «+», добавьте ссылку из буфера обмена или отсканируйте QR-код и включите VPN.</p>
+    {{ clients() }}
+  </details>
+</section>

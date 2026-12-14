@@ -1,0 +1,182 @@
+/* A pinned camera moves from the Earth limb into the network. */
+.landing .site-head { position: absolute; inset: 0 0 auto; width: 90%; height: clamp(80px,11svh,116px) }
+.landing .brand { color: white; font-weight: 620; font-size: clamp(21px,1.7vw,34px) }
+.landing .account { background: #eaf3ff10; color: white; border: 1px solid #dfeeff5e; backdrop-filter: blur(14px) }
+.landing .account:hover { background: white; color: #080f26 }
+@media(min-width:1001px) {
+  .landing #navigation {
+    gap: clamp(18px,2.1vw,48px); border: 1px solid #dfeeff21; border-radius: 50px;
+    background: #d3ebff0a; padding: 14px 28px; backdrop-filter: blur(12px); font-weight: 450;
+  }
+}
+.journey { position: relative; --frame: max(580px,100svh); height: var(--frame) }
+.journey:is(.live,.loading) { height: calc(var(--frame) + 225svh) }
+.viewport {
+  height: var(--frame); position: sticky; top: 0; overflow: hidden; isolation: isolate;
+  background: #020512; --s: min(16.8vw, 32svh); --horizon: 42%;
+}
+#network { position: absolute; top: min(calc(100% - 1px), 102svh) }
+.cosmos, .poster, #earth, #paths, .shade { position: absolute; pointer-events: none; inset: 0; width: 100%; height: 100% }
+.cosmos {
+  background:
+    radial-gradient(ellipse 52% 32% at 50% 46%, #78b9ff 0%, #2261dacc 30%, #14338a85 55%, transparent 100%),
+    radial-gradient(ellipse 88% 57% at 48% 47%, #1245b5, #0b2150 49%, #030816 90%, #01030c);
+  opacity: var(--sky,1);
+}
+.wordmark {
+  position: absolute; top: calc(var(--horizon) - .785 * var(--s)); left: 0; right: 0; text-align: center;
+  font-size: var(--s); font-weight: 560; line-height: 1; letter-spacing: normal; padding-right: .07em;
+  white-space: nowrap; user-select: none;
+}
+.wordmark span {
+  display: inline-block; color: transparent; margin-right: -.052em;
+  background: linear-gradient(175deg, white 24%, #edf7ff 55%, #a9cbff 83%,#7db1fd);
+  background-clip: text; -webkit-background-clip: text;
+  animation: type-in 1.15s var(--ease) backwards;
+  animation-delay: calc(.045s * var(--i));
+}
+.wordmark span:first-child, .wordmark span:nth-child(4) { margin-right: -.115em }
+.wordmark span:nth-child(6) { margin-right: -.085em }
+@keyframes type-in { from { opacity: 0; transform: translateY(55%) rotate(5deg); filter: blur(12px) } }
+.poster { background: url(/static/peak/planet.webp) center top / 100% 100% no-repeat }
+.live .poster { display: none }
+#earth, #paths { opacity: 0 }
+.live #earth, .live #paths { opacity: 1 }
+.shade {
+  background: radial-gradient(ellipse 42% 34% at 12% 92%,#010615ab,transparent),linear-gradient(transparent 60%,#02091c44 73%,#010513e6 98%);
+  opacity: var(--foot,1);
+}
+.hero-foot {
+  position: absolute; bottom: 7%; left: 5%; right: 5%; display: grid; align-items: end;
+  grid-template-columns: 1fr auto 1fr; gap: 20px; opacity: var(--foot,1); transform: translateY(var(--exit,0px));
+}
+.pitch { max-width: 470px }
+.pitch h2 { font-size: clamp(30px, 2.85vw, 66px); font-weight: 550; margin-bottom: 12px; letter-spacing: -.045em }
+.pitch p { max-width: 33ch; color: #d1dff6; font-size: clamp(16px,1.29vw,25px); letter-spacing: -.02em; text-wrap: balance }
+.connect-now { justify-self: end; color: #020f26; background: #96f4ff; font-size: clamp(17px,1.3vw,24px); min-height: 3.55em; padding: 0 1.7em; box-shadow: 0 0 48px #3999ff44, inset 0 1px 5px white }
+.connect-now:hover { background: white; box-shadow: 0 0 52px #4cdfff88 }
+.descend { border: 1px solid #cce4ff77; border-radius: 50%; width: 52px; height: 52px; display: grid; place-items: center; background: #cdeaff0b; overflow: hidden }
+.descend .icon { animation: nudge 2.4s ease-in-out infinite }
+.descend:hover { background: white; color: #050817 }
+@keyframes nudge { 35% { transform: translateY(5px) } 60% { transform: translateY(-2px) } }
+.node-label {
+  position: absolute; display: flex; align-items: center; gap: 8px; padding: 9px 16px;
+  font-size: clamp(13px,1vw,17px); font-weight: 500; border-radius: 999px;
+  backdrop-filter: blur(14px); background: linear-gradient(105deg,#254b77a3,#061331a8);
+  box-shadow: inset 0 1px #fff3, 0 5px 25px #02113366; border: 1px solid #badbff52; pointer-events: none;
+  top: 0; left: 0; opacity: 0; white-space: nowrap;
+}
+.node-label .icon { color: #9af4ff }
+.chapter {
+  position: absolute; top: 50%; transform: translateY(-50%); left: 6%; opacity: 0; pointer-events: none;
+  max-width: min(42%, 740px); text-shadow: 0 2px 14px #0006;
+}
+.chapter h2 { font-size: min(10vw,18vh); font-weight: 500; letter-spacing: -.075em; margin: .15em 0 }
+.chapter p:not(.eyebrow) { font-size: clamp(17px,1.45vw,26px); max-width: 31ch; color: #d9e8ff; text-wrap: balance }
+.flight-progress { opacity: 0; position: absolute; bottom: 5%; left: 6%; width: 88%; height: 1px; background: #b7d6fd38 }
+.flight-progress i { display: block; height: 100%; background: var(--accent); transform-origin: left; box-shadow: 0 0 9px #35bbfa }
+.landing .metrics { width: 92% }
+.section { position: relative }
+.plan { isolation: isolate; overflow: hidden; position: relative }
+.plan::before {
+  content: ''; pointer-events: none; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(300px circle at var(--x) var(--y), #64cdff33, transparent);
+  transition: opacity .3s; opacity: 0;
+}
+.plan:hover::before { opacity: 1 }
+.plan:hover { border-color: #9bedff99 }
+@media (max-aspect-ratio: 1/1) {
+  .viewport { --horizon: 36% }
+  .pitch h2 { font-size: 4.1vw }
+  .hero-foot { gap: 10px }
+  .live .chapter { max-width: 88%; top: 72% }
+  .live .chapter h2 { font-size: 13vw }
+  .poster { background-size: auto 85%; background-position: center 0 }
+}
+@media (max-width:760px) {
+  .landing .site-head { height: 72px }
+  .landing .brand { font-size: 18px }
+  .landing .account { font-size: 12px }
+  .hero-foot { display: flex; flex-direction: column; align-items: center; text-align: center; bottom: 5%; gap: 22px }
+  .pitch h2 { font-size: clamp(27px,7vw,38px); margin-bottom: 8px }
+  .pitch p { font-size: 15px; margin: auto }
+  .descend { display: none }
+  .connect-now { min-height: 54px; font-size: 16px }
+  .node-label { font-size: 11px; padding: 7px 10px; gap: 5px }
+  .shade { background: linear-gradient(transparent 49%,#01051344 60%,#010513f0 92%) }
+  .chapter .eyebrow { font-size: 11px; margin: 0 }
+  .chapter p:not(.eyebrow) { font-size: 16px }
+}
+@media (max-width:600px) and (orientation:portrait) {
+  .viewport { --horizon: 38%; --s: 18vw }
+  .wordmark { top: calc(26% - .5 * var(--s)) }
+  .poster { background-size: auto 76%; background-position: center 26% }
+}
+@media (max-height:580px) and (orientation:landscape) {
+  .viewport { --s: min(17vw,160px) }
+  .hero-foot { flex-direction: row; justify-content: space-between; text-align: left }
+  .pitch p { margin: 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey:is(.live,.loading) { height: var(--frame) }
+  .descend { display: none }
+  .hero-foot { grid-template-columns: auto auto; justify-content: space-between }
+}
+/* Offset opening panels echo the sequential wordmark reveal. */
+.shutters { pointer-events: none; position: absolute; inset: 0; display: flex }
+.shutters i {
+  flex: 1; background: linear-gradient(180deg,#020612 94%,#0c1c3e);
+  animation: lift .76s cubic-bezier(.76,0,.24,1) both;
+}
+@keyframes lift { to { transform: translateY(-102%) } }
+.showroom {
+  overflow: clip; overflow-clip-margin: 10px;
+  position: relative; display: grid; place-items: center; perspective: 800px;
+  height: 305px; margin: -8px 0 24px;
+  background: radial-gradient(ellipse closest-side, #205dba85,transparent);
+}
+.hardware {
+  width: 136px; height: 276px; padding: 5px; border-radius: 27px; position: relative;
+  background: linear-gradient(115deg,#c8efff,#0e1226 14%,#4b6478 28%,#06142e 49%,#7092c0 77%,#101821);
+  transform: rotateY(-26deg) rotateZ(9deg) rotateX(7deg);
+  box-shadow: inset 1px 2px 3px #d2f3ff, 3px 1px 1px #6783a4, 6px 1px 4px #071022, 0 22px 58px #0e4bcc59;
+  transition: width .8s var(--ease),height .8s var(--ease),transform 1s var(--ease),border-radius .7s;
+}
+.display {
+  display: grid; place-items: center; align-content: center; gap: 12px;
+  border: 3px solid #060817; border-radius: inherit; height: 100%; overflow: hidden;
+  background: linear-gradient(140deg,#a8d5ee24,transparent 58%), url(/static/peak/planet.webp) 50% 70% / 240% auto no-repeat, #040922;
+}
+.display::before { content: ''; width: 42px; height: 9px; border-radius: 6px; background: #020207; position: absolute; top: 14px }
+.display span { font-size: 11px; color: var(--accent) }
+.display strong { font-size: 15px; text-shadow: 0 1px 8px #000 }
+.display img { margin-bottom: 12px }
+.power {
+  width: 64px; height: 64px; border: 1px solid #86e6ff; display: grid; place-items: center;
+  font-size: 26px; border-radius: 50%; background: #1056b0bd; color: #b6f9ff;
+  box-shadow: 0 0 0 6px #b4ebff26,0 0 0 13px #0642e322,0 0 36px #3276ff; margin: 4px 0 16px;
+}
+.hardware::after {
+  content: ''; position: absolute; bottom: -16px; height: 18px; width: 110%; left: -5%;
+  border-radius: 1px 1px 14px 14px; background: linear-gradient(#7994b6,#1c2943 42%,#98b4d7 55%,#2c3a47);
+  transform: scaleX(0); transition: transform .48s var(--ease);
+}
+.showroom[data-platform=Android] .hardware { transform: rotateY(24deg) rotateZ(-9deg); border-radius: 18px }
+.showroom[data-platform=Android] .display::before { width: 9px }
+.showroom.desktop .hardware { width: min(94%,330px); height: 208px; border-radius: 14px; transform: rotateY(-18deg) rotateX(8deg) }
+.showroom[data-platform=macOS] .hardware { transform: rotateY(18deg) rotateX(8deg) }
+.showroom.desktop .hardware::after { transform: scaleX(1) }
+.showroom.desktop .display { background-size: cover; gap: 8px }
+.showroom.desktop .display img, .showroom.desktop .display::before { display: none }
+.orbits { position: absolute; width: 94%; max-width: 470px; aspect-ratio: 1; transform: rotateZ(-18deg) rotateX(65deg) }
+.orbits i { position: absolute; inset: 0; border-radius: 50%; border: 1px solid #72baff70; animation: spin 8s linear infinite }
+.orbits i:nth-child(2) { inset: 9%; animation-duration: 5s }
+.orbits i:nth-child(3) { inset: 18%; animation-duration: 6s }
+.orbits i::before { content: ''; position: absolute; left: 50%; width: 8px; height: 13px; background: white; box-shadow: 0 0 20px 6px #33c4ff; border-radius: 100%; transform: translateY(-50%) }
+@keyframes spin { to { transform: rotate(360deg) } }
+@media (max-width:760px) {
+  #connect { gap: 22px }
+  .showroom { margin: 0 0 16px; height: 260px; scale: .86 }
+  .orbits { max-width: 350px }
+}
+@media (prefers-reduced-motion: reduce) { .shutters { display:none } }

@@ -1,150 +1,34 @@
 {% extends "base.html" %}
-
-{% block title %}Моя подписка — VelTon{% endblock %}
-
-{% block content %}
-<div class="container sub-page-wrap">
-  <div class="sub-page-head scroll-reveal">
-    <span class="badge badge-outline" style="margin-bottom: 14px;">Личный кабинет</span>
-    <h1 class="sub-page-title">Информация о подписке</h1>
-    <p style="color: var(--text-secondary); font-size: 0.95rem;">
-      Введите вашу ссылку на подписку для просмотра статуса и остатка трафика.
-    </p>
-
-    <!-- Search Box -->
-    <form action="/subscription" method="GET" class="search-form search-command-bar">
-      <svg class="search-command-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-      </svg>
-      <input 
-        type="text" 
-        name="q" 
-        class="input-field" 
-        placeholder="Ссылка на подписку" 
-        value="{{ query }}"
-        required
-      >
-      <button type="submit" class="btn btn-primary btn-sm search-command-btn">Проверить</button>
-    </form>
-  </div>
-
-  {% if error_msg %}
-  <div class="sub-error-banner">
-    {{ error_msg }}
-  </div>
-  {% endif %}
-
-  {% if sub_data %}
-  <div class="sub-box scroll-reveal is-revealed" style="max-width: 720px; margin: 0 auto;">
-    <div class="sub-header">
-      <div>
-        <div style="font-size: 0.76rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px;">
-          Идентификатор пользователя
-        </div>
-        <div style="font-size: 1.3rem; font-weight: 800; font-family: var(--font-sans);">
-          {{ sub_data.sub.marzban_username }}
-        </div>
-      </div>
-
-      <div>
-        {% if sub_data.status == 'active' %}
-          <span class="badge badge-white">Активна</span>
-        {% elif sub_data.status == 'expired' %}
-          <span class="badge badge-outline">Истекла</span>
-        {% elif sub_data.status == 'limited' %}
-          <span class="badge badge-outline">Лимит исчерпан</span>
-        {% elif sub_data.status == 'on_hold' %}
-          <span class="badge badge-outline">Ожидает активации</span>
-        {% else %}
-          <span class="badge badge-outline">Приостановлена</span>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Traffic Bar -->
-    <div class="progress-bar-wrap">
-      <div class="progress-labels">
-        <span>Использовано трафика</span>
-        <span><b>{{ sub_data.used_traffic_str }}</b> из {{ sub_data.limit_traffic_str }} ({{ sub_data.traffic_percent }}%)</span>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill" style="width: {{ sub_data.traffic_percent }}%;"></div>
-      </div>
-    </div>
-
-    <!-- Expiration & Details Grid -->
-    <div class="sub-metrics-grid">
-      <div class="sub-metric-tile scroll-reveal stagger-1">
-        <div class="sub-metric-label">Осталось дней</div>
-        <div class="sub-metric-val">
-          {% if sub_data.days_left is not none %}
-            {{ sub_data.days_left }} дн.
-          {% else %}
-            ∞
-          {% endif %}
-        </div>
-      </div>
-
-      <div class="sub-metric-tile scroll-reveal stagger-2">
-        <div class="sub-metric-label">Срок действия до</div>
-        <div class="sub-metric-val text">{{ sub_data.expires_at_str }}</div>
-      </div>
-
-      <div class="sub-metric-tile scroll-reveal stagger-3">
-        <div class="sub-metric-label">Тариф</div>
-        <div class="sub-metric-val text">{{ sub_data.sub.plan_key }}</div>
-      </div>
-    </div>
-
-    <!-- Copy Subscription URL -->
-    <div style="margin: 22px 0;">
-      <label class="form-label">Ссылка для импорта в приложение:</label>
-      <div class="copy-input-group">
-        <input type="text" id="subUrlInput" class="copy-input" value="{{ sub_data.sub_url }}" readonly>
-        <button type="button" class="btn btn-primary btn-sm" data-url="{{ sub_data.sub_url }}" onclick="copyToClipboard(this.dataset.url)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          Скопировать
-        </button>
-      </div>
-    </div>
-
-    <!-- QR Code Container -->
-    <div class="sub-qr-section">
-      <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 14px;">
-        Или отсканируйте QR-код в приложении Happ или Incy:
-      </div>
-      <div class="qr-box">
-        <div id="subQrcode"></div>
-      </div>
-    </div>
-
-    <!-- Quick action links -->
-    <div style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px;">
-      <a href="/#platforms" class="btn btn-secondary btn-sm">Гайды по настройке</a>
-      {% if support_url %}
-      <a href="{{ support_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Поддержка 24/7</a>
-      {% endif %}
-    </div>
-  </div>
-  {% endif %}
-</div>
-{% endblock %}
-
-{% block extra_scripts %}
+{% block title %}Моя подписка — VelTon VPN{% endblock %}
+{% block head %}
+<meta name="robots" content="noindex,nofollow">
 {% if sub_data %}
-<script src="/static/js/qrcode.min.js?v=1.2" defer></script>
-<script>
-  document.addEventListener('DOMContentLoaded', function() {
-    new QRCode("subQrcode", {
-      text: {{ sub_data.sub_url | tojson }},
-      width: 180,
-      height: 180
-    });
-  });
-</script>
+<script defer src="/static/js/qrcode.min.js?v=1.2"></script>
+<script defer src="/static/js/qr.js?v=1"></script>
 {% endif %}
+{% endblock %}
+{% block content %}
+<main class="center-stage">
+  <div class="stack sub-stage">
+    <section class="panel stack">
+      <h1>Моя подписка<span>.</span></h1>
+      <p class="muted">Вставьте ссылку или ключ из сообщения <a class="link" href="{{ bot }}">@VelTonVPN_bot</a>, чтобы узнать остаток трафика и срок действия.</p>
+      <form class="lookup" action="/subscription" method="get">
+        <input aria-label="Ссылка или ключ подписки" name="q" value="{{ query }}" placeholder="Ссылка или ключ подписки" required autocomplete="off" spellcheck="false">
+        <button class="btn primary">{{ icon('search') }} Проверить</button>
+      </form>
+      {% if error_msg %}<p role="alert">{{ error_msg }}</p>{% endif %}
+    </section>
+    {% if sub_data %}
+      {% with sub=sub_data.sub, status=sub_data.status, used_traffic_str=sub_data.used_traffic_str, data_limit_str=sub_data.limit_traffic_str, traffic_percent=sub_data.traffic_percent, expires_at=sub_data.expires_at_str, days_left=sub_data.days_left, sub_url=sub_data.sub_url %}
+        {% include "subscription_card.html" %}
+      {% endwith %}
+    {% else %}
+    <div class="row sub-links">
+      <a class="inline" href="/#plans">Выбрать тариф {{ icon('arrow') }}</a>
+      <a href="{{ support }}">Нужна помощь?</a>
+    </div>
+    {% endif %}
+  </div>
+</main>
 {% endblock %}

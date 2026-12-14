@@ -1,832 +1,155 @@
 {% extends "base.html" %}
-
+{% block title %}VelTon VPN — Интернет без границ{% endblock %}
+{% block head %}
+<meta name="description" content="VelTon VPN на базе VLESS Reality. 500 GB в месяц, до 3 устройств, подключение через Telegram. Выберите тариф или закажите персональный сервер.">
+<link rel="stylesheet" href="/static/css/orbit.css?v=1">
+<link rel="preload" as="image" href="/static/peak/night-small.webp" media="(max-width: 760px)">
+<link rel="preload" as="image" href="/static/peak/night.webp" media="(min-width: 761px)">
+<script defer src="/static/js/orbit.js?v=1"></script>
+{% endblock %}
+{% block page %}landing{% endblock %}
 {% block content %}
-<!-- Hero Section -->
-<section class="hero">
-  <div class="container">
-    <div class="hero-badge-wrap">
-      <span class="badge badge-outline">
-        <span class="live-dot" aria-hidden="true"></span>
-        VLESS Reality · No Logs
-      </span>
+<main>
+  <section class="journey" aria-label="Сеть VelTon VPN">
+    <div class="viewport">
+      <div class="cosmos" aria-hidden="true"></div>
+      <h1 class="wordmark" aria-label="VelTon VPN">{% for ch in 'VelTon VPN' %}<span style="--i:{{ loop.index0 }}">{{ ch if ch != ' ' else ' ' }}</span>{% endfor %}</h1>
+      <div class="poster" aria-hidden="true"></div>
+      <canvas id="earth" aria-hidden="true"></canvas>
+      <canvas id="paths" aria-hidden="true"></canvas>
+      <div class="shade"></div>
+      <div class="hero-foot">
+        <div class="pitch">
+          <h2>Интернет без границ</h2>
+          <p>Быстрый и приватный VPN для всех ваших устройств.</p>
+        </div>
+        <a class="descend" href="#network" aria-label="Подробнее о сети">{{ icon('down') }}</a>
+        <a class="btn connect-now" href="{{ bot }}" target="_blank" rel="noopener">{{ icon('telegram') }} Подключить VPN</a>
+      </div>
+      <div class="node-label" id="speed-tag">{{ icon('signal') }} 10 Gbps</div>
+      <div class="node-label" id="privacy-tag">{{ icon('shield') }} VLESS Reality</div>
+      <div class="chapter privacy">
+        <p class="eyebrow">01 / Приватность</p>
+        <h2>0 Logs</h2>
+        <p>Мы не храним историю посещённых сайтов. Ваш трафик проходит через зашифрованный туннель.</p>
+      </div>
+      <div class="chapter speed">
+        <p class="eyebrow">02 / Скорость</p>
+        <h2>10 Gbps</h2>
+        <p>Скорость серверов VelTon. Для видеозвонков, игр и просмотра видео в высоком качестве.</p>
+      </div>
+      <div class="flight-progress" aria-hidden="true"><i></i></div>
     </div>
-
-    <h1 class="hero-title">
-      Быстрый интернет без задержек и перегрузок
-    </h1>
-
-    <p class="hero-desc">
-      VelTon — стабильный и безопасный доступ в интернет
-    </p>
-
-    <div class="hero-cta">
-      <a href="#tariffs" class="btn btn-primary btn-lg">
-        Выбрать тариф
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M5 12h14M12 5l7 7-7 7"/>
-        </svg>
-      </a>
-
-      <a href="https://t.me/VelTonVPN_bot" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 2L11 13"/>
-          <path d="M22 2L15 22L11 13L2 9L22 2Z"/>
-        </svg>
-        Telegram-бот
-      </a>
-    </div>
-
-    <div class="hero-stats">
-      <div class="stat-item">
-        <div class="stat-val">10 Gbps</div>
-        <div class="stat-label">Пропускная способность</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-val">500 GB</div>
-        <div class="stat-label">Трафика в месяц</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-val">0 Logs</div>
-        <div class="stat-label">Строгая анонимность</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-val">99.9%</div>
-        <div class="stat-label">Uptime серверов</div>
-      </div>
-    </div>
+    <div id="network"></div>
+  </section>
+  <div class="wrap metrics">
+    {% for symbol, value, caption in [('gauge','10 Gbps','Скорость серверов'),('data','500 GB','Трафик в месяц'),('shield','0 Logs','Без журналов активности'),('devices','3 устройства','На одну подписку')] %}
+    <div>{{ icon(symbol) }}<div><strong>{{ value }}</strong><small>{{ caption }}</small></div></div>
+    {% endfor %}
   </div>
-</section>
 
-{# Supported Services Showcase (закомментировано; раскомментируйте блок ниже, чтобы вернуть)
-<section class="services-showcase" aria-label="Поддерживаемые сервисы">
-  <div class="container">
-    <div class="services-showcase-label">Стабильный доступ к популярным сервисам</div>
-    <div class="services-logos">
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-        YouTube
-      </span>
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
-        ChatGPT
-      </span>
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"/></svg>
-        Gemini
-      </span>
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        Discord
-      </span>
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-        Spotify
-      </span>
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3V9z"/></svg>
-        Netflix
-      </span>
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
-        Steam
-      </span>
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-        GitHub
-      </span>
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M9 16V8l6 8V8"/></svg>
-        Notion
-      </span>
-      <span class="service-brand">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 15v-3M7 17V9M11 17V7M15 17v-6M19 17v-4"/></svg>
-        SoundCloud
-      </span>
-    </div>
-  </div>
-</section>
-#}
-
-<!-- Tariffs Section -->
-<section id="tariffs" class="section">
-  <div class="container">
-    <div class="section-head scroll-reveal">
-      <span class="badge badge-outline" style="margin-bottom: 12px;">Тарифные планы</span>
-      <h2 class="section-title">Простые и прозрачные цены</h2>
-      <p class="section-desc">В каждый тариф включен полный пакет функций без урезания скорости и лимитов</p>
-    </div>
-
-    <div class="currency-switch-wrap scroll-reveal">
-      <div class="currency-switch" role="tablist" aria-label="Валюта оплаты">
-        <button type="button" class="currency-btn active" data-currency="rub" onclick="setTariffCurrency('rub')">₽ RUB</button>
-        <button type="button" class="currency-btn" data-currency="stars" onclick="setTariffCurrency('stars')">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
-          Stars
-        </button>
-        <button type="button" class="currency-btn" data-currency="usd" onclick="setTariffCurrency('usd')">$ USD</button>
+  <section id="plans" class="wrap section reveal">
+    <div class="section-head">
+      <div><p class="eyebrow">Тарифы</p><h2>Выберите срок<span>.</span></h2></div>
+      <div class="switch" aria-label="Валюта" role="group">
+        {% for key, label in [('rub','₽ RUB'),('stars','★ Stars'),('usd','$ USD')] %}
+        <button data-currency="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+        {% endfor %}
       </div>
     </div>
-
-    <div class="plans-grid">
-      <!-- 1 Month -->
-      <div class="plan-card scroll-reveal stagger-1">
-        <div class="plan-name">1 Месяц</div>
-        <div class="plan-price-wrap">
-          <div class="plan-price" data-rub="135 ₽" data-stars="85 ★" data-usd="$1.69">135 ₽</div>
-          <div class="plan-period">/ 30 дней</div>
+    <div class="plans" aria-live="polite">
+      {% for key, months in [('1month',1),('3months',3),('6months',6),('12months',12)] %}
+      {% set plan = plans[key] %}
+      <article class="plan panel {{ 'featured' if months == 3 }}" data-months="{{ months }}" data-rub="{{ plan.rub }}" data-stars="{{ plan.stars }}" data-usd="{{ plan.usd }}">
+        <div class="badges">
+          {% if months == 3 %}<span>Хит продаж</span>{% elif months == 12 %}<span>Максимум выгоды</span>{% endif %}
         </div>
-        <div class="plan-alt-prices" aria-hidden="true">&nbsp;</div>
-
-        <ul class="plan-features">
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            500 GB скоростного трафика
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            VLESS Reality + VMess + Shadowsocks
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            До 3 устройств одновременно
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Поддержка любого сервиса
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Быстрая техподдержка
-          </li>
-        </ul>
-
-        <a href="https://t.me/VelTonVPN_bot?start=plan_1m" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
-      </div>
-
-      <!-- 3 Months (Popular) -->
-      <div class="plan-card featured scroll-reveal stagger-2">
-        <div class="plan-badge">
-          <span class="badge badge-white">Хит продаж</span>
-        </div>
-        <div class="plan-name">3 Месяца</div>
-        <div class="plan-price-wrap">
-          <div class="plan-price" data-rub="339 ₽" data-stars="210 ★" data-usd="$4.19">339 ₽</div>
-          <div class="plan-period">/ 90 дней</div>
-        </div>
-        <div class="plan-alt-prices">Экономия 16%</div>
-
-        <ul class="plan-features">
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            500 GB / месяц скоростного трафика
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            VLESS Reality + VMess + Shadowsocks
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            До 3 устройств одновременно
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Поддержка любого сервиса
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Быстрая техподдержка
-          </li>
-        </ul>
-
-        <a href="https://t.me/VelTonVPN_bot?start=plan_3m" target="_blank" class="btn btn-primary btn-block">Оформить подписку</a>
-      </div>
-
-      <!-- 6 Months -->
-      <div class="plan-card scroll-reveal stagger-3">
-        <div class="plan-name">6 Месяцев</div>
-        <div class="plan-price-wrap">
-          <div class="plan-price" data-rub="609 ₽" data-stars="365 ★" data-usd="$7.49">609 ₽</div>
-          <div class="plan-period">/ 180 дней</div>
-        </div>
-        <div class="plan-alt-prices">Экономия 25%</div>
-
-        <ul class="plan-features">
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            500 GB / месяц скоростного трафика
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            VLESS Reality + VMess + Shadowsocks
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            До 3 устройств одновременно
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Поддержка любого сервиса
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Быстрая техподдержка
-          </li>
-        </ul>
-
-        <a href="https://t.me/VelTonVPN_bot?start=plan_6m" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
-      </div>
-
-      <!-- 12 Months -->
-      <div class="plan-card scroll-reveal stagger-4">
-        <div class="plan-badge">
-          <span class="badge badge-outline">Максимум выгоды</span>
-        </div>
-        <div class="plan-name">12 Месяцев</div>
-        <div class="plan-price-wrap">
-          <div class="plan-price" data-rub="1079 ₽" data-stars="610 ★" data-usd="$13.49">1079 ₽</div>
-          <div class="plan-period">/ 365 дней</div>
-        </div>
-        <div class="plan-alt-prices">Экономия 33%</div>
-
-        <ul class="plan-features">
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            500 GB / месяц скоростного трафика
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            VLESS Reality + VMess + Shadowsocks
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            До 3 устройств одновременно
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Поддержка любого сервиса
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Быстрая техподдержка
-          </li>
-        </ul>
-
-        <a href="https://t.me/VelTonVPN_bot?start=plan_12m" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
-      </div>
+        <h3>{{ plan.name }}</h3>
+        <strong class="price">{{ plan.rub }} ₽</strong>
+        <small class="monthly">{{ (plan.rub / months)|round(2) }} ₽ / мес.</small>
+        <a class="btn {{ 'primary' if months == 3 }}" href="{{ bot }}?start=plan_{{ months }}m" target="_blank" rel="noopener" aria-label="Выбрать тариф на {{ plan.name }}">Выбрать {{ icon('out') }}</a>
+      </article>
+      {% endfor %}
     </div>
-  </div>
-</section>
-
-<!-- Dedicated Personal Server Section -->
-<section id="dedicated" class="section">
-  <div class="container">
-    <div class="section-head scroll-reveal">
-      <span class="badge badge-white" style="margin-bottom: 12px;">Эксклюзивное решение</span>
-      <h2 class="section-title">Аренда персонального сервера </h2>
-      <p class="section-desc">
-        Выделенный VPS исключительно под ваши задачи: статичный чистый IP, гарантированная скорость и полное отсутствие соседей
-      </p>
+    <div class="included">
+      <span>{{ icon('check') }} VLESS Reality, VMess, Shadowsocks</span>
+      <span>{{ icon('check') }} 99.9% Uptime</span>
+      <span>{{ icon('check') }} До 3 устройств</span>
     </div>
+  </section>
 
-    <div class="dedicated-card scroll-reveal">
-      <div class="dedicated-header">
-        <div style="flex: 1; max-width: 660px;">
-          <div class="dedicated-badge">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
-              <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
-              <line x1="6" y1="6" x2="6.01" y2="6"></line>
-              <line x1="6" y1="18" x2="6.01" y2="18"></line>
-            </svg>
-            Personal Dedicated Server
-          </div>
-          <h3 class="dedicated-title">Личный выделенный сервер</h3>
-          <p class="dedicated-subtitle">
-            При заказе персонального сервера вы получаете отдельную виртуальную машину и постоянный чистый белый IP, 
-            который принадлежит <b>только вам</b>.
-          </p>
-        </div>
-
-        <div class="dedicated-price-box scroll-reveal stagger-1">
-          <div class="dedicated-price-label">Стоимость аренды</div>
-          <div class="dedicated-price-val">от 399 ₽ <span>/ мес</span></div>
-          <div class="dedicated-price-hint">Локация и точная цена — по договоренности</div>
-        </div>
-      </div>
-
-      <div class="dedicated-grid">
-        <!-- Point 1 -->
-        <div class="dedicated-item scroll-reveal stagger-1">
-          <div class="dedicated-item-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="2" y1="12" x2="22" y2="12"></line>
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-            </svg>
-          </div>
-          <div class="dedicated-item-content">
-            <h4 class="dedicated-item-title">Персональный чистый Static IP</h4>
-            <p class="dedicated-item-desc">
-              Адрес закреплен исключительно за вами. Никаких «соседей», спам-баз и раздражающих проверок Cloudflare / Google.
-            </p>
-          </div>
-        </div>
-
-        <!-- Point 2 -->
-        <div class="dedicated-item scroll-reveal stagger-2">
-          <div class="dedicated-item-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-            </svg>
-          </div>
-          <div class="dedicated-item-content">
-            <h4 class="dedicated-item-title">Для нейросетей, работы и комфорта</h4>
-            <p class="dedicated-item-desc">
-              Бесперебойный доступ к ChatGPT, Claude, Midjourney, Sora без внезапных банов аккаунтов. Идеально для удаленной работы, зарубежных сервисов и интернет-серфинга без капч.
-            </p>
-          </div>
-        </div>
-
-        <!-- Point 3 -->
-        <div class="dedicated-item scroll-reveal stagger-3">
-          <div class="dedicated-item-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-            </svg>
-          </div>
-          <div class="dedicated-item-content">
-            <h4 class="dedicated-item-title">100% мощности и скорости канала</h4>
-            <p class="dedicated-item-desc">
-              Весь сетевой порт и ресурсы процессора работают исключительно на ваш трафик. Минимальный пинг для гейминга и 4K-стриминга.
-            </p>
-          </div>
-        </div>
-
-        <!-- Point 4 -->
-        <div class="dedicated-item scroll-reveal stagger-4">
-          <div class="dedicated-item-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-            </svg>
-          </div>
-          <div class="dedicated-item-content">
-            <h4 class="dedicated-item-title">Гибкий выбор страны под заказ</h4>
-            <p class="dedicated-item-desc">
-              Нидерланды, Германия, Финляндия, США, Турция, Казахстан или любая другая нужная вам мировая гео-локация.
-            </p>
+  <section id="connect" class="wrap section split reveal">
+    <div>
+      <p class="eyebrow">Подключение</p>
+      <h2>Три шага до старта<span>.</span></h2>
+      <div class="showroom" aria-hidden="true">
+        <div class="orbits"><i></i><i></i><i></i></div>
+        <div class="hardware">
+          <div class="display">
+            <img src="/static/peak/mark.svg" alt="" width="34" height="28">
+            <div class="power">{{ icon('shield') }}</div>
+            <strong>VelTon VPN</strong>
+            <span>iOS</span>
           </div>
         </div>
       </div>
-
-      <div class="dedicated-actions">
-        <button type="button" class="btn btn-primary btn-lg" onclick="openModal('serverModal')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-          Оставить заявку на сервер
-        </button>
-
-        <a href="https://t.me/sidneyvpn" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
-          </svg>
-          Написать менеджеру
-        </a>
-      </div>
+      <p class="muted">Уже есть ссылка от бота?</p>
+      <a class="inline" href="/subscription">Проверить подписку {{ icon('arrow') }}</a>
     </div>
-  </div>
-</section>
+    <ol class="steps">
+      <li><h3>Откройте <a class="inline" href="{{ bot }}">Telegram-бота {{ icon('out') }}</a></h3>
+        <p>Выберите тариф и оплатите его. Бот пришлёт личную ссылку на подписку.</p></li>
+      <li><h3>Установите приложение</h3><p>Выберите свою систему и скачайте один из клиентов.</p>
+        {{ clients() }}</li>
+      <li><h3>Добавьте подписку</h3>
+        <p>Скопируйте ссылку от бота. В Happ или Incy нажмите «+», выберите импорт из буфера обмена и включите VPN.</p></li>
+    </ol>
+  </section>
 
-<!-- Features Section -->
-<section id="features" class="section">
-  <div class="container">
-    <div class="section-head scroll-reveal">
-      <span class="badge badge-outline" style="margin-bottom: 12px;">Технологии</span>
-      <h2 class="section-title">Почему VelTon?</h2>
-      <p class="section-desc">Архитектура, созданная для максимальной стабильности сервиса </p>
+  <section id="server" class="wrap section extras reveal">
+    <article class="lease panel">
+      <p class="eyebrow">От 399 ₽ / мес</p>
+      <h2>Персональный<br>сервер</h2>
+      <p>Свой статический IP-адрес (Static IP) и страна на выбор.</p>
+      <button class="btn" data-open="request">Оставить заявку {{ icon('out') }}</button>
+    </article>
+    <article class="invite panel">
+      <p class="eyebrow">Реферальная программа</p>
+      <h2>Приглашайте<br>друзей</h2>
+      <p>Получайте 75 ₽ за первый месяц друга и 35 ₽ за каждое продление. Оплачивайте бонусами до 100% подписки.</p>
+      <a class="btn" href="{{ bot }}">{{ icon('gift') }} Получить ссылку</a>
+    </article>
+  </section>
+
+  <section id="faq" class="wrap section split reveal">
+    <div><p class="eyebrow">FAQ</p><h2>Есть вопросы<span>?</span></h2>
+      <a class="inline" href="{{ support }}">Написать в поддержку {{ icon('out') }}</a>
     </div>
-
-    <div class="features-grid">
-      <div class="feature-card scroll-reveal stagger-1">
-        <div class="feature-icon-box">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-          </svg>
-        </div>
-        <h3 class="feature-title">VLESS Reality</h3>
-        <p class="feature-desc">
-          Современный протокол с TLS-шифрованием. Обеспечивает стабильное и защищённое соединение с высокой скоростью на любых устройствах.
-        </p>
-      </div>
-
-      <div class="feature-card scroll-reveal stagger-2">
-        <div class="feature-icon-box">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-          </svg>
-        </div>
-        <h3 class="feature-title">Высокая скорость 10 Гбит/с</h3>
-        <p class="feature-desc">
-          Оптимизированные европейские серверы с прямыми пирингами. Стриминг 4K 60fps без буферизации, минимальный пинг в онлайн-играх и быстрая загрузка тяжелых файлов.
-        </p>
-      </div>
-
-      <div class="feature-card scroll-reveal stagger-3">
-        <div class="feature-icon-box">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-          </svg>
-        </div>
-        <h3 class="feature-title">Абсолютная приватность (No Logs)</h3>
-        <p class="feature-desc">
-          Мы принципиально не записываем историю посещений, DNS-запросы или IP-адреса. Память ядра Xray работает без сохранения данных на диск.
-        </p>
-      </div>
-
-      <div class="feature-card scroll-reveal stagger-4">
-        <div class="feature-icon-box">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-            <line x1="12" y1="18" x2="12.01" y2="18"></line>
-          </svg>
-        </div>
-        <h3 class="feature-title">Любые устройства и ОС</h3>
-        <p class="feature-desc">
-          Единая подписка подходит для iPhone, Android, MacBook, Windows ПК, Linux и Smart TV. Достаточно импортировать подписочную ссылку один раз.
-        </p>
-      </div>
-
-      <div class="feature-card scroll-reveal stagger-5">
-        <div class="feature-icon-box">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
-            <polyline points="17 6 23 6 23 12"></polyline>
-          </svg>
-        </div>
-        <h3 class="feature-title">500 GB честного трафика</h3>
-        <p class="feature-desc">
-          Хватит для круглосуточного использования, фильмов высокой четкости и социальных сетей. При необходимости администратор может расширить лимит.
-        </p>
-      </div>
-
-      <div class="feature-card scroll-reveal stagger-6">
-        <div class="feature-icon-box">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 14 14"></polyline>
-          </svg>
-        </div>
-        <h3 class="feature-title">Подключение за 30 секунд</h3>
-        <p class="feature-desc">
-          Никаких сложных конфигураций вручную. Сканируете QR-код или копируете готовую подписочную ссылку — и вы мгновенно в сети.
-        </p>
-      </div>
+    <div>
+      {% for question, answer in [
+        ('Как оплатить VPN?', 'Оформите подписку в Telegram через СБП, Telegram Stars или CryptoBot. На странице тарифов можно сравнить цены в рублях, звёздах и долларах.'),
+        ('Можно подключить телефон и компьютер?', 'Да. Установите Happ или Incy на каждое устройство и добавьте одну и ту же ссылку. Подпиской можно пользоваться на трёх устройствах одновременно.'),
+        ('Как узнать остаток трафика?', 'Откройте «Моя подписка» и вставьте ссылку от бота. На странице появятся расход трафика, общий лимит и дата окончания подписки.'),
+        ('Что означает 0 Logs?', 'VelTon VPN не ведёт журнал посещённых сайтов. Для расчёта остатка трафика учитывается объём переданных данных.'),
+        ('Как продлить подписку?', 'Откройте @VelTonVPN_bot в Telegram, выберите продление и оплатите нужный срок. Если платёж прошёл, а срок не изменился, напишите менеджеру @sidneyvpn.')
+      ] %}
+      <details><summary>{{ question }} {{ icon('plus') }}</summary><p>{{ answer }}</p></details>
+      {% endfor %}
     </div>
-  </div>
-</section>
-
-<!-- Platforms Section (Interactive Onboarding Wizard) -->
-<section id="platforms" class="section">
-  <div class="container">
-    <div class="section-head scroll-reveal">
-      <span class="badge badge-outline" style="margin-bottom: 12px;">Подключение за 30 секунд</span>
-      <h2 class="section-title">Настройка в пару кликов</h2>
-      <p class="section-desc">Выберите вашу операционную систему — всё работает через удобные и бесплатные клиенты</p>
-    </div>
-
-    <div class="onboard-card scroll-reveal">
-      <div class="onboard-tabs" role="tablist" aria-label="Выбор операционной системы">
-        <button type="button" class="onboard-tab active" data-os="ios" onclick="selectOnboardOs('ios')">
-          iOS / iPadOS
-        </button>
-        <button type="button" class="onboard-tab" data-os="android" onclick="selectOnboardOs('android')">
-          Android
-        </button>
-        <button type="button" class="onboard-tab" data-os="windows" onclick="selectOnboardOs('windows')">
-          Windows
-        </button>
-        <button type="button" class="onboard-tab" data-os="macos" onclick="selectOnboardOs('macos')">
-          macOS
-        </button>
-      </div>
-
-      <div class="onboard-body">
-        <div>
-          <!-- iOS -->
-          <div class="onboard-pane active" data-os-pane="ios">
-            <div class="onboard-app-meta">Рекомендуемый клиент: <b style="color: #fff;">Happ</b> (App Store)</div>
-            <ol class="onboard-steps">
-              <li>Установите приложение <b>Happ</b> из App Store.</li>
-              <li>Скопируйте вашу подписочную ссылку в боте или на странице <a href="/subscription" style="text-decoration: underline;">Моя подписка</a>.</li>
-              <li>Откройте Happ, нажмите <b>+</b> ➔ <b>Добавить из буфера</b> (или отсканируйте QR-код).</li>
-              <li>Нажмите кнопку подключения и разрешите добавление VPN-профиля.</li>
-            </ol>
-            <div class="onboard-actions">
-              <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Happ в App Store</a>
-              <a href="/subscription" class="btn btn-secondary btn-sm">Моя подписка</a>
-            </div>
-          </div>
-
-          <!-- Android -->
-          <div class="onboard-pane" data-os-pane="android">
-            <div class="onboard-app-meta">Рекомендуемый клиент: <b style="color: #fff;">Happ</b> (Google Play / APK)</div>
-            <ol class="onboard-steps">
-              <li>Установите <b>Happ</b> из Google Play или скачайте официальный APK.</li>
-              <li>Скопируйте ссылку на подписку в Telegram-боте или на сайте.</li>
-              <li>В Happ нажмите <b>+</b> ➔ <b>Добавить из буфера</b> (или отсканируйте QR-код).</li>
-              <li>Выберите сервер и нажмите на большую кнопку подключения.</li>
-            </ol>
-            <div class="onboard-actions">
-              <a href="https://play.google.com/store/apps/details?id=com.happproxy" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Happ в Google Play</a>
-              <a href="https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Скачать APK</a>
-            </div>
-          </div>
-
-          <!-- Windows -->
-          <div class="onboard-pane" data-os-pane="windows">
-            <div class="onboard-app-meta">Рекомендуемые клиенты: <b style="color: #fff;">Happ</b> или <b style="color: #fff;">Incy</b></div>
-            <ol class="onboard-steps">
-              <li>Скачайте установщик <b>Happ</b> или <b>Incy</b> по кнопкам ниже и установите.</li>
-              <li>Скопируйте вашу персональную ссылку подписки в боте или личном кабинете.</li>
-              <li>Добавьте подписку (в Happ: <b>+</b> ➔ <b>Добавить из буфера</b>; в Incy: <b>Добавить подписку</b>).</li>
-              <li>Включите подключение (режим Xray Tun / System Proxy).</li>
-            </ol>
-            <div class="onboard-actions">
-              <a href="https://github.com/Happ-proxy/happ-desktop/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Скачать Happ</a>
-              <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Скачать Incy</a>
-            </div>
-          </div>
-
-          <!-- macOS -->
-          <div class="onboard-pane" data-os-pane="macos">
-            <div class="onboard-app-meta">Рекомендуемые клиенты: <b style="color: #fff;">Happ</b> (Mac App Store) или <b style="color: #fff;">Incy</b></div>
-            <ol class="onboard-steps">
-              <li>Установите <b>Happ</b> из App Store или скачайте клиент <b>Incy</b> для macOS.</li>
-              <li>Скопируйте персональную ссылку подписки в боте или на сайте.</li>
-              <li>Вставьте ссылку в приложение и обновите список серверов.</li>
-              <li>Нажмите «Подключить» и подтвердите системный профиль macOS.</li>
-            </ol>
-            <div class="onboard-actions">
-              <a href="https://apps.apple.com/app/happ-proxy-utility/id6504287215" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Happ в App Store</a>
-              <a href="https://github.com/INCY-DEV/incy-platforms/releases/latest" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Скачать Incy</a>
-            </div>
-          </div>
-        </div>
-
-        <!-- Monochrome Interactive VPN Toggle Card -->
-        <div id="onboardMockup" class="onboard-mockup is-on">
-          <div class="vpn-radar" aria-hidden="true">
-            <span></span><span></span>
-          </div>
-          <button type="button" id="mockupPowerBtn" class="vpn-switch active" onclick="toggleMockupPower()" aria-label="Переключить статус подключения" aria-pressed="true">
-            <span class="vpn-switch-track">
-              <span class="vpn-switch-label vpn-switch-on">ON</span>
-              <span class="vpn-switch-label vpn-switch-off">OFF</span>
-              <span class="vpn-switch-thumb">
-                <svg class="vpn-icon-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                  <polyline points="9 12 11 14 15 10"/>
-                </svg>
-                <svg class="vpn-icon-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                  <path d="M7 11V7a5 5 0 0 1 9.9-1"/>
-                </svg>
-              </span>
-            </span>
-          </button>
-
-          <div class="mockup-status-bar">
-            <div class="vpn-wave" aria-hidden="true">
-              <span></span><span></span><span></span><span></span><span></span>
-            </div>
-            <span id="mockupCaptionText" class="mockup-caption-text">Защита активна</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- Referral Program Section -->
-<section id="referral" class="section">
-  <div class="container">
-    <div class="referral-card scroll-reveal">
-      <div>
-        <span class="badge badge-outline" style="margin-bottom: 12px;">Реферальная программа</span>
-        <h2 class="section-title" style="font-size: 1.85rem; margin-bottom: 12px;">Приглашайте друзей — пользуйтесь бесплатно</h2>
-        <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6; margin-bottom: 24px;">
-          Делитесь персональной ссылкой из Telegram-бота. За каждого приглашённого друга вы получаете бонусы (<b style="color: #fff;">1 бонус = 1 ₽</b>) — ими можно оплачивать до 100% своей подписки или выводить от 3 000 бонусов.
-        </p>
-        <a href="https://t.me/VelTonVPN_bot" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-          Получить реферальную ссылку
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M5 12h14M12 5l7 7-7 7"/>
-          </svg>
-        </a>
-      </div>
-
-      <div class="referral-stats">
-        <div class="referral-stat-tile scroll-reveal stagger-1">
-          <div class="referral-stat-val">75 ₽</div>
-          <div class="referral-stat-desc">За первый месяц приглашённого друга</div>
-        </div>
-        <div class="referral-stat-tile scroll-reveal stagger-2">
-          <div class="referral-stat-val">35 ₽</div>
-          <div class="referral-stat-desc">За каждый следующий месяц и продление</div>
-        </div>
-        <div class="referral-stat-tile scroll-reveal stagger-3">
-          <div class="referral-stat-val">до 100%</div>
-          <div class="referral-stat-desc">Оплата подписки бонусами (или вывод от 3 000 бонусов)</div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- Quick Subscription Check -->
-<section class="section">
-  <div class="container">
-    <div class="lookup-card scroll-reveal">
-      <div style="text-align: center;">
-        <span class="badge badge-outline" style="margin-bottom: 14px;">Личный кабинет</span>
-        <h3 class="lookup-title">Проверить подписку онлайн</h3>
-        <p style="color: var(--text-secondary); font-size: 0.94rem;">
-            Введите вашу ссылку на подписку для просмотра статуса и трафика.
-        </p>
-      </div>
-
-      <form action="/subscription" method="GET" class="search-form search-command-bar">
-        <svg class="search-command-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-        </svg>
-        <input 
-          type="text" 
-          name="q" 
-          class="input-field" 
-          placeholder="Ссылка на подписку" 
-          required
-        >
-        <button type="submit" class="btn btn-primary btn-sm search-command-btn">
-          Найти
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M5 12h14M12 5l7 7-7 7"/>
-          </svg>
-        </button>
-      </form>
-    </div>
-  </div>
-</section>
-
-<!-- FAQ Section -->
-<section id="faq" class="section">
-  <div class="container" style="max-width: 800px;">
-    <div class="section-head scroll-reveal">
-      <span class="badge badge-outline" style="margin-bottom: 12px;">Вопросы и ответы</span>
-      <h2 class="section-title">Часто задаваемые вопросы</h2>
-    </div>
-
-    <div class="faq-list">
-      <div class="faq-item scroll-reveal stagger-1">
-        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
-          <span>Почему VLESS Reality лучше?</span>
-          <span class="faq-icon" aria-hidden="true">+</span>
-        </button>
-        <div class="faq-body">
-          <div class="faq-body-inner">
-            <p>
-              Это современный протокол с TLS-шифрованием. Он обеспечивает стабильное соединение, высокую скорость и совместимость с большинством приложений, а передаваемые данные надёжно защищены.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div class="faq-item scroll-reveal stagger-2">
-        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
-          <span>Как выдается подписка и ссылка на подключение?</span>
-          <span class="faq-icon" aria-hidden="true">+</span>
-        </button>
-        <div class="faq-body">
-          <div class="faq-body-inner">
-            <p>
-              После оплаты вы получаете уникальную подписочную ссылку. Вы можете открыть ее прямо на этом сайте или в Telegram боте, скопировать или отсканировать QR-код на смартфоне. Приложение само загрузит актуальные серверы.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div class="faq-item scroll-reveal stagger-3">
-        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
-          <span>Можно ли использовать одну подписку на телефоне и компьютере?</span>
-          <span class="faq-icon" aria-hidden="true">+</span>
-        </button>
-        <div class="faq-body">
-          <div class="faq-body-inner">
-            <p>
-              Да! Вы можете настроить одну подписку на всех своих устройствах — на iPhone, Android, ноутбуке и планшете.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div class="faq-item scroll-reveal stagger-4">
-        <button type="button" class="faq-trigger" onclick="toggleFaq(this)" aria-expanded="false">
-          <span>Ведутся ли логи активности?</span>
-          <span class="faq-icon" aria-hidden="true">+</span>
-        </button>
-        <div class="faq-body">
-          <div class="faq-body-inner">
-            <p>
-              Нет. Мы соблюдаем строгую политику No-Logs. Мы не знаем, какие сайты вы посещаете, и физически не храним историю сетевых запросов.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- Dedicated Server Lease Modal -->
-<div id="serverModal" class="modal-backdrop">
-  <div class="modal" style="max-width: 520px;">
-    <div class="modal-header">
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <span class="badge badge-white">VIP</span>
-        <h3 class="modal-title" style="margin: 0;">Аренда личного сервера</h3>
-      </div>
-      <button type="button" class="modal-close" onclick="closeModal('serverModal')">✕</button>
-    </div>
-
-    <div id="serverModalContent">
-      <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; margin-bottom: 20px;">
-        Оставьте контакты и пожелания по серверу. Мы подберем оптимальный датацентр, настроим статичный IP и протокол VLESS под ключ.
-      </p>
-
-      <!-- Direct manager contact notice -->
-      <div class="server-contact-box">
-        <div class="server-contact-icon">💬</div>
-        <div style="flex: 1;">
-          <div style="font-weight: 700; color: #fff; font-size: 0.9rem;">Прямой контакт менеджера:</div>
-          <div style="font-size: 0.84rem; color: var(--text-secondary); margin-top: 2px;">
-            По любым вопросам и подбору пишите напрямую в Telegram: 
-            <a href="https://t.me/sidneyvpn" target="_blank" rel="noopener noreferrer" class="contact-highlight">@sidneyvpn</a>
-          </div>
-        </div>
-      </div>
-
-      <form id="serverLeaseForm" onsubmit="submitServerRequest(event)">
-        <div class="form-group">
-          <label class="form-label">
-            Ваш контакт для связи <span style="color: #fff;">*</span>
-          </label>
-          <input 
-            type="text" 
-            name="contact" 
-            class="input-field" 
-            style="width: 100%;" 
-            placeholder="@username в Telegram" 
-            required
-          >
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Желаемая страна / локация:</label>
-          <select name="country" class="form-select">
-            <option value="Любая скоростная (ЕС)">Любая скоростная (ЕС — Нидерланды / Германия)</option>
-            <option value="Нидерланды (Амстердам)">Нидерланды (Амстердам)</option>
-            <option value="Германия (Франкфурт)">Германия (Франкфурт)</option>
-            <option value="Финляндия (Хельсинки)">Финляндия (Хельсинки)</option>
-            <option value="США (Нью-Йорк / Майами)">США (Нью-Йорк / Майами)</option>
-            <option value="Турция (Стамбул)">Турция (Стамбул)</option>
-            <option value="Казахстан (Алматы)">Казахстан (Алматы)</option>
-            <option value="Другая (указать в комментарии)">Другая (укажу в комментарии)</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Комментарий или доп. требования (опционально):</label>
-          <textarea 
-            name="comment" 
-            class="input-field" 
-            style="width: 100%; min-height: 70px; resize: vertical;" 
-            placeholder="Особые пожелания по скорости, подсетям или приложениям..."
-          ></textarea>
-        </div>
-
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 24px;">
-          <div style="font-size: 0.85rem; color: var(--text-muted);">
-            Стоимость: <b style="color: #fff;">от 399 ₽ / мес</b>
-          </div>
-          <div style="display: flex; gap: 10px;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('serverModal')">Отмена</button>
-            <button type="submit" id="serverSubmitBtn" class="btn btn-primary btn-sm">Отправить заявку</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
+  </section>
+</main>
+<dialog id="request" aria-labelledby="request-heading">
+  <button class="close" data-close aria-label="Закрыть">{{ icon('close') }}</button>
+  <h2 id="request-heading">Свой сервер</h2>
+  <p>От 399 ₽ / мес. Менеджер уточнит детали в Telegram.</p>
+  <form class="stack" id="lease-form" action="/api/server-request" method="post">
+    <label>Telegram или телефон<input name="contact" required minlength="2" maxlength="120" placeholder="@username" autocomplete="tel"></label>
+    <label>Желаемая страна<input name="country" maxlength="80" placeholder="Например, Германия"></label>
+    <label>Для чего нужен сервер<input name="purpose" maxlength="120" placeholder="Работа, игры, стриминг"></label>
+    <label>Комментарий<textarea name="comment" rows="2" maxlength="1000"></textarea></label>
+    <p role="alert"></p>
+    <button class="btn primary">Отправить заявку {{ icon('arrow') }}</button>
+  </form>
+  <div hidden id="lease-success"><p class="notice" role="status"></p><a class="inline" href="https://t.me/sidneyvpn">Связаться с @sidneyvpn {{ icon('out') }}</a></div>
+</dialog>
 {% endblock %}
