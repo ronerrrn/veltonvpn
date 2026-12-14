@@ -30,7 +30,7 @@ def make_marzban_token(username: str, ts: int = 1796510954, sig: str = "Pw5CG87Q
 
 class SubscriptionParserTests(unittest.TestCase):
     def test_parse_full_url_and_variants(self):
-        token = "VmVsVG9uVlBOX2dldXB4LDE3OTY1MTA5NTQPw5CG87QtY"
+        token = make_marzban_token("VelTonVPN_sample", ts=1796510954, sig="TESTSIG123")
         for raw in (
             f"https://veltonvpn.win/sub/{token}",
             f"  https://veltonvpn.win/sub/{token}/  ",
@@ -60,24 +60,25 @@ class SubscriptionParserTests(unittest.TestCase):
             self.assertIsNone(parse_subscription_query(raw), msg=raw)
 
     def test_parse_bare_token_and_username(self):
-        token = "VmVsVG9uVlBOX2dldXB4LDE3OTY1MTA5NTQPw5CG87QtY"
+        token = make_marzban_token("VelTonVPN_sample", ts=1796510954, sig="TESTSIG123")
         p_tok = parse_subscription_query(token)
         self.assertIsNotNone(p_tok)
         assert p_tok is not None
         self.assertEqual(p_tok.token_or_user, token)
         self.assertFalse(p_tok.is_url)
 
-        p_user = parse_subscription_query("VelTonVPN_geupx")
+        p_user = parse_subscription_query("VelTonVPN_sample")
         self.assertIsNotNone(p_user)
         assert p_user is not None
-        self.assertEqual(p_user.token_or_user, "VelTonVPN_geupx")
+        self.assertEqual(p_user.token_or_user, "VelTonVPN_sample")
         self.assertFalse(p_user.is_url)
 
     def test_decode_marzban_token_real_and_padded(self):
-        # Real token from bug report
+        # Synthetic 45-char Marzban hashed token (unpadded base64(username,ts) + 10-char sig)
+        sample_token = make_marzban_token("VelTonVPN_sample", ts=1796510954, sig="TESTSIG123")
         self.assertEqual(
-            decode_marzban_token("VmVsVG9uVlBOX2dldXB4LDE3OTY1MTA5NTQPw5CG87QtY"),
-            "VelTonVPN_geupx",
+            decode_marzban_token(sample_token),
+            "VelTonVPN_sample",
         )
         # All base64 padding lengths
         for uname in ("a", "ab", "abc", "VelTonVPN_123456789", "user_name-1"):
@@ -87,12 +88,12 @@ class SubscriptionParserTests(unittest.TestCase):
         # Legacy JWT
         header = base64.urlsafe_b64encode(b'{"alg":"HS256"}').decode().rstrip("=")
         body = base64.urlsafe_b64encode(
-            json.dumps({"sub": "VelTonVPN_geupx", "access": "subscription"}).encode()
+            json.dumps({"sub": "VelTonVPN_sample", "access": "subscription"}).encode()
         ).decode().rstrip("=")
-        self.assertEqual(decode_marzban_token(f"{header}.{body}.sig"), "VelTonVPN_geupx")
+        self.assertEqual(decode_marzban_token(f"{header}.{body}.sig"), "VelTonVPN_sample")
 
         # Invalid inputs
-        self.assertIsNone(decode_marzban_token("VelTonVPN_geupx"))
+        self.assertIsNone(decode_marzban_token("VelTonVPN_sample"))
         self.assertIsNone(decode_marzban_token("short"))
         self.assertIsNone(decode_marzban_token("has space token 123456"))
 
@@ -117,10 +118,10 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
 
     async def test_crud_find_subscription_strict_segment_and_case(self):
-        old_token = make_marzban_token("VelTonVPN_geupx", ts=1700000000, sig="OLD1234567")
+        old_token = make_marzban_token("VelTonVPN_sample", ts=1700000000, sig="OLD1234567")
         await crud.create_subscription(
             telegram_id=111222,
-            marzban_username="VelTonVPN_geupx",
+            marzban_username="VelTonVPN_sample",
             plan_key="12months",
             subscription_url=f"https://198.51.100.10:8443/sub/{old_token}",
             traffic_limit_bytes=500 * 1024**3,
@@ -144,16 +145,16 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
         )
 
         # Exact and case-insensitive username
-        self.assertEqual((await crud.find_subscription("VelTonVPN_geupx")).telegram_id, 111222)
-        self.assertEqual((await crud.find_subscription("veltonvpn_geupx")).telegram_id, 111222)
+        self.assertEqual((await crud.find_subscription("VelTonVPN_sample")).telegram_id, 111222)
+        self.assertEqual((await crud.find_subscription("veltonvpn_sample")).telegram_id, 111222)
 
         # Different host/scheme still matches stored token
         found = await crud.find_subscription(f"https://veltonvpn.win/sub/{old_token}")
         self.assertIsNotNone(found)
-        self.assertEqual(found.marzban_username, "VelTonVPN_geupx")
+        self.assertEqual(found.marzban_username, "VelTonVPN_sample")
 
         # Legacy /sub/<username> URL
-        found_legacy = await crud.find_subscription("https://veltonvpn.win/sub/VelTonVPN_geupx")
+        found_legacy = await crud.find_subscription("https://veltonvpn.win/sub/VelTonVPN_sample")
         self.assertIsNotNone(found_legacy)
         self.assertEqual(found_legacy.telegram_id, 111222)
 
@@ -166,12 +167,12 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await crud.find_subscription(bad), msg=bad)
 
     async def test_web_subscription_rotated_token_and_marzban_only(self):
-        new_token = "VmVsVG9uVlBOX2dldXB4LDE3OTY1MTA5NTQPw5CG87QtY"
-        old_token = make_marzban_token("VelTonVPN_geupx", ts=1700000000, sig="OLD1234567")
+        new_token = make_marzban_token("VelTonVPN_sample", ts=1796510954, sig="TESTSIG123")
+        old_token = make_marzban_token("VelTonVPN_sample", ts=1700000000, sig="OLD1234567")
 
         await crud.create_subscription(
             telegram_id=111222,
-            marzban_username="VelTonVPN_geupx",
+            marzban_username="VelTonVPN_sample",
             plan_key="12months",
             subscription_url=f"https://198.51.100.10:8443/sub/{old_token}",
             traffic_limit_bytes=6000 * 1024**3,
@@ -179,8 +180,8 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
         )
 
         expire_ts = int((datetime.now(timezone.utc) + timedelta(days=958)).timestamp())
-        geupx_marzban = {
-            "username": "VelTonVPN_geupx",
+        sample_marzban = {
+            "username": "VelTonVPN_sample",
             "status": "active",
             "used_traffic": int(4.34 * 1024**3),
             "data_limit": int(15.72 * 1024**4),
@@ -199,13 +200,13 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
 
         async def fake_get_user(username: str):
             return {
-                "VelTonVPN_geupx": geupx_marzban,
+                "VelTonVPN_sample": sample_marzban,
                 "VelTonVPN_onlypanel": only_marzban,
             }.get(username)
 
         async def fake_resolve_by_token(token: str, path_prefix: str = "/sub"):
             if token == new_token:
-                return {"username": "VelTonVPN_geupx", "user": geupx_marzban, "verified": True}
+                return {"username": "VelTonVPN_sample", "user": sample_marzban, "verified": True}
             if token == only_token:
                 return {"username": "VelTonVPN_onlypanel", "user": only_marzban, "verified": True}
             decoded = decode_marzban_token(token)
@@ -225,7 +226,7 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
                 params={"q": f"https://veltonvpn.win/sub/{new_token}"},
             )
             self.assertEqual(resp.status_code, 200)
-            self.assertIn("VelTonVPN_geupx", resp.text)
+            self.assertIn("VelTonVPN_sample", resp.text)
             self.assertIn("Активна", resp.text)
             self.assertIn(f"https://veltonvpn.win/sub/{new_token}", resp.text)
             self.assertNotIn("не найдена", resp.text)
@@ -246,7 +247,7 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("не найдена", resp_bare_only.text)
 
             # 4. Forged token for existing DB user MUST be rejected
-            forged = make_marzban_token("VelTonVPN_geupx", ts=1796510954, sig="FAKE000000")
+            forged = make_marzban_token("VelTonVPN_sample", ts=1796510954, sig="FAKE000000")
             resp_forged = client.get("/subscription", params={"q": f"https://veltonvpn.win/sub/{forged}"})
             self.assertEqual(resp_forged.status_code, 200)
             self.assertIn("не найдена", resp_forged.text)
@@ -330,13 +331,13 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("text/html", browser_resp.headers.get("content-type", ""))
 
     async def test_marzban_client_http_token_verification(self):
-        valid_token = "VmVsVG9uVlBOX2dldXB4LDE3OTY1MTA5NTQPw5CG87QtY"
-        forged_token = make_marzban_token("VelTonVPN_geupx", ts=1796510954, sig="FAKE000000")
+        valid_token = make_marzban_token("VelTonVPN_sample", ts=1796510954, sig="TESTSIG123")
+        forged_token = make_marzban_token("VelTonVPN_sample", ts=1796510954, sig="FAKE000000")
 
         async def handle_info(request):
             if request.match_info["token"] == valid_token:
                 return aiohttp_web.json_response({
-                    "username": "VelTonVPN_geupx",
+                    "username": "VelTonVPN_sample",
                     "status": "active",
                     "used_traffic": 1000,
                     "data_limit": 5000,
@@ -346,9 +347,9 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
             return aiohttp_web.Response(status=404, text="Not found")
 
         async def handle_user(request):
-            if request.match_info["username"] == "VelTonVPN_geupx":
+            if request.match_info["username"] == "VelTonVPN_sample":
                 return aiohttp_web.json_response({
-                    "username": "VelTonVPN_geupx",
+                    "username": "VelTonVPN_sample",
                     "status": "active",
                     "used_traffic": 1000,
                     "data_limit": 5000,
@@ -383,7 +384,7 @@ class SubscriptionDBAndWebTests(unittest.IsolatedAsyncioTestCase):
             res_ok = await client.resolve_by_token(valid_token)
             self.assertIsNotNone(res_ok)
             self.assertTrue(res_ok["verified"])
-            self.assertEqual(res_ok["username"], "VelTonVPN_geupx")
+            self.assertEqual(res_ok["username"], "VelTonVPN_sample")
 
             # Forged token rejected via /info + /sub
             res_bad = await client.resolve_by_token(forged_token)

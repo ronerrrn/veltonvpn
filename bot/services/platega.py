@@ -104,21 +104,24 @@ class PlategaService:
         if use_bonus:
             balance = await crud.get_bonus_balance(telegram_id)
             candidate = min(balance, max(0, plan_rub - 1))
-            if candidate > 0 and await crud.spend_bonus_balance(telegram_id, candidate):
+            if candidate > 0:
                 bonus_to_spend = candidate
 
         final_rub = plan_rub - bonus_to_spend
         method_code = payment_method or settings.platega_sbp_method
         method_name = "platega_sbp" if method_code == 2 else f"platega_{method_code}"
 
-        payment = await crud.create_payment(
-            telegram_id=telegram_id,
-            plan_key=plan_key,
-            method=method_name,
-            amount=float(final_rub),
-            currency="RUB",
-            bonus_spent=bonus_to_spend,
-        )
+        try:
+            payment = await crud.create_payment(
+                telegram_id=telegram_id,
+                plan_key=plan_key,
+                method=method_name,
+                amount=float(final_rub),
+                currency="RUB",
+                bonus_spent=bonus_to_spend,
+            )
+        except crud.InsufficientBonus as exc:
+            raise PlategaError("Баланс изменился. Повторите оплату.") from exc
 
         base_url = settings.site_domain.rstrip("/")
         payload = f"{payment.id}:{telegram_id}:{plan_key}"
@@ -202,7 +205,9 @@ class PlategaService:
                 logger.info(f"Platega payment {payment_id} already processed")
                 return None
 
-            claimed = await crud.claim_payment_for_activation(payment_id)
+            claimed = await crud.claim_payment_for_activation(
+                payment_id, charge_id=transaction_id or payment.external_id
+            )
             if not claimed:
                 payment = await crud.get_payment_by_id(payment_id)
                 if not payment:
@@ -236,7 +241,6 @@ class PlategaService:
                 )
             except Exception as exc:
                 logger.exception(f"Platega activation failed for payment {payment_id}: {exc}")
-                await crud.release_payment_claim(payment_id)
                 await notify_admins(
                     "⚠️ <b>Platega: ошибка активации</b>\n\n"
                     f"Платёж: <code>#{payment_id}</code>\n"
@@ -279,7 +283,7 @@ class PlategaService:
             return
 
         if status == "CANCELED":
-            if payment.status in FULFILLED_STATUSES:
+            if payment.status in FULFILLED_STATUSES or payment.status == "processing":
                 logger.warning(f"Platega payment {payment_id} already paid, ignoring CANCELED")
                 return
             await crud.update_payment_status(payment_id, status="canceled")

@@ -24,25 +24,25 @@ async def sync_sub_from_marzban_data(
     if not marzban_data:
         return live_status, live_expires
 
-    m_status = str(marzban_data.get("status") or "").strip().lower()
-    if m_status and m_status != "unknown":
-        live_status = m_status
-        if m_status != sub.status:
-            await crud.update_subscription_status(sub.id, m_status)
-            sub.status = m_status
-
-    expire_ts = marzban_data.get("expire")
-    if expire_ts:
-        m_expires = datetime.fromtimestamp(float(expire_ts), tz=timezone.utc).replace(
-            tzinfo=None
-        )
-        live_expires = m_expires
-        if not sub.expires_at or abs((m_expires - sub.expires_at).total_seconds()) > 60:
-            await crud.set_subscription_expiry(sub.id, m_expires)
-            sub.expires_at = m_expires
-            sub.notified_24h = False
-            sub.notified_10h = False
-            sub.notified_1h = False
+    changes = {}
+    status = str(marzban_data.get("status") or "").strip().lower()
+    if status and status != "unknown" and status != sub.status:
+        changes["status"] = live_status = status
+    limit = marzban_data.get("data_limit")
+    if limit is not None and int(limit) != sub.traffic_limit_bytes:
+        changes["traffic_limit_bytes"] = int(limit)
+    if marzban_data.get("expire"):
+        live_expires = datetime.fromtimestamp(
+            float(marzban_data["expire"]), timezone.utc
+        ).replace(tzinfo=None)
+        if live_expires != sub.expires_at:
+            changes["expires_at"] = live_expires
+            if not sub.expires_at or abs((live_expires - sub.expires_at).total_seconds()) > 60:
+                changes.update(notified_24h=False, notified_10h=False, notified_1h=False)
+    if changes:
+        await crud.sync_subscription(sub.id, changes)
+        for key, value in changes.items():
+            setattr(sub, key, value)
 
     return live_status, live_expires
 

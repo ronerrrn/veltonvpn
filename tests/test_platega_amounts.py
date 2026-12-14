@@ -38,7 +38,7 @@ class TransactionMatchesPaymentTests(unittest.TestCase):
     def setUp(self) -> None:
         self.payment = SimpleNamespace(
             id=55,
-            telegram_id=5104046987,
+            telegram_id=999001,
             plan_key="1month",
             amount=1.0,
             currency="RUB",
@@ -48,7 +48,7 @@ class TransactionMatchesPaymentTests(unittest.TestCase):
         base = {
             "amount": 1.08,
             "currency": "RUB",
-            "payload": "55:5104046987:1month",
+            "payload": "55:999001:1month",
         }
         base.update(overrides)
         return base

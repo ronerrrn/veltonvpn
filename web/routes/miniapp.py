@@ -1,7 +1,7 @@
 """VelTon — Telegram Mini App API routes."""
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
@@ -18,6 +18,7 @@ from bot.config import PLANS, settings
 from bot.database import crud
 from bot.services.activation import activate_subscription
 from bot.services.marzban import marzban
+from bot.services.traffic import usage_history
 from bot.services.payment import cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
 from bot.utils.bot_info import get_bot_username
@@ -221,7 +222,9 @@ async def get_miniapp_profile(
             if marzban_user.get("data_limit"):
                 limit_bytes = marzban_user["data_limit"]
             if marzban_user.get("expire"):
-                expires_at = datetime.fromtimestamp(marzban_user["expire"])
+                expires_at = datetime.fromtimestamp(
+                    marzban_user["expire"], timezone.utc
+                ).replace(tzinfo=None)
 
         now = datetime.utcnow()
         days_left = max(0, (expires_at - now).days) if expires_at else 0
@@ -252,6 +255,10 @@ async def get_miniapp_profile(
             "usedGb": round(used_bytes / (1024**3), 2),
             "limitGb": max(1, round(limit_bytes / (1024**3))),
             "subUrl": sub_url,
+            "history": await usage_history(
+                sub.id, (marzban_user or {}).get("used_traffic"), limit_bytes
+            ),
+            "usageAvailable": (marzban_user or {}).get("used_traffic") is not None,
         }
 
     raw_payments = await crud.get_payments(tg_id)
@@ -369,20 +376,21 @@ async def create_miniapp_payment(
     # 0. Полная оплата бонусами (100%)
     if req.method == "bonus":
         price_rub = int(plan["rub"])
-        if not await crud.spend_bonus_balance(tg_id, price_rub):
+        try:
+            payment = await crud.create_payment(
+                telegram_id=tg_id,
+                plan_key=req.plan_key,
+                method="bonus",
+                amount=0.0,
+                currency="RUB",
+                bonus_spent=price_rub,
+                status="processing",
+            )
+        except crud.InsufficientBonus:
             raise HTTPException(
                 status_code=400,
                 detail="Недостаточно бонусов для полной оплаты тарифа",
             )
-        payment = await crud.create_payment(
-            telegram_id=tg_id,
-            plan_key=req.plan_key,
-            method="bonus",
-            amount=0.0,
-            currency="RUB",
-            bonus_spent=price_rub,
-            status="paid",
-        )
         try:
             await activate_subscription(
                 telegram_id=tg_id,
@@ -390,13 +398,12 @@ async def create_miniapp_payment(
                 tg_username=tg_user.get("username"),
                 payment_id=payment.id,
             )
+            await crud.update_payment_status(payment.id, status="paid")
         except Exception as exc:
             logger.exception(f"Miniapp bonus activation failed for user {tg_id}: {exc}")
-            await crud.update_payment_status(payment.id, status="failed")
-            await crud.refund_payment_bonus(payment.id)
             raise HTTPException(
                 status_code=500,
-                detail="Ошибка активации подписки. Бонусы возвращены на баланс.",
+                detail="Активация задерживается. Повторная попытка пройдёт автоматически.",
             ) from exc
 
         return {
@@ -559,7 +566,6 @@ async def check_miniapp_crypto_payment(
             payment_id=payment.id,
         )
     except Exception as exc:
-        await crud.release_payment_claim(payment.id)
         logger.exception(f"Miniapp CryptoBot activation failed for payment {payment.id}: {exc}")
         raise HTTPException(
             status_code=500,

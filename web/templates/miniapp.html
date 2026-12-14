@@ -354,6 +354,10 @@
       font-size: 12px;
     }
 
+    .usage-week { display: flex; gap: 4px; margin: 14px 0; }
+    .usage-day { flex: 1; text-align: center; min-width: 0; font-size: 10px; }
+    .usage-day i { display: block; margin: 5px auto; width: 65%; border-radius: 4px;
+      background: currentColor; opacity: .8; }
     .progress-track {
       width: 100%;
       height: 28px;
@@ -786,6 +790,11 @@
           </svg>
         </div>
       </div>
+      <details style="margin-top: 16px">
+        <summary>Расход за 7 дней · ГБ</summary>
+        <div id="usage-week" class="usage-week"></div>
+        <div class="card-desc" id="usage-estimate"></div>
+      </details>
     </div>
 
     <div class="card hidden" id="key-card">
@@ -1188,6 +1197,28 @@
         document.getElementById('traffic-text').innerHTML = `${subscription.usedGb} / ${subscription.limitGb} <span>ГБ</span>`;
         document.getElementById('traffic-bar').style.width = `${pct}%`;
 
+        if (subscription.usageAvailable === false) {
+          document.getElementById('traffic-text').textContent = 'Данные временно недоступны';
+        }
+        document.querySelector('#traffic-card .progress-track').hidden = subscription.usageAvailable === false;
+        const week = document.getElementById('usage-week');
+        week.replaceChildren();
+        const days = subscription.history?.days || [];
+        const peak = Math.max(0.01, ...days.map(d => d.gb || 0));
+        week.style.alignItems = 'end';
+        for (const {day, gb} of days) {
+          const column = document.createElement('div');
+          column.className = 'usage-day';
+          const bar = document.createElement('i');
+          bar.style.height = (gb ? Math.max(2, 48 * gb / peak) : 0) + 'px';
+          column.append(gb == null ? '—' : String(gb), bar, day);
+          week.append(column);
+        }
+        const remaining = subscription.history?.remainingDays;
+        document.getElementById('usage-estimate').textContent =
+          (remaining == null ? 'Для прогноза нужны данные минимум за 3 дня и ненулевой расход.'
+            : 'При таком расходе трафика хватит примерно на ' + remaining + ' дн.') +
+          ' Дни по UTC. Прочерк — нет данных.';
         state.currentSubUrl = subscription.subUrl;
         document.getElementById('sub-link').textContent = subscription.subUrl;
       } else {

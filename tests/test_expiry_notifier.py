@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import sys
 from pathlib import Path
 import types
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 import unittest
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -37,6 +37,7 @@ from bot.services.expiry_notifier import check_expiring_subscriptions
 
 class ExpiryNotifierTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        self.enterContext(patch("bot.services.expiry_notifier.marzban.get_users", return_value=[]))
         self.engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
         async with self.engine.begin() as conn:
             await conn.run_sync(models.Base.metadata.create_all)
