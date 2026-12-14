@@ -75,7 +75,7 @@ class Payments(unittest.IsolatedAsyncioTestCase):
     async def test_unix_expiry(self):
         from bot.services.marzban import marzban
         with (
-            patch("bot.services.marzban.time", return_value=1900000000),
+            patch("bot.services.marzban.time.time", return_value=1900000000),
             patch.object(marzban, "get_active_inbounds", return_value=({}, {})),
             patch.object(marzban, "_request", return_value={}) as request,
             patch.object(marzban, "get_user", return_value={"expire": 1}),

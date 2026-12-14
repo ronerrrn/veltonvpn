@@ -7,7 +7,6 @@ Docs: https://gozargah.github.io/marzban/api-reference
 import asyncio
 import time
 from contextlib import asynccontextmanager
-from time import time
 from typing import Any, AsyncIterator, Dict, Optional
 from urllib.parse import quote, urlparse
 
@@ -199,7 +198,7 @@ class MarzbanAPI:
         Returns:
             Full user object from Marzban including subscription_url.
         """
-        expire_timestamp = expire_at or int(time()) + days * 86400
+        expire_timestamp = expire_at or int(time.time()) + days * 86400
         proxies, inbounds = await self.get_active_inbounds()
 
         payload = {
@@ -303,7 +302,7 @@ class MarzbanAPI:
             raise Exception(f"User {username} not found in Marzban")
 
         current_expire = user.get("expire", 0) or 0
-        now = int(time())
+        now = int(time.time())
         base = max(current_expire, now)
         new_expire = base + extra_days * 86400
 
