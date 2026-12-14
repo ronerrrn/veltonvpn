@@ -59,3 +59,15 @@ class Payments(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await crud.refund_payment_bonus(payment.id), 80)
         self.assertEqual(await crud.refund_payment_bonus(payment.id), 0)
         self.assertEqual(await crud.get_bonus_balance(42), 100)
+
+    async def test_manual_extension_sync(self):
+        from bot.services.activation import extend_subscription
+        from bot.services.subscription_lookup import sync_sub_from_marzban_data
+        sub = await crud.create_subscription(42, "user", "promo", "old", 100, None)
+        with patch("bot.services.activation.marzban", self.remote):
+            self.remote.extend_user.return_value = {"expire": 2100000000, "data_limit": 400}
+            await extend_subscription(sub, 10, 300, "1month")
+        saved = await crud.get_active_subscription(42)
+        self.assertEqual((saved.plan_key, saved.traffic_limit_bytes), ("1month", 400))
+        await sync_sub_from_marzban_data(saved, {"data_limit": 700})
+        self.assertEqual((await crud.get_active_subscription(42)).traffic_limit_bytes, 700)

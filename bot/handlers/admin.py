@@ -16,6 +16,7 @@ from aiogram.types import (
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
+from bot.services.activation import extend_subscription
 from bot.keyboards.inline import (
     admin_advertisers_kb,
     admin_kb,
@@ -321,11 +322,7 @@ async def admin_grant_plan(message: Message, state: FSMContext) -> None:
 
         existing = await crud.get_active_subscription(target_id)
         if existing:
-            await marzban.extend_user(
-                username=existing.marzban_username,
-                extra_days=plan["days"],
-                extra_traffic_bytes=total_traffic,
-            )
+            await extend_subscription(existing, plan["days"], total_traffic, plan_key)
             action_text = "продлена"
         else:
             display_name = f"VelTonVPN - @{tg_username}" if tg_username else "VelTonVPN"

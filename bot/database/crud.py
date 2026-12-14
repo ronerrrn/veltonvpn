@@ -1518,3 +1518,8 @@ async def get_all_server_requests(limit: int = 100) -> List[ServerRequest]:
         return list(result.scalars().all())
 
 
+
+
+async def sync_subscription(sub_id: int, changes: dict) -> None:
+    async with async_session() as db, db.begin():
+        await db.execute(update(Subscription).where(Subscription.id == sub_id).values(**changes))

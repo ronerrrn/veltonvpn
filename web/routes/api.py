@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
+from bot.services.activation import extend_subscription
 from bot.services.marzban import marzban
 from bot.services.subscription_lookup import (
     build_public_sub_url,
@@ -172,17 +173,9 @@ async def extend_subscription(
 
     # Update in Marzban
     try:
-        await marzban.extend_user(target_sub.marzban_username, extra_days=req.days)
-    except Exception:
-        pass
-
-    # Update in DB
-    now = datetime.utcnow()
-    base_date = max(target_sub.expires_at or now, now)
-    new_expires = base_date + timedelta(days=req.days)
-
-    await crud.set_subscription_expiry(target_sub.id, new_expires)
-    await crud.update_subscription_status(target_sub.id, "active")
+        new_expires = await extend_subscription(target_sub, req.days)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Не удалось продлить подписку") from exc
 
     return {
         "success": True,

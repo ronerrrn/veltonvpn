@@ -53,18 +53,7 @@ async def activate_subscription(
     existing = await crud.get_active_subscription(telegram_id)
 
     if existing:
-        await marzban.extend_user(
-            username=existing.marzban_username,
-            extra_days=plan["days"],
-            extra_traffic_bytes=total_traffic,
-        )
-
-        now = datetime.utcnow()
-        base_date = max(existing.expires_at or now, now)
-        new_expires = base_date + timedelta(days=plan["days"])
-        await crud.set_subscription_expiry(existing.id, new_expires)
-        await crud.update_subscription_plan(existing.id, plan_key)
-        await crud.update_subscription_status(existing.id, "active")
+        new_expires = await extend_subscription(existing, plan["days"], total_traffic, plan_key)
 
         sub_url = (
             await marzban.get_subscription_url(existing.marzban_username)
@@ -73,8 +62,6 @@ async def activate_subscription(
         )
         if sub_url and sub_url != existing.subscription_url:
             await crud.update_subscription_url(existing.id, sub_url)
-
-        await reward_referral_for_payment(telegram_id, payment_id, plan_key)
 
         return ActivationResult(
             created=False,
@@ -105,8 +92,6 @@ async def activate_subscription(
         traffic_limit_bytes=total_traffic,
         expires_at=expires_at,
     )
-
-    await reward_referral_for_payment(telegram_id, payment_id, plan_key)
 
     return ActivationResult(
         created=True,
@@ -162,3 +147,17 @@ async def recover_bonus_payments():
             await crud.update_payment_status(payment_id, "paid")
         except Exception:
             logger.exception("Failed to recover bonus payment {}", payment_id)
+
+
+async def extend_subscription(sub, days: int, traffic: int = 0, plan_key=None) -> datetime:
+    """Apply a manual grant and store the actual Marzban response atomically."""
+    remote = await marzban.extend_user(
+        username=sub.marzban_username, extra_days=days, extra_traffic_bytes=traffic
+    )
+    expires = datetime.fromtimestamp(remote["expire"], timezone.utc).replace(tzinfo=None)
+    await crud.sync_subscription(sub.id, dict(
+        expires_at=expires, plan_key=plan_key or sub.plan_key,
+        traffic_limit_bytes=remote["data_limit"], status="active",
+        notified_24h=False, notified_10h=False, notified_1h=False,
+    ))
+    return expires

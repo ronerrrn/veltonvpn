@@ -18,6 +18,7 @@ from aiogram.types import (
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
+from bot.services.activation import extend_subscription
 from bot.keyboards.inline import (
     advertiser_referral_kb,
     back_kb,
@@ -720,11 +721,7 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
             existing = await crud.get_active_subscription(message.from_user.id)
             if existing:
                 traffic_bytes = int(promo.reward_traffic_gb * (promo.reward_days / 30) * 1024**3)
-                await marzban.extend_user(
-                    username=existing.marzban_username,
-                    extra_days=promo.reward_days,
-                    extra_traffic_bytes=traffic_bytes,
-                )
+                await extend_subscription(existing, promo.reward_days, traffic_bytes)
                 await message.answer(
                     f"🎉 <b>Промокод активирован!</b>\n\n"
                     f"➕ Добавлено: {promo.reward_days} дней\n"
