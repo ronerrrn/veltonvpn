@@ -140,21 +140,21 @@ async def pay_with_bonus(callback: CallbackQuery) -> None:
     price_rub = int(plan["rub"])
     tg_id = callback.from_user.id
 
-    if not await crud.spend_bonus_balance(tg_id, price_rub):
+    try:
+        payment = await crud.create_payment(
+            telegram_id=tg_id,
+            plan_key=plan_key,
+            method="bonus",
+            amount=0.0,
+            currency="RUB",
+            bonus_spent=price_rub,
+            status="processing",
+        )
+    except crud.InsufficientBonus:
         await callback.answer(
             "❌ Недостаточно бонусов для полной оплаты", show_alert=True
         )
         return
-
-    payment = await crud.create_payment(
-        telegram_id=tg_id,
-        plan_key=plan_key,
-        method="bonus",
-        amount=0.0,
-        currency="RUB",
-        bonus_spent=price_rub,
-        status="paid",
-    )
 
     try:
         result = await activate_subscription(
@@ -163,12 +163,11 @@ async def pay_with_bonus(callback: CallbackQuery) -> None:
             tg_username=callback.from_user.username,
             payment_id=payment.id,
         )
+        await crud.update_payment_status(payment.id, status="paid")
     except Exception as exc:
         logger.exception(f"Bonus activation failed for user {tg_id}: {exc}")
-        await crud.update_payment_status(payment.id, status="failed")
-        await crud.refund_payment_bonus(payment.id)
         await callback.answer(
-            "❌ Ошибка активации. Бонусы возвращены на баланс.", show_alert=True
+            "Активация задерживается. Повторная попытка пройдёт автоматически.", show_alert=True
         )
         return
 

@@ -140,3 +140,25 @@ def format_activation_message(result: ActivationResult) -> str:
     if result.created:
         lines += ["", "📱 Отправь /howto, чтобы узнать, как подключить."]
     return "\n".join(lines)
+
+
+async def recover_bonus_payments():
+    """Resume reserved bonus purchases even if the bot stopped after debit."""
+    from loguru import logger
+    from sqlalchemy import select
+    from bot.database.models import Payment
+
+    async with crud.async_session() as db:
+        ids = list(await db.scalars(select(Payment.id).where(
+            Payment.method == "bonus", Payment.status == "processing",
+            Payment.updated_at < datetime.utcnow() - timedelta(minutes=10),
+        )))
+    for payment_id in ids:
+        try:
+            if not await crud.claim_payment_for_activation(payment_id):
+                continue
+            payment = await crud.get_payment_by_id(payment_id)
+            await activate_subscription(payment.telegram_id, payment.plan_key, payment_id=payment_id)
+            await crud.update_payment_status(payment_id, "paid")
+        except Exception:
+            logger.exception("Failed to recover bonus payment {}", payment_id)

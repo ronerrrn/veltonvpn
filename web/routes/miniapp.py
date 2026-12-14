@@ -369,20 +369,21 @@ async def create_miniapp_payment(
     # 0. Полная оплата бонусами (100%)
     if req.method == "bonus":
         price_rub = int(plan["rub"])
-        if not await crud.spend_bonus_balance(tg_id, price_rub):
+        try:
+            payment = await crud.create_payment(
+                telegram_id=tg_id,
+                plan_key=req.plan_key,
+                method="bonus",
+                amount=0.0,
+                currency="RUB",
+                bonus_spent=price_rub,
+                status="processing",
+            )
+        except crud.InsufficientBonus:
             raise HTTPException(
                 status_code=400,
                 detail="Недостаточно бонусов для полной оплаты тарифа",
             )
-        payment = await crud.create_payment(
-            telegram_id=tg_id,
-            plan_key=req.plan_key,
-            method="bonus",
-            amount=0.0,
-            currency="RUB",
-            bonus_spent=price_rub,
-            status="paid",
-        )
         try:
             await activate_subscription(
                 telegram_id=tg_id,
@@ -390,13 +391,12 @@ async def create_miniapp_payment(
                 tg_username=tg_user.get("username"),
                 payment_id=payment.id,
             )
+            await crud.update_payment_status(payment.id, status="paid")
         except Exception as exc:
             logger.exception(f"Miniapp bonus activation failed for user {tg_id}: {exc}")
-            await crud.update_payment_status(payment.id, status="failed")
-            await crud.refund_payment_bonus(payment.id)
             raise HTTPException(
                 status_code=500,
-                detail="Ошибка активации подписки. Бонусы возвращены на баланс.",
+                detail="Активация задерживается. Повторная попытка пройдёт автоматически.",
             ) from exc
 
         return {

@@ -44,3 +44,18 @@ class Payments(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first, retry)
         self.assertEqual(first.args[1]["expire"], 2100000000 + 30 * 86400)
         self.assertEqual((await crud.get_active_subscription(42)).traffic_limit_bytes, 600)
+
+    async def test_debit_rollback_and_refund(self):
+        from sqlalchemy.exc import IntegrityError
+        await crud.get_or_create_user(42)
+        await crud.add_bonus_balance(42, 100)
+        with self.assertRaises(IntegrityError):
+            await crud.create_payment(42, None, "bonus", 0, "RUB", bonus_spent=80)
+        self.assertEqual(await crud.get_bonus_balance(42), 100)
+        payment = await crud.create_payment(42, "1month", "bonus", 0, "RUB", bonus_spent=80)
+        with self.assertRaises(crud.InsufficientBonus):
+            await crud.create_payment(42, "1month", "bonus", 0, "RUB", bonus_spent=80)
+        self.assertEqual(await crud.get_bonus_balance(42), 20)
+        self.assertEqual(await crud.refund_payment_bonus(payment.id), 80)
+        self.assertEqual(await crud.refund_payment_bonus(payment.id), 0)
+        self.assertEqual(await crud.get_bonus_balance(42), 100)

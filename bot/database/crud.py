@@ -869,6 +869,10 @@ async def count_active_subscriptions() -> int:
 #  PAYMENTS
 # ═══════════════════════════════════════════════════════════════
 
+class InsufficientBonus(ValueError):
+    pass
+
+
 async def create_payment(
     telegram_id: int,
     plan_key: str,
@@ -880,6 +884,16 @@ async def create_payment(
     status: str = "pending",
 ) -> Payment:
     async with async_session() as session:
+        if bonus_spent < 0:
+            raise ValueError("Negative bonus reservation")
+        if bonus_spent:
+            debit = await session.execute(
+                update(User).where(
+                    User.telegram_id == telegram_id, User.bonus_balance >= bonus_spent
+                ).values(bonus_balance=User.bonus_balance - bonus_spent)
+            )
+            if debit.rowcount != 1:
+                raise InsufficientBonus()
         payment = Payment(
             telegram_id=telegram_id,
             plan_key=plan_key,
