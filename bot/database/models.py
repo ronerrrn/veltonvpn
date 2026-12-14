@@ -243,3 +243,17 @@ class ServerRequest(Base):
     def __repr__(self) -> str:
         return f"<ServerRequest id={self.id} contact={self.contact} country={self.country}>"
 
+
+
+class Activation(Base):
+    """Durable Marzban target. A nullable unique owner serializes open purchases."""
+
+    __tablename__ = "activations"
+
+    payment_id = Column(Integer, primary_key=True, autoincrement=False)
+    owner = Column(BigInteger, unique=True, nullable=True)
+    username = Column(String(255))
+    created = Column(Boolean)
+    expiry = Column(BigInteger)
+    traffic = Column(BigInteger)
+    url = Column(Text)

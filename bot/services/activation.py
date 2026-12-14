@@ -1,11 +1,12 @@
 """VelTon VPN — Subscription activation shared by bot and web payments."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from bot.config import PLANS, get_total_traffic_bytes
 from bot.database import crud
+from bot.services.fulfillment import fulfill
 from bot.services.marzban import marzban
 from bot.services.referral import reward_referral_for_payment
 from bot.utils.helpers import format_bytes, generate_vpn_username
@@ -39,6 +40,16 @@ async def activate_subscription(
     """
     plan = PLANS[plan_key]
     total_traffic = get_total_traffic_bytes(plan_key)
+    if payment_id is not None:
+        job = await fulfill(payment_id, telegram_id, plan_key, plan["days"], total_traffic)
+        await reward_referral_for_payment(telegram_id, payment_id, plan_key)
+        return ActivationResult(
+            created=job.created, plan_key=plan_key, plan_name=plan["name"],
+            days=plan["days"], traffic_bytes=total_traffic,
+            expires_at=datetime.fromtimestamp(job.expiry, timezone.utc).replace(tzinfo=None),
+            subscription_url=job.url, marzban_username=job.username,
+        )
+
     existing = await crud.get_active_subscription(telegram_id)
 
     if existing:

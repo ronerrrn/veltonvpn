@@ -39,7 +39,6 @@ from bot.services.referral import (
     MIN_BONUS_WITHDRAWAL,
     RENEWAL_MONTH_BONUS,
     format_money,
-    reward_referral_for_payment,
 )
 from bot.utils.helpers import (
     format_bytes,
@@ -805,107 +804,14 @@ async def _activate_vpn(
     payment_id: int | None = None,
 ) -> None:
     """Create or extend VPN user after successful payment."""
-    plan = PLANS[plan_key]
-    vpn_username = generate_vpn_username(telegram_id, tg_username)
-    total_traffic = get_total_traffic_bytes(plan_key)
-
+    result = await activate_subscription(telegram_id, plan_key, tg_username, payment_id)
     try:
-        if action == "extend":
-            existing = await crud.get_active_subscription(telegram_id)
-            if existing:
-                await marzban.extend_user(
-                    username=existing.marzban_username,
-                    extra_days=plan["days"],
-                    extra_traffic_bytes=total_traffic,
-                )
-                now = datetime.utcnow()
-                base_date = max(existing.expires_at or now, now)
-                new_expires = base_date + timedelta(days=plan["days"])
-                from bot.database import async_session
-                from bot.database.models import Subscription
-                from sqlalchemy import update
-
-                async with async_session() as session:
-                    await session.execute(
-                        update(Subscription)
-                        .where(Subscription.id == existing.id)
-                        .values(
-                            expires_at=new_expires,
-                            plan_key=plan_key,
-                        )
-                    )
-                    await session.commit()
-
-                sub_url = await marzban.get_subscription_url(existing.marzban_username)
-                if sub_url and sub_url != existing.subscription_url:
-                    await crud.update_subscription_url(existing.id, sub_url)
-
-                if paid:
-                    await reward_referral_for_payment(
-                        telegram_id, payment_id, plan_key
-                    )
-
-                text = (
-                    f"✅ <b>Подписка продлена!</b>\n\n"
-                    f"📅 Новый срок: до {new_expires.strftime('%d.%m.%Y')}\n"
-                    f"📊 Добавлено: {format_bytes(total_traffic)} трафика\n\n"
-                    f"🔗 Ссылка подписки (не изменилась):\n"
-                    f"<code>{sub_url}</code>"
-                )
-                await message.answer(text, parse_mode="HTML", reply_markup=main_menu_kb())
-                return
-
-        # Create new Marzban user
-        #display_name = f"VelTonVPN - @{tg_username}" if tg_username else "VelTonVPN"
-        display_name = f"VelTonVPN"
-        result = await marzban.create_user(
-            username=vpn_username,
-            days=plan["days"],
-            traffic_bytes=total_traffic,
-            note=display_name,
-        )
-
-        sub_url = await marzban.get_subscription_url(vpn_username)
-        expires_at = datetime.utcnow() + timedelta(days=plan["days"])
-
-        await crud.create_subscription(
-            telegram_id=telegram_id,
-            marzban_username=vpn_username,
-            plan_key=plan_key,
-            subscription_url=sub_url or "",
-            traffic_limit_bytes=total_traffic,
-            expires_at=expires_at,
-        )
-
-        if paid:
-            await reward_referral_for_payment(telegram_id, payment_id, plan_key)
-
-        text = (
-            f"🎉 <b>Velton подключён!</b>\n\n"
-            f"{plan['emoji']} Тариф: {plan['name']}\n"
-            f"📅 Действует до: {expires_at.strftime('%d.%m.%Y')}\n"
-            f"📊 Трафик: {format_bytes(total_traffic)}\n\n"
-            f"🔗 <b>Ссылка подписки</b> (скопируй и вставь в Happ):\n"
-            f"<code>{sub_url}</code>\n\n"
-            f"📱 Отправь /howto, чтобы узнать как подключить."
-        )
-
-        await message.answer(text, parse_mode="HTML", reply_markup=main_menu_kb())
-
-    except Exception as e:
-        logger.error(f"Velton activation error for {telegram_id}: {e}")
         await message.answer(
-            "❌ <b>Ошибка активации.</b>\n\n"
-            "Напишите в поддержку — @sidneyvpn\n"
-            f"Ваш ID: <code>{telegram_id}</code>",
-            parse_mode="HTML",
-            reply_markup=main_menu_kb(),
+            format_activation_message(result), parse_mode="HTML", reply_markup=main_menu_kb()
         )
+    except Exception:
+        logger.exception("Could not send activation confirmation")
 
-
-# ═══════════════════════════════════════════════════════════════
-#  EXTEND FLOW
-# ═══════════════════════════════════════════════════════════════
 
 @router.callback_query(F.data == "extend")
 async def show_extend_plans(callback: CallbackQuery) -> None:

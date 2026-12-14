@@ -1,0 +1,46 @@
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from bot.database import crud
+from bot.database.models import Base
+from bot.services import fulfillment as service
+
+
+class Payments(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        self.addAsyncCleanup(engine.dispose)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        self.sessions = async_sessionmaker(engine, expire_on_commit=False)
+        self.enterContext(patch.object(crud, "async_session", self.sessions))
+        self.remote = self.enterContext(patch.object(service, "marzban", AsyncMock()))
+        self.remote.get_subscription_url.return_value = "https://example.org/sub"
+        payment = await crud.create_payment(42, "1month", "stars", 100, "XTR")
+        self.args = (payment.id, 42, "1month", 30, 500)
+
+    async def test_creation_timeout(self):
+        self.remote.get_user.return_value = None
+        self.remote.create_user.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            await service.fulfill(*self.args)
+        saved = self.remote.create_user.await_args.kwargs
+        self.remote.get_user.return_value = saved
+        job = await service.fulfill(*self.args)
+        self.assertEqual(job.username, saved["username"])
+        self.remote.create_user.assert_awaited_once()
+
+    async def test_retry_after_remote_success(self):
+        await crud.create_subscription(42, "existing", "1month", "old", 100, None)
+        self.remote.get_user.return_value = {"expire": 2100000000, "data_limit": 100}
+        with patch.object(service, "finish", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                await service.fulfill(*self.args)
+        await service.fulfill(*self.args)
+        await service.fulfill(*self.args)
+        first, retry = self.remote.modify_user.await_args_list
+        self.assertEqual(first, retry)
+        self.assertEqual(first.args[1]["expire"], 2100000000 + 30 * 86400)
+        self.assertEqual((await crud.get_active_subscription(42)).traffic_limit_bytes, 600)

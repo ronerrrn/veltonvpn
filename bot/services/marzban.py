@@ -186,6 +186,7 @@ class MarzbanAPI:
         days: int,
         traffic_bytes: int,
         note: str = "",
+        expire_at: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Create a new VPN user in Marzban.
 
@@ -198,7 +199,7 @@ class MarzbanAPI:
         Returns:
             Full user object from Marzban including subscription_url.
         """
-        expire_timestamp = int((datetime.utcnow() + timedelta(days=days)).timestamp())
+        expire_timestamp = expire_at or int((datetime.utcnow() + timedelta(days=days)).timestamp())
         proxies, inbounds = await self.get_active_inbounds()
 
         payload = {
