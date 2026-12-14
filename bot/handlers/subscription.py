@@ -1,7 +1,5 @@
 """VelTon VPN Bot — Subscription purchase & management handlers."""
 
-from datetime import datetime, timedelta
-import html
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -16,41 +14,30 @@ from aiogram.types import (
     PreCheckoutQuery,
 )
 
-from bot.config import PLANS, get_total_traffic_bytes, settings
+from bot.config import PLANS
 from bot.database import crud
+from bot.handlers import referrals
 from bot.keyboards.inline import (
-    advertiser_referral_kb,
     back_kb,
-    bonus_withdraw_cancel_kb,
     howto_kb,
     main_menu_kb,
     payment_method_kb,
     plans_kb,
     subscription_kb,
-    user_referral_kb,
 )
-from bot.services.activation import activate_subscription, format_activation_message
+from bot.services.activation import activate_subscription, create_grant, extend_subscription, format_activation_message
 from bot.services.marzban import marzban
 from bot.services.payment import cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
-from bot.services.referral import (
-    ADVERTISER_COMMISSION_PERCENT,
-    FIRST_MONTH_BONUS,
-    MIN_BONUS_WITHDRAWAL,
-    RENEWAL_MONTH_BONUS,
-    format_money,
-    reward_referral_for_payment,
-)
 from bot.utils.helpers import (
     format_bytes,
     format_remaining_time,
-    generate_vpn_username,
     resolve_subscription_url,
 )
-from bot.utils.notify import notify_admins
 from loguru import logger
 
 router = Router(name="subscription")
+router.include_router(referrals.router)
 
 
 # ── FSM for promo code ───────────────────────────────────────
@@ -58,10 +45,6 @@ router = Router(name="subscription")
 class PromoState(StatesGroup):
     waiting_code = State()
 
-
-class BonusWithdrawState(StatesGroup):
-    waiting_amount = State()
-    waiting_requisites = State()
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -141,21 +124,21 @@ async def pay_with_bonus(callback: CallbackQuery) -> None:
     price_rub = int(plan["rub"])
     tg_id = callback.from_user.id
 
-    if not await crud.spend_bonus_balance(tg_id, price_rub):
+    try:
+        payment = await crud.create_payment(
+            telegram_id=tg_id,
+            plan_key=plan_key,
+            method="bonus",
+            amount=0.0,
+            currency="RUB",
+            bonus_spent=price_rub,
+            status="processing",
+        )
+    except crud.InsufficientBonus:
         await callback.answer(
             "❌ Недостаточно бонусов для полной оплаты", show_alert=True
         )
         return
-
-    payment = await crud.create_payment(
-        telegram_id=tg_id,
-        plan_key=plan_key,
-        method="bonus",
-        amount=0.0,
-        currency="RUB",
-        bonus_spent=price_rub,
-        status="paid",
-    )
 
     try:
         result = await activate_subscription(
@@ -164,12 +147,11 @@ async def pay_with_bonus(callback: CallbackQuery) -> None:
             tg_username=callback.from_user.username,
             payment_id=payment.id,
         )
+        await crud.update_payment_status(payment.id, status="paid")
     except Exception as exc:
         logger.exception(f"Bonus activation failed for user {tg_id}: {exc}")
-        await crud.update_payment_status(payment.id, status="failed")
-        await crud.refund_payment_bonus(payment.id)
         await callback.answer(
-            "❌ Ошибка активации. Бонусы возвращены на баланс.", show_alert=True
+            "Активация задерживается. Повторная попытка пройдёт автоматически.", show_alert=True
         )
         return
 
@@ -245,7 +227,6 @@ async def process_stars_payment(message: Message) -> None:
     except ValueError:
         logger.warning(f"Stars payment invalid payment_id in payload: {payload!r}")
         return
-    action = parts[1]
     plan_key = parts[2]
 
     # Idempotency: never activate the same payment twice
@@ -269,23 +250,19 @@ async def process_stars_payment(message: Message) -> None:
         )
         return
 
-    if not await crud.claim_payment_for_activation(payment_id):
+    if not await crud.claim_payment_for_activation(
+        payment_id, charge_id=payment_info.telegram_payment_charge_id
+    ):
         logger.info(f"Stars payment {payment_id} already claimed or processed")
         return
 
-    try:
-        await _activate_vpn(
-            telegram_id=message.from_user.id,
-            plan_key=plan_key,
-            action=action,
-            message=message,
-            tg_username=message.from_user.username,
-            paid=True,
-            payment_id=payment_id,
-        )
-    except Exception:
-        await crud.release_payment_claim(payment_id)
-        raise
+    await _activate_vpn(
+        telegram_id=message.from_user.id,
+        plan_key=plan_key,
+        message=message,
+        tg_username=message.from_user.username,
+        payment_id=payment_id,
+    )
 
     await crud.update_payment_status(
         payment_id,
@@ -362,7 +339,6 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
         await callback.answer("❌ Некорректный платёж", show_alert=True)
         return
 
-    action = parts[1]
     plan_key = parts[2]
     invoice_id = parts[3]
     try:
@@ -416,19 +392,13 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
                 await callback.answer("⏳ Платёж уже обрабатывается.", show_alert=True)
             return
 
-        try:
-            await _activate_vpn(
-                telegram_id=callback.from_user.id,
-                plan_key=plan_key,
-                action=action,
-                message=callback.message,  # type: ignore[arg-type]
-                tg_username=callback.from_user.username,
-                paid=True,
-                payment_id=payment_id,
-            )
-        except Exception:
-            await crud.release_payment_claim(payment_id)
-            raise
+        await _activate_vpn(
+            telegram_id=callback.from_user.id,
+            plan_key=plan_key,
+            message=callback.message,  # type: ignore[arg-type]
+            tg_username=callback.from_user.username,
+            payment_id=payment_id,
+        )
 
         await crud.update_payment_status(payment_id, status="paid")
         await callback.answer("✅ Оплата подтверждена!", show_alert=True)
@@ -713,7 +683,6 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
             await _activate_vpn(
                 telegram_id=message.from_user.id,
                 plan_key=plan_key,
-                action="buy",
                 message=message,
                 tg_username=message.from_user.username,
             )
@@ -722,11 +691,7 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
             existing = await crud.get_active_subscription(message.from_user.id)
             if existing:
                 traffic_bytes = int(promo.reward_traffic_gb * (promo.reward_days / 30) * 1024**3)
-                await marzban.extend_user(
-                    username=existing.marzban_username,
-                    extra_days=promo.reward_days,
-                    extra_traffic_bytes=traffic_bytes,
-                )
+                await extend_subscription(existing, promo.reward_days, traffic_bytes)
                 await message.answer(
                     f"🎉 <b>Промокод активирован!</b>\n\n"
                     f"➕ Добавлено: {promo.reward_days} дней\n"
@@ -736,27 +701,12 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
                 )
             else:
                 # Create new sub with promo days
-                vpn_username = generate_vpn_username(
-                    message.from_user.id, message.from_user.username
-                )
                 traffic_bytes = int(promo.reward_traffic_gb * (promo.reward_days / 30) * 1024**3)
-                await marzban.create_user(
-                    username=vpn_username,
-                    days=promo.reward_days,
-                    traffic_bytes=traffic_bytes,
-                    note=f"PROMO:{code} TG:{message.from_user.id}",
+                sub = await create_grant(
+                    message.from_user.id, "promo", promo.reward_days, traffic_bytes,
+                    message.from_user.username, f"PROMO:{code} TG:{message.from_user.id}",
                 )
-                sub_url = await marzban.get_subscription_url(vpn_username)
-                expires_at = datetime.utcnow() + timedelta(days=promo.reward_days)
-
-                await crud.create_subscription(
-                    telegram_id=message.from_user.id,
-                    marzban_username=vpn_username,
-                    plan_key="promo",
-                    subscription_url=sub_url or "",
-                    traffic_limit_bytes=traffic_bytes,
-                    expires_at=expires_at,
-                )
+                sub_url = sub.subscription_url
                 await message.answer(
                     f"🎉 <b>Промокод активирован! Velton подключён!</b>\n\n"
                     f"📅 Дней: {promo.reward_days}\n"
@@ -798,114 +748,19 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
 async def _activate_vpn(
     telegram_id: int,
     plan_key: str,
-    action: str,
     message: Message,
     tg_username: str | None = None,
-    paid: bool = False,
     payment_id: int | None = None,
 ) -> None:
     """Create or extend VPN user after successful payment."""
-    plan = PLANS[plan_key]
-    vpn_username = generate_vpn_username(telegram_id, tg_username)
-    total_traffic = get_total_traffic_bytes(plan_key)
-
+    result = await activate_subscription(telegram_id, plan_key, tg_username, payment_id)
     try:
-        if action == "extend":
-            existing = await crud.get_active_subscription(telegram_id)
-            if existing:
-                await marzban.extend_user(
-                    username=existing.marzban_username,
-                    extra_days=plan["days"],
-                    extra_traffic_bytes=total_traffic,
-                )
-                now = datetime.utcnow()
-                base_date = max(existing.expires_at or now, now)
-                new_expires = base_date + timedelta(days=plan["days"])
-                from bot.database import async_session
-                from bot.database.models import Subscription
-                from sqlalchemy import update
-
-                async with async_session() as session:
-                    await session.execute(
-                        update(Subscription)
-                        .where(Subscription.id == existing.id)
-                        .values(
-                            expires_at=new_expires,
-                            plan_key=plan_key,
-                        )
-                    )
-                    await session.commit()
-
-                sub_url = await marzban.get_subscription_url(existing.marzban_username)
-                if sub_url and sub_url != existing.subscription_url:
-                    await crud.update_subscription_url(existing.id, sub_url)
-
-                if paid:
-                    await reward_referral_for_payment(
-                        telegram_id, payment_id, plan_key
-                    )
-
-                text = (
-                    f"✅ <b>Подписка продлена!</b>\n\n"
-                    f"📅 Новый срок: до {new_expires.strftime('%d.%m.%Y')}\n"
-                    f"📊 Добавлено: {format_bytes(total_traffic)} трафика\n\n"
-                    f"🔗 Ссылка подписки (не изменилась):\n"
-                    f"<code>{sub_url}</code>"
-                )
-                await message.answer(text, parse_mode="HTML", reply_markup=main_menu_kb())
-                return
-
-        # Create new Marzban user
-        #display_name = f"VelTonVPN - @{tg_username}" if tg_username else "VelTonVPN"
-        display_name = f"VelTonVPN"
-        result = await marzban.create_user(
-            username=vpn_username,
-            days=plan["days"],
-            traffic_bytes=total_traffic,
-            note=display_name,
-        )
-
-        sub_url = await marzban.get_subscription_url(vpn_username)
-        expires_at = datetime.utcnow() + timedelta(days=plan["days"])
-
-        await crud.create_subscription(
-            telegram_id=telegram_id,
-            marzban_username=vpn_username,
-            plan_key=plan_key,
-            subscription_url=sub_url or "",
-            traffic_limit_bytes=total_traffic,
-            expires_at=expires_at,
-        )
-
-        if paid:
-            await reward_referral_for_payment(telegram_id, payment_id, plan_key)
-
-        text = (
-            f"🎉 <b>Velton подключён!</b>\n\n"
-            f"{plan['emoji']} Тариф: {plan['name']}\n"
-            f"📅 Действует до: {expires_at.strftime('%d.%m.%Y')}\n"
-            f"📊 Трафик: {format_bytes(total_traffic)}\n\n"
-            f"🔗 <b>Ссылка подписки</b> (скопируй и вставь в Happ):\n"
-            f"<code>{sub_url}</code>\n\n"
-            f"📱 Отправь /howto, чтобы узнать как подключить."
-        )
-
-        await message.answer(text, parse_mode="HTML", reply_markup=main_menu_kb())
-
-    except Exception as e:
-        logger.error(f"Velton activation error for {telegram_id}: {e}")
         await message.answer(
-            "❌ <b>Ошибка активации.</b>\n\n"
-            "Напишите в поддержку — @sidneyvpn\n"
-            f"Ваш ID: <code>{telegram_id}</code>",
-            parse_mode="HTML",
-            reply_markup=main_menu_kb(),
+            format_activation_message(result), parse_mode="HTML", reply_markup=main_menu_kb()
         )
+    except Exception:
+        logger.exception("Could not send activation confirmation")
 
-
-# ═══════════════════════════════════════════════════════════════
-#  EXTEND FLOW
-# ═══════════════════════════════════════════════════════════════
 
 @router.callback_query(F.data == "extend")
 async def show_extend_plans(callback: CallbackQuery) -> None:
@@ -1081,292 +936,7 @@ async def show_profile(callback: CallbackQuery) -> None:
 
 
 # ═══════════════════════════════════════════════════════════════
-#  REFERRAL
-# ═══════════════════════════════════════════════════════════════
-
-@router.callback_query(F.data == "referral")
-async def show_referral(callback: CallbackQuery) -> None:
-    """Show referral info."""
-    user = await crud.get_user(callback.from_user.id)
-    if not user:
-        await callback.answer("Ошибка", show_alert=True)
-        return
-
-    referrals = await crud.count_referrals(callback.from_user.id)
-    rewarded = await crud.count_rewarded_referrals(callback.from_user.id)
-    bonus_balance = await crud.get_bonus_balance(callback.from_user.id)
-    bot_info = await callback.bot.get_me()  # type: ignore[union-attr]
-    ref_code = user.referral_code or str(callback.from_user.id)
-    ref_link = f"https://t.me/{bot_info.username}?start=ref_{ref_code}"
-
-    if user.is_advertiser:
-        totals = await crud.get_advertiser_totals(callback.from_user.id)
-        payers = await crud.count_advertiser_payers(callback.from_user.id)
-        payouts_enabled = settings.advertiser_payouts_enabled
-        pending_totals: dict = {}
-        paid_totals: dict = {}
-        available_totals: dict = {}
-
-        def money_lines(values: dict, empty: str = "• —") -> str:
-            if not values:
-                return empty
-            return "\n".join(
-                f"• {format_money(total, currency)}"
-                for currency, total in sorted(values.items())
-            )
-
-        if payouts_enabled:
-            pending_totals = await crud.get_advertiser_payout_totals(
-                callback.from_user.id, statuses=["pending"]
-            )
-            paid_totals = await crud.get_advertiser_payout_totals(
-                callback.from_user.id, statuses=["paid"]
-            )
-            available_totals = await crud.get_advertiser_available_totals(
-                callback.from_user.id
-            )
-
-        text = (
-            f"💼 <b>Партнёрская программа VelTon</b>\n\n"
-            f"Ты получаешь <b>{ADVERTISER_COMMISSION_PERCENT}%</b> с каждой "
-            f"оплаты приглашённых пользователей.\n\n"
-            f"🔗 Твоя ссылка:\n"
-            f"<code>{ref_link}</code>\n\n"
-            f"👥 Приглашено: <b>{referrals}</b>\n"
-            f"✅ Оплатили: <b>{payers}</b>\n\n"
-            f"💰 <b>Начислено:</b>\n{money_lines(totals)}"
-        )
-        if payouts_enabled:
-            text += (
-                f"\n\n⏳ <b>В заявках:</b>\n{money_lines(pending_totals)}"
-                f"\n\n✅ <b>Выплачено:</b>\n{money_lines(paid_totals)}"
-                f"\n\n💵 <b>Доступно к выводу:</b>\n"
-                f"{money_lines(available_totals, '• Нет доступных сумм')}"
-            )
-
-        await callback.message.edit_text(  # type: ignore[union-attr]
-            text,
-            reply_markup=advertiser_referral_kb(
-                show_withdraw=bool(available_totals) and payouts_enabled,
-                show_history=payouts_enabled,
-            ),
-            parse_mode="HTML",
-        )
-        await callback.answer()
-        return
-
-    text = (
-        f"👥 <b>Реферальная программа</b>\n\n"
-        f"Приглашай друзей и получай бонусы (<b>1 бонус = 1 ₽</b>):\n"
-        f"• <b>+{FIRST_MONTH_BONUS} бонусов</b> за первый оплаченный месяц друга\n"
-        f"• <b>+{RENEWAL_MONTH_BONUS} бонусов</b> за каждый следующий оплаченный месяц\n\n"
-        f"Бонусами можно оплатить <b>до 100%</b> подписки или вывести "
-        f"от <b>{MIN_BONUS_WITHDRAWAL} бонусов</b>.\n\n"
-        f"🔗 Твоя реферальная ссылка:\n"
-        f"<code>{ref_link}</code>\n\n"
-        f"👥 Приглашено друзей: <b>{referrals}</b>\n"
-        f"✅ Оформили подписку: <b>{rewarded}</b>\n"
-        f"🎁 Бонусный баланс: <b>{bonus_balance} б.</b> ({bonus_balance} ₽)"
-    )
-
-    await callback.message.edit_text(  # type: ignore[union-attr]
-        text,
-        reply_markup=user_referral_kb(can_withdraw=bonus_balance >= MIN_BONUS_WITHDRAWAL),
-        parse_mode="HTML",
-    )
-    await callback.answer()
-
-
-# ═══════════════════════════════════════════════════════════════
-#  USER BONUS WITHDRAWAL (>= 3000 bonuses)
-# ═══════════════════════════════════════════════════════════════
-
-BONUS_WITHDRAW_STATUS_LABELS = {
-    "pending": "⏳ В обработке",
-    "paid": "✅ Выплачено",
-    "rejected": "❌ Отклонено",
-}
-
-
-@router.callback_query(F.data == "bonus_withdraw")
-async def bonus_withdraw_start(
-    callback: CallbackQuery, state: FSMContext
-) -> None:
-    """Start bonus withdrawal request for regular users."""
-    balance = await crud.get_bonus_balance(callback.from_user.id)
-    if balance < MIN_BONUS_WITHDRAWAL:
-        await callback.answer(
-            f"Минимальная сумма вывода — {MIN_BONUS_WITHDRAWAL} бонусов",
-            show_alert=True,
-        )
-        return
-
-    await state.set_state(BonusWithdrawState.waiting_amount)
-    await state.update_data(balance=balance)
-
-    await callback.message.edit_text(  # type: ignore[union-attr]
-        "💸 <b>Вывод бонусов</b>\n\n"
-        f"Доступно: <b>{balance} б.</b> ({balance} ₽)\n"
-        f"Минимум для вывода: <b>{MIN_BONUS_WITHDRAWAL} б.</b>\n\n"
-        "Введи сумму к выводу целым числом (например <code>3000</code>).\n"
-        "Для отмены нажми кнопку ниже или напиши /cancel",
-        reply_markup=bonus_withdraw_cancel_kb(),
-        parse_mode="HTML",
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "bonus_withdraw_cancel")
-async def bonus_withdraw_cancel(
-    callback: CallbackQuery, state: FSMContext
-) -> None:
-    await state.clear()
-    balance = await crud.get_bonus_balance(callback.from_user.id)
-    await callback.message.edit_text(  # type: ignore[union-attr]
-        "❌ Заявка на вывод отменена.",
-        reply_markup=user_referral_kb(can_withdraw=balance >= MIN_BONUS_WITHDRAWAL),
-        parse_mode="HTML",
-    )
-    await callback.answer()
-
-
-@router.message(BonusWithdrawState.waiting_amount)
-async def bonus_withdraw_amount(message: Message, state: FSMContext) -> None:
-    if not message.from_user:
-        return
-
-    if (message.text or "").strip() == "/cancel":
-        await state.clear()
-        balance = await crud.get_bonus_balance(message.from_user.id)
-        await message.answer(
-            "❌ Заявка на вывод отменена.",
-            reply_markup=user_referral_kb(can_withdraw=balance >= MIN_BONUS_WITHDRAWAL),
-        )
-        return
-
-    raw = (message.text or "").replace(" ", "").strip()
-    if not raw.isdigit():
-        await message.answer(
-            f"❌ Введи целую сумму числом, например <code>{MIN_BONUS_WITHDRAWAL}</code>.",
-            parse_mode="HTML",
-        )
-        return
-
-    amount = int(raw)
-    balance = await crud.get_bonus_balance(message.from_user.id)
-    if amount < MIN_BONUS_WITHDRAWAL:
-        await message.answer(
-            f"❌ Минимальная сумма вывода — <b>{MIN_BONUS_WITHDRAWAL} бонусов</b>.",
-            parse_mode="HTML",
-        )
-        return
-    if amount > balance:
-        await message.answer(
-            f"❌ На балансе только <b>{balance} бонусов</b>.",
-            parse_mode="HTML",
-        )
-        return
-
-    await state.set_state(BonusWithdrawState.waiting_requisites)
-    await state.update_data(amount=amount)
-    await message.answer(
-        "💳 <b>Реквизиты для выплаты</b>\n\n"
-        f"Сумма: <b>{amount} б.</b> ({amount} ₽)\n\n"
-        "Отправь номер карты / СБП (телефон + банк) одним сообщением.\n"
-        "Для отмены нажми кнопку ниже или напиши /cancel",
-        reply_markup=bonus_withdraw_cancel_kb(),
-        parse_mode="HTML",
-    )
-
-
-@router.message(BonusWithdrawState.waiting_requisites)
-async def bonus_withdraw_requisites(message: Message, state: FSMContext) -> None:
-    if not message.from_user:
-        return
-
-    text = (message.text or "").strip()
-    if text == "/cancel":
-        await state.clear()
-        balance = await crud.get_bonus_balance(message.from_user.id)
-        await message.answer(
-            "❌ Заявка на вывод отменена.",
-            reply_markup=user_referral_kb(can_withdraw=balance >= MIN_BONUS_WITHDRAWAL),
-        )
-        return
-
-    if len(text) < 5:
-        await message.answer("❌ Укажи корректные реквизиты для выплаты.")
-        return
-
-    data = await state.get_data()
-    amount = int(data.get("amount") or 0)
-    await state.clear()
-
-    withdrawal = await crud.create_bonus_withdrawal(
-        telegram_id=message.from_user.id,
-        amount=amount,
-        requisites=text,
-    )
-    if not withdrawal:
-        balance = await crud.get_bonus_balance(message.from_user.id)
-        await message.answer(
-            "❌ Не удалось создать заявку (недостаточно бонусов).",
-            reply_markup=user_referral_kb(can_withdraw=balance >= MIN_BONUS_WITHDRAWAL),
-        )
-        return
-
-    balance = await crud.get_bonus_balance(message.from_user.id)
-    user_label = (
-        f"@{message.from_user.username}"
-        if message.from_user.username
-        else html.escape(message.from_user.full_name)
-    )
-    await notify_admins(
-        "🎁 <b>Новая заявка на вывод бонусов</b>\n\n"
-        f"Заявка: <code>#{withdrawal.id}</code>\n"
-        f"Пользователь: {user_label} (<code>{message.from_user.id}</code>)\n"
-        f"Сумма: <b>{amount} б. ({amount} ₽)</b>\n"
-        f"Реквизиты: <code>{html.escape(text)}</code>\n\n"
-        "Обработать можно в /admin → «🎁 Выводы бонусов»."
-    )
-
-    await message.answer(
-        f"✅ <b>Заявка #{withdrawal.id} создана!</b>\n\n"
-        f"Сумма: <b>{amount} ₽</b>\n"
-        f"Реквизиты: <code>{html.escape(text)}</code>\n"
-        f"Остаток на балансе: <b>{balance} б.</b>\n\n"
-        "Мы уведомим тебя, как только выплата будет выполнена.",
-        reply_markup=user_referral_kb(can_withdraw=balance >= MIN_BONUS_WITHDRAWAL),
-        parse_mode="HTML",
-    )
-
-
-@router.callback_query(F.data == "bonus_history")
-async def bonus_withdraw_history(callback: CallbackQuery) -> None:
-    """Show user's bonus withdrawal history."""
-    withdrawals = await crud.get_user_bonus_withdrawals(callback.from_user.id, limit=15)
-    balance = await crud.get_bonus_balance(callback.from_user.id)
-
-    if not withdrawals:
-        text = "📜 <b>История выводов бонусов</b>\n\nЗаявок на вывод пока не было."
-    else:
-        lines = ["📜 <b>История выводов бонусов</b>", ""]
-        for w in withdrawals:
-            status_label = BONUS_WITHDRAW_STATUS_LABELS.get(w.status, w.status)
-            dt = w.created_at.strftime("%d.%m.%Y") if w.created_at else "—"
-            lines.append(f"{status_label} — <b>#{w.id}</b>: {w.amount} ₽ ({dt})")
-        text = "\n".join(lines)
-
-    await callback.message.edit_text(  # type: ignore[union-attr]
-        text,
-        reply_markup=user_referral_kb(can_withdraw=balance >= MIN_BONUS_WITHDRAWAL),
-        parse_mode="HTML",
-    )
-    await callback.answer()
-
-
-# ═══════════════════════════════════════════════════════════════
-#  HOW-TO INSTRUCTIONS  (Happ — preferred client)
+#  HOW-TO INSTRUCTIONS
 # ═══════════════════════════════════════════════════════════════
 
 @router.callback_query(F.data == "howto")

@@ -127,6 +127,46 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(limited.status_code, 429)
 
+    async def test_traffic_history_skips_resets_and_gaps(self):
+        from datetime import date, timedelta
+        from bot.services.traffic import record_usage, usage_history
+        sub = await crud.create_subscription(42, "user", "promo", "url", 100, None)
+        today = date(2026, 12, 14)
+        for offset, gb in [(8, 30), (7, 1), (6, 2), (5, 3), (4, 4), (2, 8)]:
+            await record_usage([sub], {"user": {"used_traffic": gb * 1024**3}},
+                               today - timedelta(days=offset))
+        result = await usage_history(sub.id, 8 * 1024**3, 12 * 1024**3, today)
+        self.assertEqual([d["gb"] for d in result["days"]], [None, 1, 1, 1, None, None, None])
+        self.assertEqual(result["remainingDays"], 4)
+
+    async def test_admin_extension_calls_service(self):
+        from fastapi import HTTPException
+        sub = await crud.create_subscription(42, "user", "promo", "url", 100, None)
+        req = api_routes.ExtendSubscriptionRequest(sub_id=sub.id, days=30)
+        with patch("bot.services.activation.marzban.extend_user") as extend:
+            extend.side_effect = TimeoutError
+            with self.assertRaises(HTTPException) as error:
+                await api_routes.extend_subscription(req, "admin")
+            self.assertEqual(error.exception.status_code, 502)
+            self.assertIsNone((await crud.get_subscription_by_id(sub.id)).expires_at)
+            extend.side_effect = None
+            extend.return_value = {"expire": 2100000000, "data_limit": 100}
+            result = await api_routes.extend_subscription(req, "admin")
+            self.assertTrue(result["success"])
+            self.assertIsNotNone((await crud.get_subscription_by_id(sub.id)).expires_at)
+
+    async def test_sales_separate_currencies(self):
+        from bot.services.analytics import sales_summary
+        paid = await crud.create_payment(1, "1month", "sbp", 100, "RUB", status="paid")
+        await crud.create_payment(1, "1month", "stars", 50, "XTR", status="paid")
+        await crud.create_payment(2, "1month", "sbp", 200, "RUB")
+        await crud.create_payment(3, "1month", "bonus", 0, "RUB", status="paid")
+        await crud.add_advertiser_earning(paid.id, 9, 1, 50, "RUB", 50)
+        summary = await sales_summary()
+        self.assertEqual((summary["buyers"], summary["repeat"]), (1, 1))
+        self.assertEqual(summary["currencies"]["RUB"]["net"], 50)
+        self.assertEqual(summary["currencies"]["XTR"]["gross"], 50)
+
     def test_admin_dashboard_loads_admin_js_and_unified_table(self):
         with (
             patch("web.routes.pages.get_current_admin", return_value="admin"),

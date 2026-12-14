@@ -1,7 +1,6 @@
 """VelTon VPN Bot — Admin handlers."""
 
 import html
-from datetime import datetime, timedelta
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -16,6 +15,8 @@ from aiogram.types import (
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
+from bot.utils.notify import send_message
+from bot.services.activation import create_grant, extend_subscription
 from bot.keyboards.inline import (
     admin_advertisers_kb,
     admin_kb,
@@ -25,7 +26,7 @@ from bot.keyboards.inline import (
 )
 from bot.services.marzban import marzban
 from bot.services.referral import format_money
-from bot.utils.helpers import format_bytes, generate_vpn_username
+from bot.utils.helpers import format_bytes
 from loguru import logger
 
 router = Router(name="admin")
@@ -316,37 +317,17 @@ async def admin_grant_plan(message: Message, state: FSMContext) -> None:
         target_user = await crud.get_user(target_id)
         tg_username = target_user.username if target_user else None
 
-        vpn_username = generate_vpn_username(target_id, tg_username)
         total_traffic = get_total_traffic_bytes(plan_key)
 
         existing = await crud.get_active_subscription(target_id)
         if existing:
-            await marzban.extend_user(
-                username=existing.marzban_username,
-                extra_days=plan["days"],
-                extra_traffic_bytes=total_traffic,
-            )
+            await extend_subscription(existing, plan["days"], total_traffic, plan_key)
             action_text = "продлена"
         else:
             display_name = f"VelTonVPN - @{tg_username}" if tg_username else "VelTonVPN"
-            await marzban.create_user(
-                username=vpn_username,
-                days=plan["days"],
-                traffic_bytes=total_traffic,
-                note=display_name,
+            await create_grant(
+                target_id, plan_key, plan["days"], total_traffic, tg_username, display_name
             )
-            sub_url = await marzban.get_subscription_url(vpn_username)
-            expires_at = datetime.utcnow() + timedelta(days=plan["days"])
-
-            await crud.create_subscription(
-                telegram_id=target_id,
-                marzban_username=vpn_username,
-                plan_key=plan_key,
-                subscription_url=sub_url or "",
-                traffic_limit_bytes=total_traffic,
-                expires_at=expires_at,
-            )
-
             await crud.create_payment(
                 telegram_id=target_id,
                 plan_key=plan_key,
