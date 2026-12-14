@@ -939,6 +939,7 @@ async def update_payment_external_id(payment_id: int, external_id: str) -> None:
 async def claim_payment_for_activation(
     payment_id: int,
     stale_after_seconds: int = 600,
+    *, charge_id: str | None = None, recovery: bool = False,
 ) -> bool:
     """Atomically mark a payment as being activated.
 
@@ -955,22 +956,17 @@ async def claim_payment_for_activation(
             .where(Payment.id == payment_id)
             .where(
                 or_(
-                    Payment.status.in_(("pending", "failed", "canceled")),
+                    Payment.status.in_(("pending", "failed", "canceled")) if not recovery else False,
                     and_(
                         Payment.status == "processing",
                         Payment.updated_at < stale_before,
                     ),
                 )
             )
-            .values(status="processing", updated_at=now)
+            .values(status="processing", updated_at=now, **({"telegram_charge_id": charge_id} if charge_id else {}))
         )
         await session.commit()
         return result.rowcount == 1
-
-
-async def release_payment_claim(payment_id: int) -> None:
-    """Return a failed activation to the pending state for a retry."""
-    await update_payment_status(payment_id, status="pending")
 
 
 async def refund_payment_bonus(payment_id: int) -> int:

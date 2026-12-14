@@ -561,7 +561,6 @@ async def check_miniapp_crypto_payment(
             payment_id=payment.id,
         )
     except Exception as exc:
-        await crud.release_payment_claim(payment.id)
         logger.exception(f"Miniapp CryptoBot activation failed for payment {payment.id}: {exc}")
         raise HTTPException(
             status_code=500,

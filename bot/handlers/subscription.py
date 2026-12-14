@@ -268,23 +268,19 @@ async def process_stars_payment(message: Message) -> None:
         )
         return
 
-    if not await crud.claim_payment_for_activation(payment_id):
+    if not await crud.claim_payment_for_activation(
+        payment_id, charge_id=payment_info.telegram_payment_charge_id
+    ):
         logger.info(f"Stars payment {payment_id} already claimed or processed")
         return
 
-    try:
-        await _activate_vpn(
-            telegram_id=message.from_user.id,
-            plan_key=plan_key,
-            action=action,
-            message=message,
-            tg_username=message.from_user.username,
-            paid=True,
-            payment_id=payment_id,
-        )
-    except Exception:
-        await crud.release_payment_claim(payment_id)
-        raise
+    await _activate_vpn(
+        telegram_id=message.from_user.id,
+        plan_key=plan_key,
+        message=message,
+        tg_username=message.from_user.username,
+        payment_id=payment_id,
+    )
 
     await crud.update_payment_status(
         payment_id,
@@ -415,19 +411,13 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
                 await callback.answer("⏳ Платёж уже обрабатывается.", show_alert=True)
             return
 
-        try:
-            await _activate_vpn(
-                telegram_id=callback.from_user.id,
-                plan_key=plan_key,
-                action=action,
-                message=callback.message,  # type: ignore[arg-type]
-                tg_username=callback.from_user.username,
-                paid=True,
-                payment_id=payment_id,
-            )
-        except Exception:
-            await crud.release_payment_claim(payment_id)
-            raise
+        await _activate_vpn(
+            telegram_id=callback.from_user.id,
+            plan_key=plan_key,
+            message=callback.message,  # type: ignore[arg-type]
+            tg_username=callback.from_user.username,
+            payment_id=payment_id,
+        )
 
         await crud.update_payment_status(payment_id, status="paid")
         await callback.answer("✅ Оплата подтверждена!", show_alert=True)
@@ -712,7 +702,6 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
             await _activate_vpn(
                 telegram_id=message.from_user.id,
                 plan_key=plan_key,
-                action="buy",
                 message=message,
                 tg_username=message.from_user.username,
             )
@@ -793,10 +782,8 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
 async def _activate_vpn(
     telegram_id: int,
     plan_key: str,
-    action: str,
     message: Message,
     tg_username: str | None = None,
-    paid: bool = False,
     payment_id: int | None = None,
 ) -> None:
     """Create or extend VPN user after successful payment."""

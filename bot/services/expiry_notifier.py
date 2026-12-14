@@ -150,10 +150,10 @@ async def expiry_notification_loop(bot: "Bot", interval_seconds: int = 300) -> N
     try:
         while True:
             try:
-                from bot.services.activation import recover_bonus_payments
-                await recover_bonus_payments()
+                from bot.services.activation import recover_payments
+                await recover_payments()
             except Exception:
-                logger.exception("Bonus recovery failed")
+                logger.exception("Payment recovery failed")
             try:
                 sent = await check_expiring_subscriptions(bot)
                 if sent:

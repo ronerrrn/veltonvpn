@@ -85,3 +85,30 @@ class Payments(unittest.IsolatedAsyncioTestCase):
             await marzban.extend_user("test", 2)
             self.assertEqual(request.await_args.kwargs["json_data"]["expire"], 1900172800)
             self.assertEqual(modify.await_args.args[1]["expire"], 1900172800)
+
+    async def test_recover_only_stale_confirmed_payments(self):
+        from bot.services.activation import recover_payments
+        from bot.database.models import Payment
+        from datetime import datetime
+        payment_id = self.args[0]
+        self.assertFalse(await crud.claim_payment_for_activation(payment_id, recovery=True))
+        self.assertTrue(await crud.claim_payment_for_activation(payment_id, charge_id="charge"))
+        self.assertFalse(await crud.claim_payment_for_activation(payment_id, recovery=True))
+        async with self.sessions() as db, db.begin():
+            payment = await db.get(Payment, payment_id)
+            payment.updated_at = datetime(2025, 1, 1)
+        self.remote.get_user.return_value = None
+        await recover_payments()
+        await recover_payments()
+        payment = await crud.get_payment_by_id(payment_id)
+        self.assertEqual((payment.status, payment.telegram_charge_id), ("paid", "charge"))
+        self.remote.create_user.assert_awaited_once()
+
+    async def test_two_purchases_for_same_account(self):
+        await service.reserve(*self.args[:3])
+        second = await crud.create_payment(42, "1month", "stars", 100, "XTR")
+        with self.assertRaises(RuntimeError):
+            await service.reserve(second.id, 42, "1month")
+        self.remote.get_user.return_value = None
+        await service.fulfill(*self.args)
+        self.assertEqual((await service.reserve(second.id, 42, "1month")).owner, 42)

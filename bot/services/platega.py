@@ -205,7 +205,9 @@ class PlategaService:
                 logger.info(f"Platega payment {payment_id} already processed")
                 return None
 
-            claimed = await crud.claim_payment_for_activation(payment_id)
+            claimed = await crud.claim_payment_for_activation(
+                payment_id, charge_id=transaction_id or payment.external_id
+            )
             if not claimed:
                 payment = await crud.get_payment_by_id(payment_id)
                 if not payment:
@@ -239,7 +241,6 @@ class PlategaService:
                 )
             except Exception as exc:
                 logger.exception(f"Platega activation failed for payment {payment_id}: {exc}")
-                await crud.release_payment_claim(payment_id)
                 await notify_admins(
                     "⚠️ <b>Platega: ошибка активации</b>\n\n"
                     f"Платёж: <code>#{payment_id}</code>\n"
@@ -282,7 +283,7 @@ class PlategaService:
             return
 
         if status == "CANCELED":
-            if payment.status in FULFILLED_STATUSES:
+            if payment.status in FULFILLED_STATUSES or payment.status == "processing":
                 logger.warning(f"Platega payment {payment_id} already paid, ignoring CANCELED")
                 return
             await crud.update_payment_status(payment_id, status="canceled")
