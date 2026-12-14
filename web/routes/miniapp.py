@@ -1,7 +1,7 @@
 """VelTon — Telegram Mini App API routes."""
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
@@ -221,7 +221,9 @@ async def get_miniapp_profile(
             if marzban_user.get("data_limit"):
                 limit_bytes = marzban_user["data_limit"]
             if marzban_user.get("expire"):
-                expires_at = datetime.fromtimestamp(marzban_user["expire"])
+                expires_at = datetime.fromtimestamp(
+                    marzban_user["expire"], timezone.utc
+                ).replace(tzinfo=None)
 
         now = datetime.utcnow()
         days_left = max(0, (expires_at - now).days) if expires_at else 0

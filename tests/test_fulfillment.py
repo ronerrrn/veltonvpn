@@ -71,3 +71,17 @@ class Payments(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((saved.plan_key, saved.traffic_limit_bytes), ("1month", 400))
         await sync_sub_from_marzban_data(saved, {"data_limit": 700})
         self.assertEqual((await crud.get_active_subscription(42)).traffic_limit_bytes, 700)
+
+    async def test_unix_expiry(self):
+        from bot.services.marzban import marzban
+        with (
+            patch("bot.services.marzban.time", return_value=1900000000),
+            patch.object(marzban, "get_active_inbounds", return_value=({}, {})),
+            patch.object(marzban, "_request", return_value={}) as request,
+            patch.object(marzban, "get_user", return_value={"expire": 1}),
+            patch.object(marzban, "modify_user") as modify,
+        ):
+            await marzban.create_user("test", 2, 100)
+            await marzban.extend_user("test", 2)
+            self.assertEqual(request.await_args.kwargs["json_data"]["expire"], 1900172800)
+            self.assertEqual(modify.await_args.args[1]["expire"], 1900172800)
