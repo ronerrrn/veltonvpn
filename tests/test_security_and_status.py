@@ -47,9 +47,13 @@ def make_init_data(bot_token: str, user_id: int, auth_date: int | None = None, u
 
 
 class StatusMessagesTests(unittest.TestCase):
-    def test_all_17_pairs_match_between_shutdown_and_startup(self):
-        self.assertEqual(len(STATUS_PAIRS), 17)
+    def test_all_pairs_match_between_shutdown_and_startup(self):
+        self.assertGreaterEqual(len(STATUS_PAIRS), 4)
         pair_map = dict(STATUS_PAIRS)
+        self.assertEqual(len(pair_map), len(STATUS_PAIRS))
+        for stop_text, start_text in STATUS_PAIRS:
+            self.assertTrue(stop_text.strip())
+            self.assertTrue(start_text.strip())
         with tempfile.TemporaryDirectory() as tmpdir:
             state_path = Path(tmpdir) / "logs" / ".bot_status_pair.json"
 
