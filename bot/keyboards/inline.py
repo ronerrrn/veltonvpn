@@ -35,23 +35,23 @@ def main_menu_kb() -> InlineKeyboardMarkup:
                     style="success",
                 ),
             ],
+            #[
+            #   InlineKeyboardButton(
+            #        text="👤 Мой профиль ",
+            #        web_app=WebAppInfo(url=f"{base_url}/app"),
+            #        style="success",
+            #    ),
+            #],
+            #[
+            #   InlineKeyboardButton(
+            #        text="📊 Моя подписка",
+            #        callback_data="my_sub",
+            #        #style="primary",
+            #    ),
+            #],
             [
                 InlineKeyboardButton(
-                    text="👤 Мой профиль ",
-                    web_app=WebAppInfo(url=f"{base_url}/app"),
-                    style="success",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="📊 Моя подписка",
-                    callback_data="my_sub",
-                    #style="primary",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="👥 Реферальная",
+                    text="🎁 Бонусы за друзей",
                     callback_data="referral",
                     #style="primary",
                 ),
