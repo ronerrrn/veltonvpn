@@ -7,25 +7,29 @@ import hmac
 import json
 import time
 from typing import Any, Dict, List, Optional
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, quote
 
 import aiohttp
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from loguru import logger
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from bot.config import PLANS, build_miniapp_plans_payload, settings
 from bot.database import crud
+from bot.services import devices
 from bot.services.activation import activate_subscription
+from bot.services.promos import PromoError, redeem_promo
 from bot.services.marzban import marzban
 from bot.services.traffic import usage_history
 from bot.services.payment import cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
 from bot.utils.bot_info import get_bot_username
+from bot.utils.helpers import format_subscription_url, parse_subscription_query
 
 router = APIRouter(prefix="/api/miniapp", tags=["miniapp"])
 
 METHOD_LABELS = {
+    "promo": "Промокод",
     "stars": "Telegram Stars",
     "cryptobot": "CryptoBot",
     "crypto": "Криптовалюта",
@@ -51,6 +55,17 @@ class CheckCryptoRequest(BaseModel):
 
 class CheckPlategaRequest(BaseModel):
     payment_id: int
+
+
+class PromoRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    code: str = Field(min_length=1, max_length=50)
+
+
+class DeviceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    blocked: bool | None = None
 
 
 INIT_DATA_MAX_AGE_SECONDS = 86400  # 24 hours
@@ -164,6 +179,71 @@ async def _activate_subscription_from_miniapp(
     )
 
 
+_promo_attempts: dict[int, list[float]] = {}
+
+
+@router.post("/promo")
+async def apply_promo(req: PromoRequest, tg_user: dict = Depends(verify_telegram_init_data)):
+    telegram_id = int(tg_user["id"])
+    now = time.monotonic()
+    attempts = [t for t in _promo_attempts.get(telegram_id, []) if now - t < 60]
+    if len(attempts) >= 8:
+        raise HTTPException(429, "Слишком много попыток. Попробуйте через минуту.")
+    if len(_promo_attempts) >= 2048:
+        for key in list(_promo_attempts):
+            if now - _promo_attempts[key][-1] >= 60:
+                del _promo_attempts[key]
+    _promo_attempts[telegram_id] = [*attempts, now]
+    try:
+        result = await redeem_promo(req.code, telegram_id, tg_user.get("username"))
+    except PromoError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Mini App promo activation failed for {}", telegram_id)
+        raise HTTPException(502, "Не удалось активировать промокод. Обратитесь в поддержку.") from exc
+    return {"days": result.days, "expiresAt": result.expires_at.strftime("%d.%m.%Y")}
+
+
+async def device_subscription(tg_user: dict = Depends(verify_telegram_init_data)):
+    sub = await crud.get_active_subscription(int(tg_user["id"]))
+    if not sub or (sub.expires_at and sub.expires_at <= datetime.utcnow()):
+        raise HTTPException(404, "Активная подписка не найдена")
+    return sub.id
+
+
+@router.get("/devices")
+async def get_devices(sub_id: int = Depends(device_subscription)):
+    return await devices.list_devices(sub_id)
+
+
+@router.patch("/devices/{device_id}")
+async def edit_device(device_id: int, req: DeviceUpdate, sub_id: int = Depends(device_subscription)):
+    changes = req.model_dump(exclude_none=True)
+    if not changes:
+        raise HTTPException(400, "Нет изменений")
+    if not await devices.change_device(sub_id, device_id, changes):
+        raise HTTPException(404, "Устройство не найдено")
+    return await devices.list_devices(sub_id)
+
+
+@router.delete("/devices/{device_id}")
+async def forget_device(device_id: int, sub_id: int = Depends(device_subscription)):
+    if not await devices.change_device(sub_id, device_id, None):
+        raise HTTPException(404, "Устройство не найдено")
+    return await devices.list_devices(sub_id)
+
+
+def _miniapp_url(sub, marzban_user: dict | None) -> str:
+    raw = ((marzban_user or {}).get("subscription_url") or sub.subscription_url or "").strip()
+    parsed = parse_subscription_query(raw)
+    if not parsed or parsed.token_or_user.lower() == sub.marzban_username.lower():
+        return ""
+    # Route standard token links through the site so refreshes reach the device list.
+    if settings.use_site_subscription and settings.site_domain and parsed.path_prefix == "/sub":
+        return f"{settings.site_domain.rstrip('/')}/sub/{quote(parsed.token_or_user, safe='')}"
+    return format_subscription_url(raw)
+
+
 @router.get("/me")
 async def get_miniapp_profile(
     tg_user: Dict[str, Any] = Depends(verify_telegram_init_data),
@@ -228,29 +308,16 @@ async def get_miniapp_profile(
 
         now = datetime.utcnow()
         days_left = max(0, (expires_at - now).days) if expires_at else 0
-        is_active = sub.status == "active" and (expires_at is None or expires_at > now)
-
-        sub_url = sub.subscription_url or ""
-        marzban_sub_url = ((marzban_user or {}).get("subscription_url") or "").strip()
-        if marzban_sub_url.startswith(("http://", "https://")):
-            sub_url = marzban_sub_url
-        elif marzban_sub_url:
-            sub_url = (
-                f"{settings.subscription_url_prefix.rstrip('/')}/"
-                f"{marzban_sub_url.lstrip('/')}"
-            )
-        if not sub_url:
-            sub_url = (
-                f"{settings.subscription_url_prefix.rstrip('/')}/sub/"
-                f"{sub.marzban_username}"
-            )
+        live_status = (marzban_user or {}).get("status") or sub.status
+        is_active = live_status in {"active", "on_hold"} and (expires_at is None or expires_at > now)
+        sub_url = _miniapp_url(sub, marzban_user) if is_active else ""
 
         plan_info = PLANS.get(sub.plan_key, {})
         sub_payload = {
             "isActive": is_active,
             "daysLeft": days_left,
             "expiresAt": expires_at.strftime("%d.%m.%Y") if expires_at else "Бессрочно",
-            "planName": plan_info.get("name", sub.plan_key),
+            "planName": "Промокод" if sub.plan_key == "promo" else plan_info.get("name", sub.plan_key),
             "devicesLimit": 3,
             "usedGb": round(used_bytes / (1024**3), 2),
             "limitGb": max(1, round(limit_bytes / (1024**3))),
@@ -269,10 +336,10 @@ async def get_miniapp_profile(
         plan_name = PLANS.get(p.plan_key, {}).get("name", p.plan_key)
         payments_payload.append(
             {
-                "title": f"Тариф «{plan_name}»",
+                "title": "Активация промокода" if p.plan_key == "promo" else f"Тариф «{plan_name}»",
                 "date": p.created_at.strftime("%d.%m.%Y") if p.created_at else "—",
                 "method": METHOD_LABELS.get(p.method, p.method),
-                "amount": _format_amount(p.amount, p.currency),
+                "amount": "Бесплатно" if p.method == "promo" else _format_amount(p.amount, p.currency),
             }
         )
         if len(payments_payload) >= 20:

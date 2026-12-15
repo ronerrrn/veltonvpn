@@ -8,8 +8,10 @@
   <meta name="theme-color" content="#000000" />
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Onest-cyrillic.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-latin.woff2" crossorigin />
-  <link rel="stylesheet" href="/static/css/miniapp.css?v=1" />
+  <link rel="stylesheet" href="/static/css/miniapp.css?v=2" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script defer src="/static/js/qrcode.min.js?v=1.2"></script>
+  <script defer src="/static/js/miniapp-tools.js?v=1"></script>
 </head>
 <body>
   {% macro icon(path, cls='') -%}
@@ -17,6 +19,7 @@
   {%- endmacro %}
   {% set arrow = 'M4 12h16m-7-7 7 7-7 7' %}
   {% set chevron = 'm6 9 6 6 6-6' %}
+  {% set ticket = 'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v2m0 4v2m0 4v2' %}
   {% macro copy_box(id, label) %}
     <div class="copy-box">
       <span class="copy-text" id="{{ id }}">—</span>
@@ -56,6 +59,18 @@
         </button>
       </div>
 
+      <div class="shortcuts" id="shortcuts" hidden>
+        <button id="devices-btn" aria-haspopup="dialog" hidden>
+          {{ icon('M12 17H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M6 20h6m-3-3v3M15 10h7v11h-7zM18 18h1') }}
+          Устройства
+        </button>
+        <button id="qr-btn" aria-haspopup="dialog" hidden>
+          {{ icon('M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v3m-7 4h3m4-1v1M6.5 6.5h.1m10.9 0h.1m-11.1 11h.1') }}
+          QR-код
+        </button>
+        <button class="promo-btn" aria-haspopup="dialog">{{ icon(ticket) }}<span>Промокод</span></button>
+      </div>
+
       <div id="traffic-card" class="card" hidden>
         <div class="section-head">
           <h2>{{ icon('M3 17h3v4H3zM10.5 10h3v11h-3zM18 3h3v18h-3z') }}Трафик</h2>
@@ -87,6 +102,7 @@
             <span class="step-num">2</span>Добавить подписку в Happ
             {{ icon('M6 18 18 6M6 6h12v12') }}
           </button>
+          <p id="missing-key" hidden>Не удалось получить ключ. Откройте профиль ещё раз или обратитесь в поддержку.</p>
         </div>
         <button class="disclosure" aria-expanded="false" aria-controls="guide-body" onclick="toggleDetails(this)">
           Пошаговая инструкция {{ icon(chevron, 'chevron') }}
@@ -129,7 +145,10 @@
     </section>
 
     <section id="view-pay" class="view" aria-label="Оплата">
-      <h1>Выбор тарифа</h1>
+      <div class="section-head pay-heading">
+        <h1>Выбор тарифа</h1>
+        <button class="promo-btn" aria-haspopup="dialog">{{ icon(ticket) }}Промокод</button>
+      </div>
       <p>{{ plans_payload[0].trafficGb }} ГБ в месяц · До 3 устройств</p>
       <div id="tariff-grid" role="group" aria-label="Срок подписки"></div>
 
@@ -157,6 +176,46 @@
       <button class="primary" id="pay-cta" onclick="processPayment()" aria-live="polite" disabled>Оплатить {{ default_plan_rub }} ₽</button>
     </section>
   </main>
+
+  <dialog id="tools" aria-labelledby="tool-title">
+    <div class="section-head">
+      <h2 id="tool-title"></h2>
+      <button id="close-tool" aria-label="Закрыть">{{ icon('m6 6 12 12M6 18 18 6') }}</button>
+    </div>
+    <section id="qr-panel" hidden>
+      <p id="qr-info">Откройте сканер QR-кодов в Happ на другом устройстве и наведите камеру на код.</p>
+      <div id="qr-image"></div>
+      <small>Код даёт доступ к вашей подписке. Не отправляйте его другим людям.</small>
+    </section>
+    <form id="promo-panel" hidden>
+      <label for="promo-code">Введите код, чтобы получить или продлить подписку</label>
+      <input id="promo-code" placeholder="Промокод" maxlength="50" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
+      <button class="primary" type="submit">Активировать {{ icon(arrow) }}</button>
+    </form>
+    <section id="devices-panel" hidden>
+      <p>Здесь видны устройства, которые обновляли подписку через VelTon и передали свой идентификатор.</p>
+      <div id="device-list"></div>
+      <button id="reload-devices" class="secondary">{{ icon('M3 11a9 9 0 1 1 2.6 7.4M3 5v6h6') }}Обновить список</button>
+    </section>
+    <section id="edit-panel" hidden>
+      <small id="device-details"></small>
+      <form id="rename-device">
+        <label for="device-name">Название устройства</label>
+        <input id="device-name" maxlength="40" autocomplete="off" required />
+        <button class="primary">Сохранить название</button>
+      </form>
+      <button class="secondary" id="toggle-device"></button>
+      <button class="danger" id="forget-device">Убрать из списка</button>
+      <button class="back" data-back>К списку устройств</button>
+    </section>
+    <section id="confirm-panel" hidden>
+      <strong id="confirm-name"></strong>
+      <p id="confirm-text"></p>
+      <button id="confirm-action" class="primary"></button>
+      <button class="back" data-back>Отмена</button>
+    </section>
+    <div id="tool-message" role="status"></div>
+  </dialog>
 
   <nav aria-label="Личный кабинет">
     <button id="tab-profile" aria-current="page" aria-controls="view-profile" onclick="switchTab('profile')">
@@ -440,12 +499,20 @@
       const profile = document.getElementById('view-profile');
       profile.setAttribute('aria-busy', 'false');
       profile.classList.toggle('subscribed', subscription.isActive);
-      for (const id of ['setup-card', 'ref-card', 'payments-card']) {
+      for (const id of ['shortcuts', 'setup-card', 'ref-card', 'payments-card']) {
         document.getElementById(id).hidden = false;
       }
-      for (const id of ['active-actions', 'setup-actions', 'traffic-card', 'key-card']) {
+      for (const id of ['active-actions', 'setup-actions', 'traffic-card', 'devices-btn']) {
         document.getElementById(id).hidden = !subscription.isActive;
       }
+      state.currentSubUrl = subscription.isActive ? subscription.subUrl || '' : '';
+      document.getElementById('sub-link').textContent = state.currentSubUrl;
+      document.getElementById('qr-btn').hidden = !state.currentSubUrl;
+      document.getElementById('key-card').hidden = !state.currentSubUrl;
+      document.getElementById('missing-key').hidden = Boolean(state.currentSubUrl);
+      document.querySelector('#setup-actions .secondary').disabled = !state.currentSubUrl;
+      document.querySelector('#shortcuts .promo-btn span').textContent =
+        subscription.isActive ? 'Промокод' : 'Активировать промокод';
       document.getElementById('inactive-actions').hidden = subscription.isActive;
       const title = document.getElementById('status-title');
       const expiry = document.getElementById('expire-date');
@@ -461,8 +528,6 @@
         document.getElementById('meta-plan').textContent = subscription.planName;
         document.getElementById('meta-devices').textContent = `До ${subscription.devicesLimit}`;
         renderUsage(subscription);
-        state.currentSubUrl = subscription.subUrl;
-        document.getElementById('sub-link').textContent = subscription.subUrl;
       } else {
         badge.textContent = 'Нет подписки';
         title.textContent = 'VelTon VPN';

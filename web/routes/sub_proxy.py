@@ -25,6 +25,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from loguru import logger
 
 from bot.config import settings
+from bot.services import devices
 from bot.services.marzban import marzban
 from bot.services.subscription_lookup import resolve_subscription_for_query
 from bot.utils.helpers import format_bytes, format_remaining_time, is_public_site_url
@@ -421,6 +422,10 @@ async def serve_subscription(
         if not marzban_sub_url:
             raise HTTPException(status_code=404, detail="Subscription not found")
 
+        digest = devices.device_hash(sub.id, request.headers.get("x-hwid", ""))
+        if digest and await devices.is_blocked(sub.id, digest):
+            raise HTTPException(status_code=403, detail="Обновление на устройстве отключено")
+
         try:
             # Proxy request to Marzban subscription endpoint (reuse pooled client when available)
             pooled_client = getattr(request.app.state, "http_client", None)
@@ -437,12 +442,21 @@ async def serve_subscription(
                     resp_status = resp.status
                     resp_headers = resp.headers
 
+            if digest and resp_status == 200 and content:
+                allowed = await devices.record_refresh(
+                    sub.id, digest, request.headers.get("x-device-os", ""),
+                    request.headers.get("x-device-model", ""),
+                )
+                if not allowed:
+                    return PlainTextResponse("Обновление на устройстве отключено", status_code=403)
+
             if "happ" in ua:
                 content = _add_happ_descriptions(content)
             headers = _build_subscription_headers(
                 content_type=resp_headers.get("Content-Type", "text/plain; charset=utf-8"),
                 userinfo=resp_headers.get("subscription-userinfo"),
             )
+            headers["Cache-Control"] = "private, no-store"
             return Response(content=content, status_code=resp_status, headers=headers)
         except Exception as e:
             logger.error(f"Subscription proxy error for {sub.marzban_username}: {e}")

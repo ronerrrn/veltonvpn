@@ -68,7 +68,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "same-origin")
     path = request.url.path
-    if path.startswith(("/admin", "/api/admin")):
+    if path.startswith(("/admin", "/api/admin", "/api/miniapp/")):
         response.headers["Cache-Control"] = "no-store"
     return response
 

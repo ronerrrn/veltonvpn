@@ -10,6 +10,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase
@@ -69,6 +70,25 @@ class Subscription(Base):
 
     def __repr__(self) -> str:
         return f"<Sub user={self.marzban_username} plan={self.plan_key} status={self.status}>"
+
+
+class SubscriptionDevice(Base):
+    """Clients seen updating a particular subscription, not live VPN sessions."""
+
+    __tablename__ = "subscription_devices"
+    __table_args__ = (
+        UniqueConstraint("subscription_id", "device_hash"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id = Column(Integer, primary_key=True)
+    subscription_id = Column(Integer, nullable=False)
+    device_hash = Column(String(64), nullable=False)
+    platform = Column(String(48), nullable=False)
+    model = Column(String(64), nullable=False)
+    name = Column(String(40))
+    last_seen = Column(DateTime, nullable=False)
+    blocked = Column(Boolean, nullable=False, default=False)
 
 
 class Payment(Base):

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import Optional, List
 import secrets
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from bot.database import async_session
@@ -31,6 +31,7 @@ from bot.database.models import (
     ReferralBonus,
     ServerRequest,
     Subscription,
+    SubscriptionDevice,
     User,
 )
 
@@ -1297,6 +1298,7 @@ async def delete_subscription(sub_id: int) -> bool:
         )
         sub = result.scalar_one_or_none()
         if sub:
+            await session.execute(delete(SubscriptionDevice).where(SubscriptionDevice.subscription_id == sub_id))
             await session.delete(sub)
             await session.commit()
             return True

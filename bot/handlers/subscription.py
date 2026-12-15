@@ -25,7 +25,8 @@ from bot.keyboards.inline import (
     plans_kb,
     subscription_kb,
 )
-from bot.services.activation import activate_subscription, create_grant, extend_subscription, format_activation_message
+from bot.services.activation import activate_subscription, format_activation_message
+from bot.services.promos import PromoError, redeem_promo
 from bot.services.marzban import marzban
 from bot.services.payment import cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
@@ -625,120 +626,33 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
     code = message.text.strip().upper()
     await state.clear()
 
-    # Look up promo code
-    promo = await crud.get_promo_code(code)
-    if not promo:
-        await message.answer(
-            "❌ Промокод не найден. Проверь правильность ввода.",
-            reply_markup=main_menu_kb(),
-        )
-        return
-
-    # Personal promo codes only work for the user they were issued to
-    if promo.bound_telegram_id and promo.bound_telegram_id != message.from_user.id:
-        await message.answer(
-            "❌ Этот промокод персональный и не может быть использован другим пользователем.",
-            reply_markup=main_menu_kb(),
-        )
-        return
-
-    if not promo.is_valid:
-        if promo.used_count >= promo.max_uses:
-            reason = "Промокод уже использован максимальное количество раз."
-        elif not promo.is_active:
-            reason = "Промокод деактивирован."
-        else:
-            reason = "Срок действия промокода истёк."
-        await message.answer(f"❌ {reason}", reply_markup=main_menu_kb())
-        return
-
-    # Atomically claim promo code before provisioning VPN so concurrent clicks
-    # cannot redeem the same promo twice.
-    claim_err = await crud.claim_promo_code(promo.id, message.from_user.id)
-    if claim_err == "already_used":
-        await message.answer(
-            "❌ Ты уже использовал этот промокод.",
-            reply_markup=main_menu_kb(),
-        )
-        return
-    if claim_err == "bound":
-        await message.answer(
-            "❌ Этот промокод персональный и не может быть использован другим пользователем.",
-            reply_markup=main_menu_kb(),
-        )
-        return
-    if claim_err is not None:
-        reason = {
-            "inactive": "Промокод деактивирован.",
-            "expired": "Срок действия промокода истёк.",
-        }.get(claim_err, "Промокод уже использован максимальное количество раз.")
-        await message.answer(f"❌ {reason}", reply_markup=main_menu_kb())
-        return
-
-    # Apply promo code
     try:
-        if promo.reward_type == "plan" and promo.reward_plan_key and promo.reward_plan_key in PLANS:
-            # Give a full plan
-            plan_key = promo.reward_plan_key
-            await _activate_vpn(
-                telegram_id=message.from_user.id,
-                plan_key=plan_key,
-                message=message,
-                tg_username=message.from_user.username,
-            )
-        elif promo.reward_type == "days" and promo.reward_days and promo.reward_days > 0:
-            # Extend existing sub or create short one
-            existing = await crud.get_active_subscription(message.from_user.id)
-            if existing:
-                traffic_bytes = int(promo.reward_traffic_gb * (promo.reward_days / 30) * 1024**3)
-                await extend_subscription(existing, promo.reward_days, traffic_bytes)
-                await message.answer(
-                    f"🎉 <b>Промокод активирован!</b>\n\n"
-                    f"➕ Добавлено: {promo.reward_days} дней\n"
-                    f"📊 Трафик: +{format_bytes(traffic_bytes)}",
-                    parse_mode="HTML",
-                    reply_markup=main_menu_kb(),
-                )
-            else:
-                # Create new sub with promo days
-                traffic_bytes = int(promo.reward_traffic_gb * (promo.reward_days / 30) * 1024**3)
-                sub = await create_grant(
-                    message.from_user.id, "promo", promo.reward_days, traffic_bytes,
-                    message.from_user.username, f"PROMO:{code} TG:{message.from_user.id}",
-                )
-                sub_url = sub.subscription_url
-                await message.answer(
-                    f"🎉 <b>Промокод активирован! Velton подключён!</b>\n\n"
-                    f"📅 Дней: {promo.reward_days}\n"
-                    f"📊 Трафик: {format_bytes(traffic_bytes)}\n\n"
-                    f"🔗 Ссылка подписки:\n"
-                    f"<code>{sub_url}</code>\n\n"
-                    f"📱 Отправь /howto для инструкции по подключению.",
-                    parse_mode="HTML",
-                    reply_markup=main_menu_kb(),
-                )
-        else:
-            raise ValueError(f"Unsupported promo configuration: {promo.id}")
-
-        # Create payment record
-        await crud.create_payment(
-            telegram_id=message.from_user.id,
-            plan_key=promo.reward_plan_key or "promo",
-            method="promo",
-            amount=0,
-            currency="PROMO",
-            external_id=code,
-        )
-
-    except Exception as e:
-        await crud.release_promo_claim(promo.id, message.from_user.id)
-        logger.error(f"Promo activation error: {e}")
+        result = await redeem_promo(code, message.from_user.id, message.from_user.username)
+    except PromoError as exc:
+        await message.answer(f"❌ {exc}", reply_markup=main_menu_kb())
+        return
+    except Exception:
+        logger.exception("Promo activation failed for {}", message.from_user.id)
         await message.answer(
-            f"❌ Ошибка активации промокода. Обратись в поддержку: @sidneyvpn\n"
-            f"Код: <code>{code}</code>",
-            parse_mode="HTML",
+            "❌ Не удалось активировать промокод. Обратитесь в поддержку @sidneyvpn.",
             reply_markup=main_menu_kb(),
         )
+        return
+
+    if result.plan_key != "promo":
+        text = format_activation_message(result)
+    else:
+        text = (
+            f"🎉 <b>Промокод активирован!</b>\n\n"
+            f"📅 Добавлено дней: {result.days}\n"
+            f"📊 Трафик: +{format_bytes(result.traffic_bytes)}"
+        )
+        if result.created:
+            text += (
+                f"\n\n🔗 Ссылка подписки:\n<code>{result.subscription_url}</code>\n\n"
+                "📱 Отправь /howto для инструкции по подключению."
+            )
+    await message.answer(text, parse_mode="HTML", reply_markup=main_menu_kb())
 
 
 # ═══════════════════════════════════════════════════════════════
