@@ -8,7 +8,12 @@ from typing import Optional
 from fastapi import APIRouter, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from bot.config import PLANS, settings
+from bot.config import (
+    PLANS,
+    build_miniapp_plans_payload,
+    get_plan_discounts,
+    settings,
+)
 from bot.database import crud
 from bot.services.analytics import sales_summary
 from bot.database.models import Subscription
@@ -34,7 +39,26 @@ from web.auth import (
 router = APIRouter(tags=["pages"])
 
 _TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "templates"
-_HOME_CACHE: Optional[tuple[tuple[float, float, str, str], str, str]] = None
+_HOME_CACHE: Optional[tuple[tuple, str, str]] = None
+
+
+def _plans_cache_fingerprint() -> tuple:
+    return tuple(
+        (
+            key,
+            plan.get("name"),
+            plan.get("title"),
+            plan.get("days"),
+            plan.get("traffic_gb"),
+            plan.get("stars"),
+            str(plan.get("usd")),
+            plan.get("rub"),
+            plan.get("badge"),
+            plan.get("featured"),
+            plan.get("start_param"),
+        )
+        for key, plan in PLANS.items()
+    )
 
 
 def _template_mtime(name: str) -> float:
@@ -54,15 +78,18 @@ async def home_page(request: Request):
         _template_mtime("index.html"),
         settings.channel_url,
         settings.support_chat_url,
+        _plans_cache_fingerprint(),
     )
     if _HOME_CACHE and _HOME_CACHE[0] == cache_key:
         html_body, etag = _HOME_CACHE[1], _HOME_CACHE[2]
     else:
         templates = request.app.state.templates
         template = templates.get_template("index.html")
+        plan_discounts = {key: get_plan_discounts(key) for key in PLANS}
         html_body = template.render(
             request=request,
             plans=PLANS,
+            plan_discounts=plan_discounts,
             channel_url=settings.channel_url,
             support_url=settings.support_chat_url,
             bot_username="VelTonVPN_bot",
@@ -82,11 +109,14 @@ async def home_page(request: Request):
 async def miniapp_page(request: Request):
     """Telegram Mini App page."""
     templates = request.app.state.templates
+    default_plan = PLANS.get("1month") or next(iter(PLANS.values()))
     return templates.TemplateResponse(
         request=request,
         name="miniapp.html",
         context={
             "plans": PLANS,
+            "plans_payload": build_miniapp_plans_payload(),
+            "default_plan_rub": int(default_plan["rub"]),
             "support_url": settings.support_chat_url,
             "bot_username": "VelTonVPN_bot",
         },

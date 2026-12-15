@@ -128,19 +128,29 @@
     </div>
 
     <div class="plans-grid">
-      <!-- 1 Month -->
-      <div class="plan-card scroll-reveal stagger-1">
-        <div class="plan-name">1 Месяц</div>
-        <div class="plan-price-wrap">
-          <div class="plan-price" data-rub="135 ₽" data-stars="85 ★" data-usd="$1.69">135 ₽</div>
-          <div class="plan-period">/ 30 дней</div>
+      {% for key, plan in plans.items() %}
+      {% set disc = plan_discounts[key] %}
+      <div class="plan-card{% if plan.featured %} featured{% endif %} scroll-reveal stagger-{{ loop.index }}">
+        {% if plan.badge %}
+        <div class="plan-badge">
+          <span class="badge {% if plan.featured %}badge-white{% else %}badge-outline{% endif %}">{{ plan.badge }}</span>
         </div>
+        {% endif %}
+        <div class="plan-name">{{ plan.title | default(plan.name) }}</div>
+        <div class="plan-price-wrap">
+          <div class="plan-price" data-rub="{{ plan.rub }} ₽" data-stars="{{ plan.stars }} ★" data-usd="${{ '%.2f'|format(plan.usd|float) }}">{{ plan.rub }} ₽</div>
+          <div class="plan-period">/ {{ plan.days }} дней</div>
+        </div>
+        {% if disc.rub > 0 or disc.stars > 0 or disc.usd > 0 %}
+        <div class="plan-alt-prices" data-rub="Экономия {{ disc.rub }}%" data-stars="Экономия {{ disc.stars }}%" data-usd="Экономия {{ disc.usd }}%">Экономия {{ disc.rub }}%</div>
+        {% else %}
         <div class="plan-alt-prices" aria-hidden="true">&nbsp;</div>
+        {% endif %}
 
         <ul class="plan-features">
           <li class="plan-feature-item">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            500 GB скоростного трафика
+            {{ plan.traffic_gb }} GB{% if plan.days > 30 %} / месяц{% endif %} скоростного трафика
           </li>
           <li class="plan-feature-item">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -160,119 +170,9 @@
           </li>
         </ul>
 
-        <a href="https://t.me/VelTonVPN_bot?start=plan_1m" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
+        <a href="https://t.me/{{ bot_username | default('VelTonVPN_bot') }}?start={{ plan.start_param }}" target="_blank" class="btn {% if plan.featured %}btn-primary{% else %}btn-secondary{% endif %} btn-block">Оформить подписку</a>
       </div>
-
-      <!-- 3 Months (Popular) -->
-      <div class="plan-card featured scroll-reveal stagger-2">
-        <div class="plan-badge">
-          <span class="badge badge-white">Хит продаж</span>
-        </div>
-        <div class="plan-name">3 Месяца</div>
-        <div class="plan-price-wrap">
-          <div class="plan-price" data-rub="339 ₽" data-stars="210 ★" data-usd="$4.19">339 ₽</div>
-          <div class="plan-period">/ 90 дней</div>
-        </div>
-        <div class="plan-alt-prices">Экономия 16%</div>
-
-        <ul class="plan-features">
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            500 GB / месяц скоростного трафика
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            VLESS Reality + VMess + Shadowsocks
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            До 3 устройств одновременно
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Поддержка любого сервиса
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Быстрая техподдержка
-          </li>
-        </ul>
-
-        <a href="https://t.me/VelTonVPN_bot?start=plan_3m" target="_blank" class="btn btn-primary btn-block">Оформить подписку</a>
-      </div>
-
-      <!-- 6 Months -->
-      <div class="plan-card scroll-reveal stagger-3">
-        <div class="plan-name">6 Месяцев</div>
-        <div class="plan-price-wrap">
-          <div class="plan-price" data-rub="609 ₽" data-stars="365 ★" data-usd="$7.49">609 ₽</div>
-          <div class="plan-period">/ 180 дней</div>
-        </div>
-        <div class="plan-alt-prices">Экономия 25%</div>
-
-        <ul class="plan-features">
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            500 GB / месяц скоростного трафика
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            VLESS Reality + VMess + Shadowsocks
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            До 3 устройств одновременно
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Поддержка любого сервиса
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Быстрая техподдержка
-          </li>
-        </ul>
-
-        <a href="https://t.me/VelTonVPN_bot?start=plan_6m" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
-      </div>
-
-      <!-- 12 Months -->
-      <div class="plan-card scroll-reveal stagger-4">
-        <div class="plan-badge">
-          <span class="badge badge-outline">Максимум выгоды</span>
-        </div>
-        <div class="plan-name">12 Месяцев</div>
-        <div class="plan-price-wrap">
-          <div class="plan-price" data-rub="1079 ₽" data-stars="610 ★" data-usd="$13.49">1079 ₽</div>
-          <div class="plan-period">/ 365 дней</div>
-        </div>
-        <div class="plan-alt-prices">Экономия 33%</div>
-
-        <ul class="plan-features">
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            500 GB / месяц скоростного трафика
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            VLESS Reality + VMess + Shadowsocks
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            До 3 устройств одновременно
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Поддержка любого сервиса
-          </li>
-          <li class="plan-feature-item">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Быстрая техподдержка
-          </li>
-        </ul>
-
-        <a href="https://t.me/VelTonVPN_bot?start=plan_12m" target="_blank" class="btn btn-secondary btn-block">Оформить подписку</a>
-      </div>
+      {% endfor %}
     </div>
   </div>
 </section>

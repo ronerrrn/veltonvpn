@@ -88,10 +88,10 @@ The service is built on a modular architecture: user interfaces (the Telegram bo
 ---
 
 ## Pricing Plans
-- **1 month**: 135 ₽ · 85 ⭐ · $1.69 USD
-- **3 months**: 339 ₽ · 210 ⭐ · $4.19 USD
-- **6 months**: 609 ₽ · 365 ⭐ · $7.49 USD
-- **12 months**: 1079 ₽ · 610 ⭐ · $13.49 USD
+- **1 month**: 135 ₽ · 115 ⭐ · $1.69 USD
+- **3 months**: 339 ₽ · 285 ⭐ · $4.19 USD
+- **6 months**: 609 ₽ · 510 ⭐ · $7.49 USD
+- **12 months**: 1079 ₽ · 915 ⭐ · $13.49 USD
 
 ---
 

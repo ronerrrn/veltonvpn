@@ -496,7 +496,7 @@ function setTariffCurrency(currency) {
     if (switchWrap) positionSlidingPill(switchWrap);
 
     const reduced = prefersReducedMotion();
-    document.querySelectorAll('.plan-price[data-rub]').forEach(el => {
+    document.querySelectorAll('.plan-price[data-rub], .plan-alt-prices[data-rub]').forEach(el => {
         const value = el.dataset[currency];
         if (!value) return;
 

@@ -53,24 +53,6 @@ class Settings(BaseSettings):
     # (announce text, support and channel links).
     happ_meta_path: str = ""
 
-    # Pricing — Telegram Stars
-    price_1_month_stars: int = 85
-    price_3_months_stars: int = 210
-    price_6_months_stars: int = 365
-    price_12_months_stars: int = 610
-
-    # Pricing — USD (CryptoBot)
-    price_1_month_usd: Decimal = Decimal("1.69")
-    price_3_months_usd: Decimal = Decimal("4.19")
-    price_6_months_usd: Decimal = Decimal("7.49")
-    price_12_months_usd: Decimal = Decimal("13.49")
-
-    # Pricing — RUB
-    price_1_month_rub: int = 135
-    price_3_months_rub: int = 339
-    price_6_months_rub: int = 609
-    price_12_months_rub: int = 1079
-
     # Links
     support_chat_url: str = "https://t.me/sidneyvpn"
     channel_url: str = "https://t.me/veltonww"
@@ -89,46 +71,106 @@ class Settings(BaseSettings):
 settings = Settings()  # type: ignore[call-arg]
 
 
-# ── Tariff Plans ──────────────────────────────────────────────────────
+# ── Tariff Plans (Single Source of Truth) ─────────────────────────────
 
 PLANS = {
     "1month": {
         "name": "1 месяц",
+        "title": "1 Месяц",
         "days": 30,
         "traffic_gb": 500,
-        "stars": settings.price_1_month_stars,
-        "usd": settings.price_1_month_usd,
-        "rub": settings.price_1_month_rub,
+        "stars": 115,
+        "usd": Decimal("1.69"),
+        "rub": 135,
         "emoji": "🟢",
+        "start_param": "plan_1m",
+        "featured": False,
+        "badge": None,
+        "miniapp_badge": None,
     },
     "3months": {
         "name": "3 месяца",
+        "title": "3 Месяца",
         "days": 90,
         "traffic_gb": 500,
-        "stars": settings.price_3_months_stars,
-        "usd": settings.price_3_months_usd,
-        "rub": settings.price_3_months_rub,
+        "stars": 285,
+        "usd": Decimal("4.19"),
+        "rub": 339,
         "emoji": "🔵",
+        "start_param": "plan_3m",
+        "featured": True,
+        "badge": "Хит продаж",
+        "miniapp_badge": None,
     },
     "6months": {
         "name": "6 месяцев",
+        "title": "6 Месяцев",
         "days": 180,
         "traffic_gb": 500,
-        "stars": settings.price_6_months_stars,
-        "usd": settings.price_6_months_usd,
-        "rub": settings.price_6_months_rub,
+        "stars": 510,
+        "usd": Decimal("7.49"),
+        "rub": 609,
         "emoji": "🟣",
+        "start_param": "plan_6m",
+        "featured": False,
+        "badge": None,
+        "miniapp_badge": None,
     },
     "12months": {
         "name": "12 месяцев",
+        "title": "12 Месяцев",
         "days": 365,
         "traffic_gb": 500,
-        "stars": settings.price_12_months_stars,
-        "usd": settings.price_12_months_usd,
-        "rub": settings.price_12_months_rub,
+        "stars": 915,
+        "usd": Decimal("13.49"),
+        "rub": 1079,
         "emoji": "🟡",
+        "start_param": "plan_12m",
+        "featured": False,
+        "badge": "Максимум выгоды",
+        "miniapp_badge": "ХИТ",
     },
 }
+
+
+def get_plan_discounts(plan_key: str, base_key: str = "1month") -> dict[str, int]:
+    """Return rounded percentage savings vs the base 1-month plan per currency."""
+    plan = PLANS[plan_key]
+    base = PLANS[base_key]
+    months = max(1, round(int(plan["days"]) / 30))
+    if months <= 1:
+        return {"rub": 0, "stars": 0, "usd": 0}
+
+    discounts: dict[str, int] = {}
+    for currency in ("rub", "stars", "usd"):
+        base_price = float(base[currency])
+        plan_price = float(plan[currency])
+        if base_price <= 0:
+            discounts[currency] = 0
+            continue
+        pct = round((1.0 - (plan_price / months) / base_price) * 100)
+        discounts[currency] = max(0, pct)
+    return discounts
+
+
+def build_miniapp_plans_payload() -> list[dict]:
+    """Serialize PLANS for Mini App initial render and /api/miniapp/data."""
+    payload = []
+    for key, data in PLANS.items():
+        payload.append(
+            {
+                "key": key,
+                "name": data["name"],
+                "days": int(data["days"]),
+                "trafficGb": int(data["traffic_gb"]),
+                "rub": int(data["rub"]),
+                "stars": int(data["stars"]),
+                "usd": float(data["usd"]),
+                "discounts": get_plan_discounts(key),
+                "badge": data.get("miniapp_badge"),
+            }
+        )
+    return payload
 
 
 def get_total_traffic_bytes(plan_key: str) -> int:

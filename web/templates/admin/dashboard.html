@@ -446,10 +446,9 @@
       <div class="form-group">
         <label class="form-label">Тарифный план:</label>
         <select name="plan_key" class="form-select">
-          <option value="1month">1 месяц (30 дней, 500 GB)</option>
-          <option value="3months">3 месяца (90 дней, 500 GB/мес)</option>
-          <option value="6months">6 месяцев (180 дней, 500 GB/мес)</option>
-          <option value="12months">12 месяцев (365 дней, 500 GB/мес)</option>
+          {% for key, plan in plans.items() %}
+          <option value="{{ key }}">{{ plan.name }} ({{ plan.days }} дней, {{ plan.traffic_gb }} GB{% if plan.days > 30 %}/мес{% endif %})</option>
+          {% endfor %}
           <option value="custom">Кастомный срок</option>
         </select>
       </div>
@@ -461,7 +460,7 @@
 
       <div class="form-group">
         <label class="form-label">Лимит трафика (GB):</label>
-        <input type="number" name="traffic_gb" class="input-field" style="width: 100%;" value="500">
+        <input type="number" name="traffic_gb" class="input-field" style="width: 100%;" value="{{ settings.default_traffic_limit_gb }}">
       </div>
 
       <div class="form-group">

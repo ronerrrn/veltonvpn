@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from loguru import logger
 from pydantic import BaseModel
 
-from bot.config import PLANS, settings
+from bot.config import PLANS, build_miniapp_plans_payload, settings
 from bot.database import crud
 from bot.services.activation import activate_subscription
 from bot.services.marzban import marzban
@@ -278,18 +278,7 @@ async def get_miniapp_profile(
         if len(payments_payload) >= 20:
             break
 
-    plans_payload = [
-        {
-            "key": key,
-            "name": data["name"],
-            "days": data["days"],
-            "trafficGb": data["traffic_gb"],
-            "rub": int(data["rub"]),
-            "stars": int(data["stars"]),
-            "usd": float(data["usd"]),
-        }
-        for key, data in PLANS.items()
-    ]
+    plans_payload = build_miniapp_plans_payload()
 
     display_name = f"@{username}" if username else first_name
     ref_code = user.referral_code or str(tg_id)
