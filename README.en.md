@@ -1,0 +1,204 @@
+<div align="center">
+
+[🇷🇺 Русский](README.md) | **🇬🇧 English**
+
+</div>
+
+# 🌐 VelTon VPN — Architecture & Technical Overview
+
+Comprehensive infrastructure for a commercial VPN service combining a management Telegram bot, a web service (landing storefront, client portal, and admin panel), a centralized database, and a Marzban node management panel powered by Xray Core.
+
+---
+
+## 🏛 System Architecture
+
+The service is built on a modular architecture: user interfaces (the Telegram bot and web application) interact with a unified data layer (SQLite / SQLAlchemy) and synchronize with the Marzban panel via its REST API for automated key and subscription management.
+
+```
+                   ┌──────────────────────────┐
+                   │     Telegram Client      │
+                   └────────────┬─────────────┘
+                                │ (Telegram Bot API)
+                                ▼
+ ┌──────────────────────┐  ┌──────────────────────┐
+ │     Web Browser      │  │     VelTon Bot       │
+ │  (Client / Admin)    │  │    (aiogram 3.x)     │
+ └──────────┬───────────┘  └──────────┬───────────┘
+            │                         │
+ (HTTP/SSL) │                         │ (ORM / Async)
+            ▼                         ▼
+ ┌──────────────────────┐     ┌──────────────────────┐
+ │      Web Service     │────▶│      SQLite DB       │
+ │  (FastAPI / Uvicorn) │◀───▶│ (Users,              │
+ └──────────┬───────────┘     │  subscriptions,      │
+            │                 │  payments, promos)   │
+            │                 └──────────────────────┘
+            │ (Marzban REST API)      ▲
+            └───────────┬─────────────┘
+                        │
+                        ▼
+            ┌───────────────────────┐
+            │     Marzban Panel     │
+            │   (Node Management)   │
+            └───────────┬───────────┘
+                        │
+                        ▼
+            ┌───────────────────────┐
+            │       Xray Core       │
+            │ (VLESS Reality /      │
+            │  VMess / Shadowsocks) │
+            └───────────────────────┘
+```
+
+---
+
+## 🧩 System Components
+
+### 1. Telegram Interface (`/bot`)
+- **Engine**: Asynchronous `aiogram 3.x` framework.
+- **Features**:
+  - User flows (`/start`, `/buy`, `/sub`, `/profile`, `/howto`, referral and bonus systems, 50% advertiser affiliate program, promo code activation).
+  - Automated subscription expiration notifications (`expiry_notifier.py`).
+  - Payment gateway integrations (Telegram Stars, CryptoBot, Platega SBP) and bonus balance payments.
+  - Bot admin interface (statistics, broadcast messaging, user and promo code management, withdrawal requests).
+
+### 2. Web Interface (`/web`)
+- **Frontend**: Responsive monochrome UI (Black & White Minimalist) + Telegram Mini App (`/app`).
+- **Backend (`app.py`, `auth.py`, `routes/`)**:
+  - **Public storefront**: Overview of features, pricing plans, and custom personal server requests.
+  - **Client Portal / Subscription Check (`/subscription`)**: View traffic limits, bandwidth usage, key expiration time, and dynamic QR code generation.
+  - **Subscription Endpoint (`/sub/{token}`)**: Universal config delivery route for VPN clients (Happ, Streisand, v2rayNG, Nekobox, FoXray) with Happ metadata support.
+  - **Web Admin Panel (`/admin`, `/admin-panel`)**: Node monitoring, issuing and extending subscriptions, resetting traffic, managing promo codes and server requests.
+
+### 3. Database (`velton.db`)
+- **DBMS**: SQLite via an asynchronous SQLAlchemy layer.
+- **Stored Entities**:
+  - User profiles and bindings to Telegram IDs / tokens.
+  - Subscription records, traffic limits, expiration dates.
+  - Transaction logs and payment history.
+  - Promo codes, referral links, advertiser commissions, and payout history.
+
+### 4. VPN Core & Node Management
+- **Control Panel**: [Marzban](https://github.com/Gozargah/Marzban) with token-based authentication over REST API.
+- **Transport Layer**: Xray Core.
+- **Supported Protocols**:
+  - **VLESS + Reality**: Primary protocol featuring modern TLS encryption, stable connectivity, and high speed.
+  - **VMess / Shadowsocks**: Fallback protocols for compatibility with third-party clients.
+
+---
+
+## Pricing Plans
+- **1 month**: 135 ₽ · 85 ⭐ · $1.69 USD
+- **3 months**: 339 ₽ · 210 ⭐ · $4.19 USD
+- **6 months**: 609 ₽ · 365 ⭐ · $7.49 USD
+- **12 months**: 1079 ₽ · 610 ⭐ · $13.49 USD
+
+---
+
+## 💳 RUB Payments (Platega / SBP)
+
+RUB payments are processed via Platega: the user receives a QR code or a banking app link, and the subscription is activated automatically upon receiving the callback.
+
+Environment variables:
+
+```env
+PLATEGA_MERCHANT_ID=your_merchant_id
+PLATEGA_SECRET=your_secret_key
+PLATEGA_BASE_URL=https://api.payplatform.cc
+PLATEGA_SBP_METHOD=2
+```
+
+In your Platega dashboard → **Settings → Callback URLs**, specify:
+
+```
+https://veltonvpn.win/api/payments/platega/callback
+```
+
+The callback verifies the `X-MerchantId` / `X-Secret` headers, payment amount, and currency. Duplicate notifications and manual status checks are idempotent: the subscription is granted only once.
+
+---
+
+## 📁 Repository Structure
+
+Based on the actual project file layout:
+
+```
+veltonvpn/
+├── bot/                           # Telegram bot source code
+│   ├── database/                  # DB initialization, SQLAlchemy models, CRUD
+│   │   ├── __init__.py
+│   │   ├── crud.py
+│   │   └── models.py
+│   ├── handlers/                  # Command and dialog handlers (aiogram)
+│   │   ├── admin.py
+│   │   ├── advertiser.py
+│   │   ├── start.py
+│   │   └── subscription.py
+│   ├── keyboards/                 # Keyboards and inline markup
+│   │   └── inline.py
+│   ├── services/                  # External integrations and business logic
+│   │   ├── activation.py
+│   │   ├── expiry_notifier.py
+│   │   ├── marzban.py
+│   │   ├── payment.py
+│   │   ├── platega.py
+│   │   ├── referral.py
+│   │   └── subscription_lookup.py
+│   ├── utils/                     # Helper utilities
+│   │   ├── bot_info.py
+│   │   ├── helpers.py
+│   │   └── notify.py
+│   ├── config.py                  # Bot, web, and environment configuration (.env)
+│   ├── main.py                    # Bot entry point
+│   └── __init__.py
+├── deploy/                        # Infrastructure scripts and configs
+│   ├── deploy_bot.ps1             # Deployment script (PowerShell)
+│   ├── deploy_bot.sh              # Deployment script (Bash)
+│   ├── nginx-site.conf            # Nginx reverse proxy configuration
+│   ├── setup_server.sh            # Initial OS environment setup
+│   ├── velton-sub-headers         # Subscription headers sync script/units
+│   ├── velton-sub-headers.path
+│   ├── velton-sub-headers.service
+│   └── velton-web.service         # Systemd service unit for the web app
+├── docs/                          # Service legal documents
+│   ├── privacy.md
+│   ├── refund.md
+│   └── terms.md
+├── tests/                         # Automated tests (unittest)
+│   ├── test_expiry_notifier.py
+│   ├── test_platega_amounts.py
+│   ├── test_subscription_lookup.py
+│   └── test_web_optimization.py
+├── web/                           # Service web application
+│   ├── routes/                    # Routing (api, miniapp, pages, platega, sub_proxy)
+│   ├── static/                    # Static assets (CSS, JS, fonts, icons)
+│   ├── templates/                 # Jinja2 page and admin templates
+│   ├── app.py                     # Core logic and FastAPI initialization
+│   ├── auth.py                    # Admin authentication
+│   └── __init__.py
+├── .env.example                   # Environment variables template
+├── .gitignore
+├── deploy.py                      # Deployment automation script (Paramiko)
+├── deploy_to_server.bat           # Quick Windows deployment launcher
+├── happ_descriptions.json         # Server descriptions for Happ client
+├── happ_meta.json                 # Subscription metadata for Happ client
+├── requirements.txt               # Python dependencies
+├── run_web.py                     # Web application entry point
+├── start_web.bat                  # Local Windows web startup batch file
+├── README.md                      # Project architecture documentation (RU)
+└── README.en.md                   # Project architecture documentation (EN)
+```
+
+---
+
+## 🛠 Tech Stack
+
+| Area | Technology |
+|---|---|
+| **Language** | Python 3.10+ |
+| **Telegram Bot** | `aiogram 3.x` |
+| **Database & ORM** | SQLite (`aiosqlite`), SQLAlchemy (Async) |
+| **Web Server & API** | FastAPI, Uvicorn, Jinja2, Nginx (Reverse Proxy), Systemd |
+| **VPN Core & Panel** | Marzban, Xray-Core |
+| **Network Protocols** | VLESS (XTLS Reality), VMess, Shadowsocks |
+| **Payment Integrations** | Telegram Stars API, CryptoBot API, Platega (SBP) |
