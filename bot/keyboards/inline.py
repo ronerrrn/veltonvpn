@@ -58,14 +58,14 @@ def main_menu_kb() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(
-                    text="🎟 Промокод",
+                    text="🎟 Ввести промокод",
                     callback_data="promo_activate",
                     #style="danger",
                 ),
             ],
             [
                 InlineKeyboardButton(
-                    text="ℹ️ О сервисе",
+                    text="ℹ️ Подробнее о нас",
                     callback_data="about",
                     #style="danger",
                 ),
