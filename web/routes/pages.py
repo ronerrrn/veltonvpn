@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from bot.config import PLANS, settings
 from bot.database import crud
+from bot.services.analytics import sales_summary
 from bot.database.models import Subscription
 from bot.services.marzban import marzban
 from bot.services.subscription_lookup import (
@@ -304,8 +305,8 @@ async def admin_dashboard(request: Request):
     completed_payments = await crud.count_payments(status="paid")
 
     # Fetch data lists
-    subscriptions = await crud.get_all_subscriptions(limit=100)
-    users = await crud.get_all_users(limit=100)
+    subscriptions = await crud.get_all_subscriptions(limit=500)
+    users = await crud.get_all_users(limit=500)
     promo_codes = await crud.list_promo_codes()
     payments = await crud.get_all_payments(limit=50)
     server_requests = await crud.get_all_server_requests(limit=50)
@@ -330,6 +331,7 @@ async def admin_dashboard(request: Request):
             "active_subs": active_subs,
             "total_payments": total_payments,
             "completed_payments": completed_payments,
+            "sales": await sales_summary(),
             "subscriptions": subscriptions,
             "users": users,
             "promo_codes": promo_codes,

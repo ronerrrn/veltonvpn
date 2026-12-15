@@ -70,6 +70,28 @@
     </div>
   </div>
 
+  <section class="metric-card" style="margin-bottom: 20px">
+    <h2 style="font-size: 1.1rem">Продажи за 30 дней</h2>
+    <p>За всё время оплатили {{ sales.buyers }} из {{ total_users }}
+      ({{ "%.1f"|format(100 * sales.buyers / total_users if total_users else 0) }}%).
+      Повторно купили {{ sales.repeat }}.</p>
+    {% for currency, row in sales.currencies|dictsort %}
+      <div class="admin-metrics-grid" aria-label="{{ currency }}">
+        {% for label, amount in [('Выручка', row.gross), ('Средний чек', row.average),
+                                 ('Партнёрам', row.fees), ('После RevShare', row.net)] %}
+          <div>
+            <div class="metric-card-title">{{ label }}</div>
+            <strong>{{ "%.2f"|format(amount) }} {{ currency }}</strong>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p>Нет оплаченных заказов за этот период.</p>
+    {% endfor %}
+    <small>По дате создания заказа. Без бесплатных выдач и полной оплаты бонусами.
+      Комиссии платёжных систем и расходы на серверы не вычтены.</small>
+  </section>
+
   <!-- Tabs Navigation -->
   <div class="admin-tabs">
     <button class="admin-tab-btn active" data-tab="tab-subs" onclick="switchTab('tab-subs')">

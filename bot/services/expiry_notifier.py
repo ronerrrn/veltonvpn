@@ -97,6 +97,11 @@ async def sync_subscriptions_from_marzban() -> None:
         return
 
     active_subs = await crud.get_all_active_subscriptions()
+    from bot.services.traffic import record_usage
+    try:
+        await record_usage(active_subs, by_username)
+    except Exception:
+        logger.exception("Could not save traffic snapshots")
     for sub in active_subs:
         m_user = by_username.get(sub.marzban_username)
         if m_user:
@@ -149,6 +154,11 @@ async def expiry_notification_loop(bot: "Bot", interval_seconds: int = 300) -> N
     logger.info("⏰ Expiry notification loop started")
     try:
         while True:
+            try:
+                from bot.services.activation import recover_payments
+                await recover_payments()
+            except Exception:
+                logger.exception("Payment recovery failed")
             try:
                 sent = await check_expiring_subscriptions(bot)
                 if sent:

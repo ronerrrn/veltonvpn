@@ -1,6 +1,6 @@
 """VelTon VPN — REST API routes."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import secrets
 import time
 from typing import Dict, List, Optional
@@ -9,12 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
+from bot.services.activation import create_grant, extend_subscription as extend_grant
 from bot.services.marzban import marzban
 from bot.services.subscription_lookup import (
     build_public_sub_url,
     resolve_subscription_for_query,
 )
-from bot.utils.helpers import format_bytes, generate_vpn_username
+from bot.utils.helpers import format_bytes
 from web.auth import extract_client_ip, require_admin
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -121,42 +122,21 @@ async def issue_subscription(
     # Ensure user exists in DB
     await crud.get_or_create_user(telegram_id=tg_id, first_name="Web Created")
 
-    marzban_username = generate_vpn_username(tg_id)
-    sub_url = f"{settings.subscription_url_prefix}/sub/{marzban_username}"
-
-    # Try creating in Marzban
+    if await crud.get_active_subscription(tg_id):
+        raise HTTPException(status_code=409, detail="У пользователя уже есть активная подписка")
     try:
-        marzban_res = await marzban.create_user(
-            username=marzban_username,
-            days=days,
-            traffic_bytes=traffic_bytes,
-            note=req.note or f"Issued by admin {admin_user}",
+        sub = await create_grant(
+            tg_id, plan_key, days, traffic_bytes, note=req.note or f"Issued by admin {admin_user}"
         )
-        raw_sub_url = (marzban_res.get("subscription_url") or "").strip()
-        if raw_sub_url.startswith(("http://", "https://")):
-            sub_url = raw_sub_url
-        elif raw_sub_url:
-            sub_url = f"{settings.subscription_url_prefix.rstrip('/')}/{raw_sub_url.lstrip('/')}"
-    except Exception as e:
-        # If Marzban is offline/unreachable in dev, allow fallback creation in DB
-        pass
-
-    expires_at = datetime.utcnow() + timedelta(days=days)
-    sub = await crud.create_subscription(
-        telegram_id=tg_id,
-        marzban_username=marzban_username,
-        plan_key=plan_key,
-        subscription_url=sub_url,
-        traffic_limit_bytes=traffic_bytes,
-        expires_at=expires_at,
-    )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Не удалось выдать подписку") from exc
 
     return {
         "success": True,
         "subscription_id": sub.id,
-        "marzban_username": marzban_username,
+        "marzban_username": sub.marzban_username,
         "subscription_url": sub.subscription_url,
-        "expires_at": expires_at.isoformat(),
+        "expires_at": sub.expires_at.isoformat(),
     }
 
 
@@ -172,17 +152,9 @@ async def extend_subscription(
 
     # Update in Marzban
     try:
-        await marzban.extend_user(target_sub.marzban_username, extra_days=req.days)
-    except Exception:
-        pass
-
-    # Update in DB
-    now = datetime.utcnow()
-    base_date = max(target_sub.expires_at or now, now)
-    new_expires = base_date + timedelta(days=req.days)
-
-    await crud.set_subscription_expiry(target_sub.id, new_expires)
-    await crud.update_subscription_status(target_sub.id, "active")
+        new_expires = await extend_grant(target_sub, req.days)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Не удалось продлить подписку") from exc
 
     return {
         "success": True,
