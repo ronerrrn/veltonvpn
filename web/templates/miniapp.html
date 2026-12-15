@@ -2,917 +2,182 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>VelTon — Личный кабинет</title>
   <link rel="icon" type="image/png" href="/static/favicon.png" />
-  <meta name="theme-color" content="#080808" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Onest-cyrillic.woff2" crossorigin />
+  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-latin.woff2" crossorigin />
+  <link rel="stylesheet" href="/static/css/miniapp.css?v=1" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    @font-face {
-      font-family: "Unbounded";
-      font-style: normal;
-      font-weight: 700;
-      font-display: swap;
-      src: url("/static/fonts/Unbounded-700-latin.woff2") format("woff2");
-      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-        U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
-        U+2212, U+2215, U+FEFF, U+FFFD;
-    }
-
-    :root {
-      --bg: #080808;
-      --card: #141416;
-      --card-elevated: #1c1c20;
-      --border: #27272a;
-      --border-strong: #3f3f46;
-      --text-main: #ffffff;
-      --text-secondary: #a1a1aa;
-      --text-muted: #71717a;
-      --accent: #ffffff;
-      --accent-text: #080808;
-      --status-active: #22c55e;
-      --status-inactive: #ef4444;
-      --radius-lg: 22px;
-      --radius-md: 16px;
-      --radius-sm: 12px;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html {
-      background-color: #080808;
-    }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-      background-color: var(--bg);
-      color: var(--text-main);
-      padding: 16px 16px calc(92px + env(safe-area-inset-bottom));
-      line-height: 1.4;
-      -webkit-font-smoothing: antialiased;
-      max-width: 480px;
-      margin: 0 auto;
-    }
-
-    button, input, select, textarea {
-      font-family: inherit;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: 0.001ms !important;
-        transition-duration: 0.001ms !important;
-      }
-    }
-
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 18px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .logo-box {
-      flex: 0 0 34px;
-      width: 34px;
-      height: 34px;
-      border-radius: 6px;
-      background: var(--accent);
-      color: var(--accent-text);
-      font-weight: 900;
-      font-size: 1rem;
-      line-height: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .brand-title {
-      font-family: "Unbounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      font-size: 1.1rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      white-space: nowrap;
-    }
-
-    .tab-switcher {
-      display: flex;
-      flex-shrink: 0;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 3px;
-    }
-
-    .tab-btn {
-      background: transparent;
-      border: none;
-      color: var(--text-secondary);
-      font-size: 13px;
-      font-weight: 600;
-      padding: 6px 13px;
-      border-radius: 9px;
-      cursor: pointer;
-      transition: background 0.2s, color 0.2s;
-    }
-
-    .tab-btn.active {
-      background: var(--accent);
-      color: var(--accent-text);
-    }
-
-    .view {
-      display: none;
-      animation: fadeIn 0.22s ease;
-    }
-
-    .view.active {
-      display: block;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(5px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .profile-strip {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 12px 14px;
-      margin-bottom: 14px;
-      gap: 12px;
-    }
-
-    .user-info {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      min-width: 0;
-    }
-
-    .avatar {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      background: var(--accent);
-      color: var(--accent-text);
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 15px;
-      flex-shrink: 0;
-    }
-
-    .user-meta {
-      min-width: 0;
-    }
-
-    .user-name {
-      font-size: 15px;
-      font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .user-id {
-      font-size: 12px;
-      color: var(--text-muted);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-
-    .hero-card {
-      background: linear-gradient(160deg, #1d1d21 0%, #111113 100%);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-lg);
-      padding: 20px;
-      margin-bottom: 14px;
-    }
-
-    .status-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-
-    .status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-      font-size: 18px;
-      font-weight: 700;
-      letter-spacing: -0.2px;
-    }
-
-    .status-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: var(--status-active);
-      box-shadow: 0 0 10px var(--status-active);
-      flex-shrink: 0;
-    }
-
-    .status-dot.inactive {
-      background: var(--status-inactive);
-      box-shadow: 0 0 10px var(--status-inactive);
-    }
-
-    .expire-date {
-      font-size: 12px;
-      color: var(--text-secondary);
-      white-space: nowrap;
-    }
-
-    .hero-subtext {
-      font-size: 13px;
-      color: var(--text-secondary);
-      margin-bottom: 16px;
-    }
-
-    .step-btn {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      padding: 14px 16px;
-      border-radius: var(--radius-md);
-      border: none;
-      cursor: pointer;
-      text-align: left;
-      margin-bottom: 10px;
-      transition: transform 0.12s, opacity 0.15s;
-    }
-
-    .step-btn:active {
-      transform: scale(0.985);
-    }
-
-    .step-btn.primary {
-      background: var(--accent);
-      color: var(--accent-text);
-    }
-
-    .step-btn.secondary {
-      background: #222226;
-      color: var(--text-main);
-      border: 1px solid var(--border-strong);
-    }
-
-    .step-label {
-      font-size: 12px;
-      font-weight: 600;
-      opacity: 0.55;
-      min-width: 42px;
-    }
-
-    .step-title {
-      font-size: 14px;
-      font-weight: 600;
-      flex: 1;
-    }
-
-    .meta-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-top: 6px;
-    }
-
-    .meta-box {
-      background: rgba(9, 9, 11, 0.75);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px 14px;
-    }
-
-    .meta-caption {
-      font-size: 11px;
-      color: var(--text-muted);
-      margin-bottom: 4px;
-    }
-
-    .meta-value {
-      font-size: 14px;
-      font-weight: 700;
-    }
-
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 18px;
-      margin-bottom: 14px;
-    }
-
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      margin-bottom: 12px;
-      gap: 8px;
-    }
-
-    .card-title {
-      font-size: 15px;
-      font-weight: 700;
-    }
-
-    .card-desc {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-top: 4px;
-    }
-
-    .traffic-numbers {
-      font-size: 14px;
-      font-weight: 700;
-    }
-
-    .traffic-numbers span {
-      color: var(--text-muted);
-      font-weight: 500;
-      font-size: 12px;
-    }
-
-    .usage-week { display: flex; gap: 4px; margin: 14px 0; }
-    .usage-day { flex: 1; text-align: center; min-width: 0; font-size: 10px; }
-    .usage-day i { display: block; margin: 5px auto; width: 65%; border-radius: 4px;
-      background: currentColor; opacity: .8; }
-    .progress-track {
-      width: 100%;
-      height: 28px;
-      background: #202024;
-      border-radius: 999px;
-      padding: 3px;
-      overflow: hidden;
-    }
-
-    .progress-fill {
-      height: 100%;
-      min-width: 28px;
-      background: var(--accent);
-      border-radius: 999px;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      padding-right: 6px;
-      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .copy-box {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 10px 10px 10px 14px;
-      margin-top: 10px;
-      gap: 10px;
-    }
-
-    .copy-text {
-      font-size: 13px;
-      color: #d4d4d8;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-
-    .btn-small {
-      background: var(--accent);
-      color: var(--accent-text);
-      border: none;
-      border-radius: 9px;
-      padding: 7px 12px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      flex-shrink: 0;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      transition: transform 0.1s;
-    }
-
-    .btn-small:active {
-      transform: scale(0.96);
-    }
-
-    .accordion-trigger {
-      width: 100%;
-      background: transparent;
-      border: none;
-      color: var(--text-main);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      cursor: pointer;
-      text-align: left;
-    }
-
-    .accordion-chevron {
-      color: var(--text-muted);
-      transition: transform 0.25s ease;
-      flex-shrink: 0;
-    }
-
-    .accordion-card.open .accordion-chevron {
-      transform: rotate(180deg);
-    }
-
-    .accordion-body {
-      display: none;
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
-    }
-
-    .accordion-card.open .accordion-body {
-      display: block;
-    }
-
-    .guide-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      font-size: 13px;
-      color: var(--text-secondary);
-    }
-
-    .guide-list li {
-      display: flex;
-      gap: 10px;
-    }
-
-    .guide-num {
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: var(--card-elevated);
-      border: 1px solid var(--border-strong);
-      color: var(--text-main);
-      font-size: 11px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      margin-top: 1px;
-    }
-
-    .payment-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 12px 0;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .payment-item:last-child {
-      border-bottom: none;
-      padding-bottom: 0;
-    }
-
-    .payment-title {
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    .payment-date {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
-
-    .payment-amount {
-      font-size: 14px;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-
-    .empty-state {
-      font-size: 13px;
-      color: var(--text-muted);
-      padding: 8px 0 2px;
-    }
-
-    .section-heading {
-      font-size: 14px;
-      font-weight: 700;
-      margin-bottom: 10px;
-    }
-
-    .tariff-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 18px;
-    }
-
-    .tariff-card {
-      background: var(--card);
-      border: 1.5px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 15px;
-      cursor: pointer;
-      position: relative;
-      transition: border-color 0.15s, background 0.15s, transform 0.1s;
-    }
-
-    .tariff-card:active {
-      transform: scale(0.98);
-    }
-
-    .tariff-card.selected {
-      border-color: var(--accent);
-      background: var(--card-elevated);
-    }
-
-    .tariff-badge {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      background: var(--accent);
-      color: var(--accent-text);
-      font-size: 10px;
-      font-weight: 800;
-      padding: 2px 6px;
-      border-radius: 6px;
-    }
-
-    .tariff-period {
-      font-size: 14px;
-      font-weight: 700;
-      margin-bottom: 6px;
-    }
-
-    .tariff-price {
-      font-size: 20px;
-      font-weight: 800;
-      letter-spacing: -0.3px;
-      margin-bottom: 2px;
-    }
-
-    .tariff-sub {
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-
-    .method-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: var(--card);
-      border: 1.5px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 14px 16px;
-      margin-bottom: 10px;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
-    }
-
-    .method-item.selected {
-      border-color: var(--accent);
-      background: var(--card-elevated);
-    }
-
-    .method-title {
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    .method-sub {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
-
-    .radio-circle {
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      border: 2px solid var(--text-muted);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .method-item.selected .radio-circle {
-      border-color: var(--accent);
-    }
-
-    .method-item.selected .radio-circle::after {
-      content: "";
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--accent);
-    }
-
-    .cta-button {
-      width: 100%;
-      background: var(--accent);
-      color: var(--accent-text);
-      border: none;
-      border-radius: var(--radius-md);
-      padding: 16px;
-      font-size: 15px;
-      font-weight: 800;
-      cursor: pointer;
-      margin-top: 8px;
-      transition: opacity 0.15s, transform 0.1s;
-    }
-
-    .cta-button:active {
-      transform: scale(0.985);
-    }
-
-    .cta-button:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-
-    .support-fab {
-      position: fixed;
-      right: 16px;
-      bottom: calc(18px + env(safe-area-inset-bottom));
-      background: var(--card-elevated);
-      color: var(--text-main);
-      border: 1px solid var(--border-strong);
-      border-radius: 999px;
-      padding: 11px 16px;
-      font-size: 13px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
-      cursor: pointer;
-      z-index: 50;
-      transition: transform 0.12s;
-    }
-
-    .support-fab:active {
-      transform: scale(0.96);
-    }
-
-    .toast {
-      position: fixed;
-      top: calc(14px + env(safe-area-inset-top));
-      left: 50%;
-      transform: translateX(-50%) translateY(-90px);
-      background: var(--accent);
-      color: var(--accent-text);
-      padding: 10px 18px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-      z-index: 100;
-      white-space: nowrap;
-      max-width: 90vw;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .toast.show {
-      transform: translateX(-50%) translateY(0);
-    }
-
-    .hidden {
-      display: none !important;
-    }
-  </style>
 </head>
 <body>
-
-  <div id="toast" class="toast">Скопировано</div>
-
-  <div class="header">
-    <div class="brand">
-      <div class="logo-box">V</div>
-      <div class="brand-title">VELTON</div>
-    </div>
-    <div class="tab-switcher">
-      <button class="tab-btn active" id="tab-profile" onclick="switchTab('profile')">Профиль</button>
-      <button class="tab-btn" id="tab-pay" onclick="switchTab('pay')">Оплата</button>
-    </div>
-  </div>
-
-  <!-- ВКЛАДКА 1: ПРОФИЛЬ -->
-  <div id="view-profile" class="view active">
-    <div class="profile-strip">
-      <div class="user-info">
-        <div class="avatar" id="user-avatar">U</div>
-        <div class="user-meta">
-          <div class="user-name" id="user-name">Загрузка...</div>
-          <div class="user-id" id="user-id">ID: —</div>
-        </div>
-      </div>
-      <button class="btn-small" onclick="switchTab('pay')">Продлить</button>
-    </div>
-
-    <div class="hero-card">
-      <div class="status-row">
-        <div class="status-badge">
-          <span class="status-dot" id="status-dot"></span>
-          <span id="status-title">Загрузка...</span>
-        </div>
-        <span class="expire-date" id="expire-date"></span>
-      </div>
-      <div class="hero-subtext" id="hero-subtext">Проверяем статус доступа</div>
-
-      <div id="active-actions" class="hidden">
-        <button class="step-btn primary" onclick="openDownloadApp()">
-          <span class="step-label">Шаг 1</span>
-          <span class="step-title" id="os-download-label">Скачать приложение Happ</span>
-        </button>
-
-        <button class="step-btn secondary" onclick="openDeepLink()">
-          <span class="step-label">Шаг 2</span>
-          <span class="step-title">Добавить подписку в приложение</span>
-        </button>
-      </div>
-
-      <div id="inactive-actions" class="hidden">
-        <button class="step-btn primary" onclick="switchTab('pay')">
-          <span class="step-title" style="text-align: center;">Оформить подписку</span>
-        </button>
-      </div>
-
-      <div class="meta-grid">
-        <div class="meta-box">
-          <div class="meta-caption">Текущий тариф</div>
-          <div class="meta-value" id="meta-plan">—</div>
-        </div>
-        <div class="meta-box">
-          <div class="meta-caption">Устройства</div>
-          <div class="meta-value" id="meta-devices">до 3 устройств</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card hidden" id="traffic-card">
-      <div class="card-header">
-        <div class="card-title">Общий трафик</div>
-        <div class="traffic-numbers" id="traffic-text">0 / 500 <span>ГБ</span></div>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill" id="traffic-bar" style="width: 8%;">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="#080808" xmlns="http://www.w3.org/2000/svg">
-            <path d="M13 2L3 14H12L11 22L21 10H12L13 2Z"/>
-          </svg>
-        </div>
-      </div>
-      <details style="margin-top: 16px">
-        <summary>Расход за 7 дней · ГБ</summary>
-        <div id="usage-week" class="usage-week"></div>
-        <div class="card-desc" id="usage-estimate"></div>
-      </details>
-    </div>
-
-    <div class="card hidden" id="key-card">
-      <div class="card-title">Ключ подписки</div>
-      <div class="card-desc">Скопируйте ключ и вставьте в приложение Happ вручную</div>
-      <div class="copy-box">
-        <div class="copy-text" id="sub-link">—</div>
-        <button class="btn-small" onclick="copyText('sub-link', this)">Копировать</button>
-      </div>
-    </div>
-
-    <div class="card accordion-card" id="guide-card">
-      <button class="accordion-trigger" onclick="toggleGuide()">
-        <div>
-          <div class="card-title">Пошаговая установка</div>
-          <div class="card-desc">Краткая инструкция по настройке за 1 минуту</div>
-        </div>
-        <svg class="accordion-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
+  {% macro icon(path, cls='') -%}
+    <svg class="icon {{ cls }}" aria-hidden="true" viewBox="0 0 24 24"><path d="{{ path }}"/></svg>
+  {%- endmacro %}
+  {% set arrow = 'M4 12h16m-7-7 7 7-7 7' %}
+  {% set chevron = 'm6 9 6 6 6-6' %}
+  {% macro copy_box(id, label) %}
+    <div class="copy-box">
+      <span class="copy-text" id="{{ id }}">—</span>
+      <button onclick="copyText('{{ id }}', this)" aria-label="{{ label }}">
+        {{ icon('M9 10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2zM15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1') }}
+        {{ icon('m5 12 4 4L19 6', 'check') }}
       </button>
-      <div class="accordion-body">
-        <ol class="guide-list">
-          <li><span class="guide-num">1</span><span>Установите приложение <strong>Happ</strong> на ваше устройство по кнопке «Шаг 1».</span></li>
-          <li><span class="guide-num">2</span><span>Нажмите «Шаг 2» для автоматического добавления конфигурации или скопируйте ключ выше.</span></li>
-          <li><span class="guide-num">3</span><span>Внутри Happ выберите локацию и нажмите кнопку подключения.</span></li>
-        </ol>
-      </div>
     </div>
+  {% endmacro %}
 
-    <div class="card">
-      <div class="card-header" style="margin-bottom: 4px;">
-        <div class="card-title">Пригласить друга</div>
-        <div class="card-desc" id="ref-count" style="margin-top: 0;">Приглашено: 0</div>
-      </div>
-      <div class="card-desc" id="ref-desc">За первую оплату друга — <strong>+10 дней</strong>, затем <strong>+5 дней</strong> за каждый оплаченный месяц его подписки</div>
-      <div class="copy-box">
-        <div class="copy-text" id="ref-link">—</div>
-        <button class="btn-small" onclick="copyText('ref-link', this)">Копировать</button>
-      </div>
-      <div class="card-desc" id="ref-earnings" style="display: none; margin-top: 8px;"></div>
-      <div class="card-desc" id="ref-payouts" style="display: none; margin-top: 8px;"></div>
-      <div id="payout-history" style="display: none; margin-top: 10px;"></div>
+  <div id="toast" role="status"></div>
+  <header>
+    <div class="brand"><span>V</span>VELTON</div>
+    <div class="user-meta">
+      <div id="user-name">Загрузка…</div>
+      <div id="user-id"></div>
     </div>
+    <div id="user-avatar" aria-hidden="true"></div>
+  </header>
 
-    <div class="card">
-      <div class="card-title" style="margin-bottom: 6px;">Платежи</div>
-      <div id="payments-list"><div class="empty-state">Загрузка...</div></div>
-    </div>
-  </div>
-
-  <!-- ВКЛАДКА 2: ОПЛАТА -->
-  <div id="view-pay" class="view">
-    <div style="margin-bottom: 16px;">
-      <div style="font-size: 19px; font-weight: 800; letter-spacing: -0.3px;">Выбор тарифа</div>
-      <div style="font-size: 13px; color: var(--text-secondary); margin-top: 2px;">500 ГБ трафика ежемесячно • До 3 устройств</div>
-    </div>
-
-    <div class="tariff-grid" id="tariff-grid"></div>
-
-    <div class="section-heading">Способ оплаты</div>
-
-    <div class="method-item selected" data-method="sbp" onclick="selectMethod(this, 'sbp')">
-      <div>
-        <div class="method-title">СБП (Система быстрых платежей)</div>
-        <div class="method-sub">QR-код или ссылка для банковского приложения</div>
-      </div>
-      <div class="radio-circle"></div>
-    </div>
-
-    <div class="method-item" data-method="stars" onclick="selectMethod(this, 'stars')">
-      <div>
-        <div class="method-title">Telegram Stars</div>
-        <div class="method-sub">Оплата звёздами прямо внутри Telegram</div>
-      </div>
-      <div class="radio-circle"></div>
-    </div>
-
-    <div class="method-item" data-method="cryptobot" onclick="selectMethod(this, 'cryptobot')">
-      <div>
-        <div class="method-title">Криптовалюта (CryptoBot)</div>
-        <div class="method-sub">USDT, TON, BTC и другие монеты</div>
-      </div>
-      <div class="radio-circle"></div>
-    </div>
-
-    <div class="method-item" id="method-bonus" data-method="bonus" onclick="selectMethod(this, 'bonus')" style="display: none;">
-      <div>
-        <div class="method-title">Бонусный баланс</div>
-        <div class="method-sub" id="method-bonus-sub">Доступно: 0 б. (1 б. = 1 ₽)</div>
-      </div>
-      <div class="radio-circle"></div>
-    </div>
-
-    <div class="card" id="bonus-pay-box" style="margin-bottom: 12px; padding: 12px 14px; display: none;">
-      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
-        <div>
-          <div style="font-weight:700;font-size:14px;">Списать бонусы</div>
-          <div id="bonus-pay-sub" style="font-size:12px;color:var(--muted);">Доступно: 0 б.</div>
+  <main>
+    <section id="view-profile" class="view active" aria-label="Профиль" aria-busy="true">
+      <div class="hero card">
+        <img class="globe" src="/static/miniapp-globe.svg?v=1" alt="" />
+        <div class="hero-main">
+          <div class="status-badge" id="hero-subtext">Проверяем подписку</div>
+          <h1 id="status-title">Загрузка…</h1>
+          <div id="expire-date"></div>
         </div>
-        <input type="checkbox" id="use-bonus-toggle" onchange="onBonusToggle()" style="width:18px;height:18px;accent-color:var(--accent);" />
-      </label>
-    </div>
+        <div class="subscription-row" id="active-actions" hidden>
+          <div>Тариф<strong id="meta-plan"></strong></div>
+          <div>Устройства<strong id="meta-devices"></strong></div>
+          <button class="primary" onclick="switchTab('pay')">Продлить {{ icon(arrow) }}</button>
+        </div>
+        <button id="inactive-actions" class="primary" onclick="switchTab('pay')" hidden>
+          Оформить подписку {{ icon(arrow) }}
+        </button>
+      </div>
 
-    <button class="cta-button" id="pay-cta" onclick="processPayment()">
-      Оплатить {{ default_plan_rub }} ₽
+      <div id="traffic-card" class="card" hidden>
+        <div class="section-head">
+          <h2>{{ icon('M3 17h3v4H3zM10.5 10h3v11h-3zM18 3h3v18h-3z') }}Трафик</h2>
+          <div id="traffic-text"></div>
+        </div>
+        <div class="progress-track" role="meter" aria-label="Использовано трафика" aria-valuemin="0" aria-valuemax="100">
+          <div id="traffic-bar"></div>
+        </div>
+        <button class="disclosure" aria-expanded="false" aria-controls="usage-body" onclick="toggleDetails(this)">
+          Расход за 7 дней {{ icon(chevron, 'chevron') }}
+        </button>
+        <div class="expandable" id="usage-body" aria-hidden="true">
+          <div>
+            <small>Трафик по дням, ГБ</small>
+            <div id="usage-week"></div>
+            <p id="usage-estimate"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="setup-card" hidden>
+        <h2>{{ icon('M9 4a3 3 0 0 1 3-2h5a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-2M13 18h3M3 12h12m-5-5 5 5-5 5') }}Подключение</h2>
+        <div id="setup-actions" hidden>
+          <button class="primary step" onclick="openDownloadApp()">
+            <span class="step-num">1</span><span id="os-download-label">Скачать Happ</span>
+            {{ icon('M12 3v12m-5-5 5 5 5-5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3') }}
+          </button>
+          <button class="secondary step" onclick="openDeepLink()">
+            <span class="step-num">2</span>Добавить подписку в Happ
+            {{ icon('M6 18 18 6M6 6h12v12') }}
+          </button>
+        </div>
+        <button class="disclosure" aria-expanded="false" aria-controls="guide-body" onclick="toggleDetails(this)">
+          Пошаговая инструкция {{ icon(chevron, 'chevron') }}
+        </button>
+        <div class="expandable" id="guide-body" aria-hidden="true">
+          <div>
+            <ol>
+              <li>Установите <strong>Happ</strong> на устройство.</li>
+              <li>После оформления подписки нажмите «Добавить подписку в Happ» или вставьте ключ в приложение вручную.</li>
+              <li>Выберите локацию в Happ и нажмите кнопку подключения.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="key-card" hidden>
+        <h2>{{ icon('M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L16 7l3 3 3-3-3-3-3 3M7 17h.1') }}Ключ подписки</h2>
+        <p>Для ручной настройки скопируйте ключ и вставьте его в Happ.</p>
+        {{ copy_box('sub-link', 'Скопировать ключ подписки') }}
+      </div>
+
+      <div class="card" id="ref-card" hidden>
+        <h2>{{ icon('M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C12 3 8 1 6 4S8 8 12 8C12 3 16 1 18 4S16 8 12 8') }}Пригласить друга</h2>
+        <p id="ref-desc"></p>
+        <dl id="ref-count">
+          <div><dt>Приглашено</dt><dd id="ref-invited"></dd></div>
+          <div><dt>Оплатили</dt><dd id="ref-rewarded"></dd></div>
+          <div id="balance"><dt>Баланс</dt><dd id="ref-balance"></dd></div>
+        </dl>
+        {{ copy_box('ref-link', 'Скопировать ссылку для приглашения') }}
+        <div id="ref-earnings"></div>
+        <div id="ref-payouts"></div>
+        <div id="payout-history"></div>
+      </div>
+
+      <div class="card" id="payments-card" hidden>
+        <h2>{{ icon('M3 12a9 9 0 1 1 2.6 6.4M3 6v6h6M12 7v5l3 2') }}История платежей</h2>
+        <div id="payments-list"></div>
+      </div>
+    </section>
+
+    <section id="view-pay" class="view" aria-label="Оплата">
+      <h1>Выбор тарифа</h1>
+      <p>{{ plans_payload[0].trafficGb }} ГБ в месяц · До 3 устройств</p>
+      <div id="tariff-grid" role="group" aria-label="Срок подписки"></div>
+
+      <h2>Способ оплаты</h2>
+      <div class="methods" role="group" aria-label="Способ оплаты">
+        {% macro method(key, title, caption, symbol) %}
+          <button class="method-item" id="method-{{ key }}" data-method="{{ key }}" aria-pressed="{{ 'true' if key == 'sbp' else 'false' }}"
+            onclick="selectMethod(this.dataset.method)"{% if key == 'bonus' %} hidden{% endif %}>
+            {{ icon(symbol) }}
+            <span>{{ title }}<small id="method-{{ key }}-sub">{{ caption }}</small></span>
+            <span class="radio-circle"></span>
+          </button>
+        {% endmacro %}
+        {{ method('sbp', 'СБП', 'По QR-коду или через приложение банка', 'M4 3l15 9L4 21V3zm0 5 7 4-7 4M10 3l10 6m-10 12 10-6') }}
+        {{ method('stars', 'Telegram Stars', 'Звёздами внутри Telegram', 'm12 2 3.1 6.4 7 1-5.1 5 1.2 7L12 18l-6.2 3.4 1.2-7-5.1-5 7-1z') }}
+        {{ method('cryptobot', 'Криптовалюта', 'USDT, TON, BTC и другие через CryptoBot', 'M3 5h18l-9 15L3 5zm9 0v15') }}
+        {{ method('bonus', 'Бонусный баланс', '', 'M4 7h15a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2l12-2v4m4 4h-5a2 2 0 0 0 0 4h5') }}
+      </div>
+      <div id="bonus-pay-box" hidden>
+        <label>
+          <span>Списать бонусы<small id="bonus-pay-sub"></small></span>
+          <input type="checkbox" id="use-bonus-toggle" onchange="onBonusToggle()" />
+        </label>
+      </div>
+      <button class="primary" id="pay-cta" onclick="processPayment()" aria-live="polite" disabled>Оплатить {{ default_plan_rub }} ₽</button>
+    </section>
+  </main>
+
+  <nav aria-label="Личный кабинет">
+    <button id="tab-profile" aria-current="page" aria-controls="view-profile" onclick="switchTab('profile')">
+      {{ icon('M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4 21a8 7 0 0 1 16 0') }}Профиль
     </button>
-  </div>
-
-  <button class="support-fab" onclick="openSupport()">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-    </svg>
-    <span>Поддержка</span>
-  </button>
+    <button id="tab-pay" aria-controls="view-pay" onclick="switchTab('pay')">
+      {{ icon('M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM2 9h20M6 15h4') }}Оплата
+    </button>
+    <button onclick="openSupport()">
+      {{ icon('M3 15v-3a9 9 0 0 1 18 0v5a4 4 0 0 1-4 4h-4M7 12H5a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h2zM17 12h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2z') }}Поддержка
+    </button>
+  </nav>
 
   <script>
     const tg = window.Telegram?.WebApp;
+
+    function previewDate(offset) {
+      const date = new Date();
+      date.setDate(date.getDate() + offset);
+      return date.toLocaleDateString('ru-RU');
+    }
 
     const FALLBACK_DATA = {
       user: {
@@ -935,7 +200,7 @@
       subscription: {
         isActive: true,
         daysLeft: 24,
-        expiresAt: '13.12.2026',
+        expiresAt: previewDate(24),
         planName: '1 месяц',
         devicesLimit: 3,
         usedGb: 92.6,
@@ -943,10 +208,10 @@
         subUrl: 'https://veltonvpn.win/sub/demo'
       },
       payments: [
-        { title: 'Тариф «1 месяц»', date: '13.11.2026', method: 'СБП', amount: '{{ default_plan_rub }} ₽' }
+        { title: 'Тариф «1 месяц»', date: previewDate(-6), method: 'СБП', amount: '{{ default_plan_rub }} ₽' }
       ],
       plans: {{ plans_payload | tojson }},
-      supportUrl: '{{ support_url | default("https://t.me/sidneyvpn") }}'
+      supportUrl: {{ support_url | default("https://t.me/sidneyvpn") | tojson }}
     };
 
     function getPlanBadgeText(plan, method) {
@@ -1008,34 +273,35 @@
     }
 
     function renderTariffs() {
+      if (state.selectedMethod === 'bonus' && state.bonusBalance <= 0) {
+        state.selectedMethod = 'sbp';
+      }
+      document.querySelectorAll('.method-item').forEach(button => {
+        button.setAttribute('aria-pressed', button.dataset.method === state.selectedMethod);
+      });
       const grid = document.getElementById('tariff-grid');
       grid.innerHTML = state.plans.map(plan => {
         const isSelected = plan.key === state.selectedPlanKey;
         const badgeText = getPlanBadgeText(plan, state.selectedMethod);
-        const badge = badgeText ? `<div class="tariff-badge">${badgeText}</div>` : '';
+        const badge = badgeText ? `<span class="tariff-badge">${badgeText}</span>` : '';
         return `
-          <div class="tariff-card ${isSelected ? 'selected' : ''}" onclick="selectTariff('${plan.key}')">
-            ${badge}
-            <div class="tariff-period">${plan.name}</div>
-            <div class="tariff-price">${formatPlanPrice(plan, state.selectedMethod)}</div>
-            <div class="tariff-sub">${formatMonthlySub(plan, state.selectedMethod)}</div>
-          </div>
+          <button class="tariff-card" aria-pressed="${isSelected}" onclick="selectTariff('${plan.key}')">
+            <span class="tariff-period">${plan.name}${badge}</span>
+            <strong>${formatPlanPrice(plan, state.selectedMethod)}</strong>
+            <small>${formatMonthlySub(plan, state.selectedMethod)}</small>
+          </button>
         `;
       }).join('');
-
-      const activePlan = state.plans.find(p => p.key === state.selectedPlanKey) || state.plans[0];
-      if (activePlan) {
-        updatePayCta(activePlan);
-      }
+      updatePayCta();
     }
 
     function onBonusToggle() {
       state.useBonus = Boolean(document.getElementById('use-bonus-toggle')?.checked);
-      const activePlan = state.plans.find(p => p.key === state.selectedPlanKey) || state.plans[0];
-      if (activePlan) updatePayCta(activePlan);
+      updatePayCta();
     }
 
-    function updatePayCta(plan) {
+    function updatePayCta() {
+      const plan = state.plans.find(p => p.key === state.selectedPlanKey) || state.plans[0];
       const box = document.getElementById('bonus-pay-box');
       const sub = document.getElementById('bonus-pay-sub');
       const methodBonus = document.getElementById('method-bonus');
@@ -1044,7 +310,7 @@
       const planRub = Number(plan.rub);
 
       if (methodBonus) {
-        methodBonus.style.display = state.bonusBalance > 0 ? 'flex' : 'none';
+        methodBonus.hidden = state.bonusBalance <= 0;
         if (methodBonusSub && state.bonusBalance > 0) {
           methodBonusSub.textContent = state.bonusBalance >= planRub
             ? `Доступно: ${state.bonusBalance} б. • Оплата 100%`
@@ -1053,7 +319,7 @@
       }
 
       if (state.selectedMethod === 'bonus') {
-        if (box) box.style.display = 'none';
+        box.hidden = true;
         if (state.bonusBalance >= planRub) {
           cta.disabled = false;
           cta.textContent = `Оплатить бонусами (${planRub} б.)`;
@@ -1067,9 +333,7 @@
       cta.disabled = false;
       const canUseBonus = state.selectedMethod === 'sbp' && state.bonusBalance > 0;
 
-      if (box) {
-        box.style.display = canUseBonus ? 'block' : 'none';
-      }
+      box.hidden = !canUseBonus;
 
       if (canUseBonus) {
         const discount = Math.min(state.bonusBalance, planRub);
@@ -1082,7 +346,7 @@
         if (state.useBonus) {
           cta.textContent = left === 0
             ? `Оплатить бонусами (${planRub} б.)`
-            : `Оплатить ${left} ₽ (списано ${discount} б.)`;
+            : `Оплатить ${left} ₽ + ${discount} б.`;
           return;
         }
       } else if (state.useBonus) {
@@ -1100,11 +364,15 @@
       if (supportUrl) state.supportUrl = supportUrl;
 
       document.getElementById('user-name').textContent = user.name;
-      document.getElementById('user-id').textContent = `ID: ${user.id}`;
+      document.getElementById('user-id').textContent = `ID ${user.id}`;
       document.getElementById('user-avatar').textContent = user.avatarLetter;
       document.getElementById('ref-link').textContent = user.referralUrl;
-      const rewarded = user.referralsRewarded ?? 0;
       state.bonusBalance = Number(user.bonusBalance ?? 0);
+      document.getElementById('ref-invited').textContent = user.referralsCount ?? 0;
+      document.getElementById('ref-rewarded').textContent =
+        (user.isAdvertiser ? user.advertiserPayers : user.referralsRewarded) ?? 0;
+      document.getElementById('balance').hidden = user.isAdvertiser;
+      document.getElementById('ref-balance').textContent = `${state.bonusBalance} б.`;
       const refDesc = document.getElementById('ref-desc');
       const refEarnings = document.getElementById('ref-earnings');
       const refPayouts = document.getElementById('ref-payouts');
@@ -1113,7 +381,7 @@
         const parts = Object.keys(totals || {}).sort().map((cur) => {
           const amount = Number(totals[cur] || 0);
           if (cur === 'RUB') return `${amount.toFixed(2)} ₽`;
-          if (cur === 'XTR' || cur === 'STARS') return `${amount.toFixed(2)} ⭐`;
+          if (cur === 'XTR' || cur === 'STARS') return `${amount.toFixed(2)} ★`;
           if (cur === 'USD' || cur === 'USDT') return `$${amount.toFixed(2)}`;
           return `${amount.toFixed(2)} ${cur}`;
         });
@@ -1127,8 +395,6 @@
         .replace(/'/g, '&#39;');
       if (user.isAdvertiser) {
         refDesc.innerHTML = '<strong>50%</strong> с каждой оплаты приглашённых пользователей';
-        document.getElementById('ref-count').textContent =
-          `Приглашено: ${user.referralsCount ?? 0} • Оплатили: ${user.advertiserPayers ?? 0}`;
         refEarnings.style.display = 'block';
         refEarnings.innerHTML =
           `<strong>Начислено:</strong> ${esc(formatTotals(user.advertiserEarnings))}`;
@@ -1139,96 +405,68 @@
         } else {
           refPayouts.style.display = 'block';
           refPayouts.innerHTML =
-            `<div><strong>⏳ В заявках:</strong> ${esc(formatTotals(user.advertiserPending))}</div>` +
-            `<div><strong>✅ Выплачено:</strong> ${esc(formatTotals(user.advertiserPaid))}</div>` +
-            `<div><strong>💵 Доступно к выводу:</strong> ${esc(formatTotals(user.advertiserAvailable))}</div>`;
+            `<div><strong>В заявках:</strong> ${esc(formatTotals(user.advertiserPending))}</div>` +
+            `<div><strong>Выплачено:</strong> ${esc(formatTotals(user.advertiserPaid))}</div>` +
+            `<div><strong>Доступно к выводу:</strong> ${esc(formatTotals(user.advertiserAvailable))}</div>`;
 
           const payouts = user.advertiserPayouts || [];
           const statusLabels = {
-            pending: '⏳ В обработке',
-            paid: '✅ Выплачено',
-            rejected: '❌ Отклонено'
+            pending: 'В обработке',
+            paid: 'Выплачено',
+            rejected: 'Отклонено'
           };
           if (payouts.length) {
             const rows = payouts.map((p) =>
-              `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);">` +
+              `<div class="payout-row">` +
               `<span>#${esc(p.id)} • ${esc(p.createdAt)}</span>` +
               `<span>${esc(p.amount)} • ${esc(statusLabels[p.status] || p.status)}</span>` +
               `</div>`
             ).join('');
             payoutHistory.style.display = 'block';
             payoutHistory.innerHTML =
-              `<div style="font-weight:700;margin-bottom:4px;">История выплат</div>${rows}`;
+              `<strong>История выплат</strong>${rows}`;
           } else {
             payoutHistory.style.display = 'none';
           }
         }
       } else {
-        refDesc.innerHTML = '<strong>+75 бонусов</strong> за первый месяц друга и <strong>+35 бонусов</strong> за каждый следующий (1 б. = 1 ₽). Оплата до 100% или вывод от 3000 б. в боте.';
+        refDesc.innerHTML = '<strong>75 бонусов</strong> за первый месяц друга и <strong>35</strong> за каждый следующий. Бонусами можно оплатить всю подписку (1 б. = 1 ₽) или вывести их в боте от 3 000 б.';
         refEarnings.style.display = 'none';
         refPayouts.style.display = 'none';
         payoutHistory.style.display = 'none';
-        document.getElementById('ref-count').textContent =
-          `Приглашено: ${user.referralsCount ?? 0} • Оформили: ${rewarded} • Баланс: ${state.bonusBalance} б.`;
       }
       document.getElementById('os-download-label').textContent = `Скачать Happ для ${userOS.name}`;
 
-      const statusDot = document.getElementById('status-dot');
-      const statusTitle = document.getElementById('status-title');
-      const expireDate = document.getElementById('expire-date');
-      const heroSubtext = document.getElementById('hero-subtext');
-
+      const profile = document.getElementById('view-profile');
+      profile.setAttribute('aria-busy', 'false');
+      profile.classList.toggle('subscribed', subscription.isActive);
+      for (const id of ['setup-card', 'ref-card', 'payments-card']) {
+        document.getElementById(id).hidden = false;
+      }
+      for (const id of ['active-actions', 'setup-actions', 'traffic-card', 'key-card']) {
+        document.getElementById(id).hidden = !subscription.isActive;
+      }
+      document.getElementById('inactive-actions').hidden = subscription.isActive;
+      const title = document.getElementById('status-title');
+      const expiry = document.getElementById('expire-date');
+      const badge = document.getElementById('hero-subtext');
       if (subscription.isActive) {
-        statusDot.classList.remove('inactive');
-        statusTitle.textContent = `Осталось ${subscription.daysLeft} дн.`;
-        expireDate.textContent = `до ${subscription.expiresAt}`;
-        heroSubtext.textContent = 'Подписка активна • Доступ открыт';
+        badge.textContent = 'Подписка активна';
+        const days = subscription.daysLeft;
+        const unlimited = subscription.expiresAt === 'Бессрочно';
+        const unit = {one: 'день', few: 'дня', many: 'дней'}[new Intl.PluralRules('ru').select(days)];
+        title.textContent = unlimited ? 'Бессрочно' : days === 0 ? '< 1 дня' : `${days} ${unit}`;
+        title.classList.toggle('compact', title.textContent.length >= 8);
+        expiry.textContent = unlimited ? '' : `До ${subscription.expiresAt}`;
         document.getElementById('meta-plan').textContent = subscription.planName;
-        document.getElementById('meta-devices').textContent = `до ${subscription.devicesLimit} устройств`;
-        document.getElementById('active-actions').classList.remove('hidden');
-        document.getElementById('inactive-actions').classList.add('hidden');
-        document.getElementById('traffic-card').classList.remove('hidden');
-        document.getElementById('key-card').classList.remove('hidden');
-
-        const pct = Math.min(100, Math.max(8, (subscription.usedGb / subscription.limitGb) * 100));
-        document.getElementById('traffic-text').innerHTML = `${subscription.usedGb} / ${subscription.limitGb} <span>ГБ</span>`;
-        document.getElementById('traffic-bar').style.width = `${pct}%`;
-
-        if (subscription.usageAvailable === false) {
-          document.getElementById('traffic-text').textContent = 'Данные временно недоступны';
-        }
-        document.querySelector('#traffic-card .progress-track').hidden = subscription.usageAvailable === false;
-        const week = document.getElementById('usage-week');
-        week.replaceChildren();
-        const days = subscription.history?.days || [];
-        const peak = Math.max(0.01, ...days.map(d => d.gb || 0));
-        week.style.alignItems = 'end';
-        for (const {day, gb} of days) {
-          const column = document.createElement('div');
-          column.className = 'usage-day';
-          const bar = document.createElement('i');
-          bar.style.height = (gb ? Math.max(2, 48 * gb / peak) : 0) + 'px';
-          column.append(gb == null ? '—' : String(gb), bar, day);
-          week.append(column);
-        }
-        const remaining = subscription.history?.remainingDays;
-        document.getElementById('usage-estimate').textContent =
-          (remaining == null ? 'Для прогноза нужны данные минимум за 3 дня и ненулевой расход.'
-            : 'При таком расходе трафика хватит примерно на ' + remaining + ' дн.') +
-          ' Дни по UTC. Прочерк — нет данных.';
+        document.getElementById('meta-devices').textContent = `До ${subscription.devicesLimit}`;
+        renderUsage(subscription);
         state.currentSubUrl = subscription.subUrl;
         document.getElementById('sub-link').textContent = subscription.subUrl;
       } else {
-        statusDot.classList.add('inactive');
-        statusTitle.textContent = 'Подписка не активна';
-        expireDate.textContent = '';
-        heroSubtext.textContent = 'Оформите тариф, чтобы получить доступ';
-        document.getElementById('meta-plan').textContent = 'Нет тарифа';
-        document.getElementById('meta-devices').textContent = '—';
-        document.getElementById('active-actions').classList.add('hidden');
-        document.getElementById('inactive-actions').classList.remove('hidden');
-        document.getElementById('traffic-card').classList.add('hidden');
-        document.getElementById('key-card').classList.add('hidden');
+        badge.textContent = 'Нет подписки';
+        title.textContent = 'VelTon VPN';
+        expiry.textContent = `${state.plans[0].trafficGb} ГБ в месяц · До 3 устройств`;
       }
 
       const paymentsEl = document.getElementById('payments-list');
@@ -1249,26 +487,59 @@
       renderTariffs();
     }
 
+    function renderUsage(subscription) {
+      const {usedGb, limitGb, usageAvailable} = subscription;
+      const pct = Math.min(100, Math.max(0, usedGb / limitGb * 100));
+      const meter = document.querySelector('.progress-track');
+      meter.hidden = usageAvailable === false;
+      meter.setAttribute('aria-valuenow', pct.toFixed(2));
+      document.getElementById('traffic-bar').style.width = `${pct}%`;
+      const text = document.getElementById('traffic-text');
+      text.textContent = 'Временно недоступен';
+      if (usageAvailable !== false) {
+        const used = document.createElement('strong');
+        used.textContent = usedGb.toLocaleString('ru-RU');
+        text.replaceChildren(used, ` / ${limitGb.toLocaleString('ru-RU')} ГБ`);
+      }
+      const week = document.getElementById('usage-week');
+      week.replaceChildren();
+      const days = subscription.history?.days || [];
+      const peak = Math.max(0.01, ...days.map(d => d.gb || 0));
+      for (const {day, gb} of days) {
+        const column = document.createElement('div');
+        column.className = 'usage-day';
+        const bar = document.createElement('i');
+        bar.style.height = (gb ? Math.max(2, 48 * gb / peak) : 0) + 'px';
+        column.append(gb == null ? '—' : gb.toLocaleString('ru-RU'), bar, day);
+        week.append(column);
+      }
+      const remaining = subscription.history?.remainingDays;
+      document.getElementById('usage-estimate').textContent =
+        (remaining == null ? 'Для прогноза нужен расход хотя бы за 3 дня.'
+          : 'При таком расходе трафика хватит примерно на ' + remaining + ' дн.') +
+        ' Даты по UTC. Прочерк — нет данных.';
+    }
+
     function switchTab(tab) {
       haptic('selection');
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-      document.getElementById(`tab-${tab}`).classList.add('active');
-      document.getElementById(`view-${tab}`).classList.add('active');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.querySelector('nav [aria-current]')?.removeAttribute('aria-current');
+      document.getElementById(`tab-${tab}`).setAttribute('aria-current', 'page');
+      document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
+      window.scrollTo(0, 0);
     }
 
     function selectTariff(planKey) {
       haptic('selection');
       state.selectedPlanKey = planKey;
       clearPendingPayments();
-      renderTariffs();
+      document.querySelectorAll('.tariff-card').forEach((el, i) => {
+        el.setAttribute('aria-pressed', state.plans[i].key === planKey);
+      });
+      updatePayCta();
     }
 
-    function selectMethod(el, methodKey) {
+    function selectMethod(methodKey) {
       haptic('selection');
-      document.querySelectorAll('.method-item').forEach(m => m.classList.remove('selected'));
-      el.classList.add('selected');
       state.selectedMethod = methodKey;
       clearPendingPayments();
       renderTariffs();
@@ -1291,13 +562,19 @@
       haptic('light');
       if (!state.currentSubUrl) return;
       const deepLink = `happ://add/${encodeURIComponent(state.currentSubUrl)}`;
-      if (tg) tg.openLink(deepLink);
-      else showToast(`Диплинк: ${deepLink}`);
+      if (!tg) return showToast('Откройте профиль в Telegram или скопируйте ключ');
+      try {
+        tg.openLink(deepLink);
+      } catch {
+        showToast('Не удалось открыть Happ. Скопируйте ключ для ручной настройки.');
+      }
     }
 
-    function toggleGuide() {
+    function toggleDetails(button) {
       haptic('selection');
-      document.getElementById('guide-card').classList.toggle('open');
+      const expanded = button.getAttribute('aria-expanded') === 'true';
+      button.setAttribute('aria-expanded', !expanded);
+      document.getElementById(button.getAttribute('aria-controls')).setAttribute('aria-hidden', expanded);
     }
 
     async function processPayment() {
@@ -1311,8 +588,10 @@
         return;
       }
 
+      const checkout = document.getElementById('view-pay');
+      checkout.inert = true;
       btn.disabled = true;
-      btn.textContent = 'Создаём счёт...';
+      btn.textContent = 'Создаём счёт…';
 
       let reqMethod = state.selectedMethod;
       let reqUseBonus = false;
@@ -1367,34 +646,33 @@
         } else if (data.mode === 'sbp') {
           pendingSbp = data;
           tg.openLink(data.url);
-          showSbpCheckButton();
+          showCheckButton('sbp-check-btn', 'СБП', checkSbpStatus);
         } else if (data.mode === 'crypto') {
           pendingCrypto = data;
           tg.openLink(data.url);
-          showCryptoCheckButton();
+          showCheckButton('crypto-check-btn', 'CryptoBot', checkCryptoStatus);
         } else if (data.url) {
           tg.openLink(data.url);
         }
       } catch (err) {
         showToast(err.message);
       } finally {
-        btn.disabled = false;
-        updatePayCta(activePlan);
+        checkout.inert = false;
+        updatePayCta();
       }
     }
 
-    function showCryptoCheckButton() {
-      let checkBtn = document.getElementById('crypto-check-btn');
+    function showCheckButton(id, method, checkStatus) {
+      let checkBtn = document.getElementById(id);
       if (!checkBtn) {
         checkBtn = document.createElement('button');
-        checkBtn.id = 'crypto-check-btn';
-        checkBtn.className = 'step-btn secondary';
-        checkBtn.style.marginTop = '10px';
-        checkBtn.style.justifyContent = 'center';
-        checkBtn.innerHTML = '<span class="step-title" style="text-align:center;">Проверить оплату CryptoBot</span>';
-        checkBtn.onclick = checkCryptoStatus;
+        checkBtn.id = id;
+        checkBtn.className = 'secondary';
+        checkBtn.textContent = `Проверить оплату ${method}`;
+        checkBtn.onclick = checkStatus;
         document.getElementById('pay-cta').insertAdjacentElement('afterend', checkBtn);
       }
+      checkBtn.scrollIntoView({block: 'nearest'});
     }
 
     async function checkCryptoStatus() {
@@ -1423,20 +701,6 @@
         }
       } catch (err) {
         showToast('Ошибка проверки платежа');
-      }
-    }
-
-    function showSbpCheckButton() {
-      let checkBtn = document.getElementById('sbp-check-btn');
-      if (!checkBtn) {
-        checkBtn = document.createElement('button');
-        checkBtn.id = 'sbp-check-btn';
-        checkBtn.className = 'step-btn secondary';
-        checkBtn.style.marginTop = '10px';
-        checkBtn.style.justifyContent = 'center';
-        checkBtn.innerHTML = '<span class="step-title" style="text-align:center;">Проверить оплату СБП</span>';
-        checkBtn.onclick = checkSbpStatus;
-        document.getElementById('pay-cta').insertAdjacentElement('afterend', checkBtn);
       }
     }
 
@@ -1476,9 +740,9 @@
         haptic('success');
         showToast('Скопировано в буфер обмена');
         if (btnEl) {
-          const orig = btnEl.textContent;
-          btnEl.textContent = 'Готово';
-          setTimeout(() => { btnEl.textContent = orig; }, 1400);
+          btnEl.classList.add('copied');
+          clearTimeout(btnEl.copyTimer);
+          btnEl.copyTimer = setTimeout(() => btnEl.classList.remove('copied'), 1400);
         }
       };
 
@@ -1497,8 +761,14 @@
       document.body.appendChild(ta);
       ta.focus();
       ta.select();
-      try { document.execCommand('copy'); cb(); } catch (e) {}
-      document.body.removeChild(ta);
+      try {
+        if (document.execCommand('copy')) cb();
+        else showToast('Не удалось скопировать ссылку');
+      } catch {
+        showToast('Не удалось скопировать ссылку');
+      } finally {
+        ta.remove();
+      }
     }
 
     function openSupport() {
@@ -1531,8 +801,16 @@
         const data = await res.json();
         renderApp(data);
       } catch (err) {
+        if (document.getElementById('view-profile').getAttribute('aria-busy') === 'false') {
+          showToast('Не удалось обновить профиль');
+          return;
+        }
+        document.getElementById('view-profile').setAttribute('aria-busy', 'false');
+        document.getElementById('user-name').textContent = 'Профиль недоступен';
+        document.getElementById('hero-subtext').textContent = 'Ошибка загрузки';
+        document.getElementById('status-title').textContent = 'Нет данных';
+        document.getElementById('expire-date').textContent = 'Откройте приложение ещё раз';
         showToast('Не удалось загрузить профиль');
-        renderApp(FALLBACK_DATA);
       }
     }
 
@@ -1540,19 +818,14 @@
       if (tg) {
         tg.ready();
         tg.expand();
-        tg.setHeaderColor('#080808');
-        tg.setBackgroundColor('#080808');
+        tg.setHeaderColor('#000000');
+        tg.setBackgroundColor('#000000');
 
-        const urlParams = new URLSearchParams(window.location.search);
-        const startParam = tg.initDataUnsafe?.start_param || urlParams.get('tab');
-        if (startParam === 'pay') {
-          switchTab('pay');
-        }
-      } else {
-        const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.get('tab') === 'pay') switchTab('pay');
       }
 
+      const startParam = tg?.initDataUnsafe?.start_param || new URLSearchParams(window.location.search).get('tab');
+      if (startParam === 'pay') switchTab('pay');
+      renderTariffs();
       loadProfile();
     })();
   </script>

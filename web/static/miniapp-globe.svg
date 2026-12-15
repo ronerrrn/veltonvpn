@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 240" fill="none">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .signal { animation: signal 4s ease-in-out infinite; }
+      .delayed { animation-delay: -2s; }
+      .trail { animation: trail 7s linear infinite; }
+      @keyframes signal { 50% { opacity: .35; } }
+      @keyframes trail { to { stroke-dashoffset: -320; } }
+    }
+  </style>
+  <defs>
+    <radialGradient id="ocean" cx=".28" cy=".03" r=".92">
+      <stop stop-color="#909090"/>
+      <stop offset=".18" stop-color="#494949"/>
+      <stop offset=".55" stop-color="#191919"/>
+      <stop offset="1" stop-color="#060606"/>
+    </radialGradient>
+    <radialGradient id="shade" cx=".33" cy=".15" r=".88">
+      <stop offset=".12" stop-color="#000" stop-opacity="0"/>
+      <stop offset=".76" stop-color="#000" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".94"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop stop-color="white" stop-opacity=".86"/>
+      <stop offset=".36" stop-color="white" stop-opacity=".25"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x2=".35" y2="1">
+      <stop stop-color="white"/>
+      <stop offset=".6" stop-color="#919191" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#262626" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="land" width="3.15" height="3.15" patternUnits="userSpaceOnUse">
+      <circle cx="1.6" cy="1.6" r="1.16" fill="white"/>
+    </pattern>
+    <g id="node" fill="white">
+      <circle r="14" fill="url(#glow)"/>
+      <circle r="2.4"/>
+    </g>
+    <clipPath id="disc"><circle r="94"/></clipPath>
+  </defs>
+
+  <g fill="#fff">
+    <circle cx="73" cy="37" r=".9"/><circle cx="38" cy="97" r=".7"/>
+    <circle cx="94" cy="32" r=".6"/><circle cx="257" cy="136" r=".7"/>
+    <circle cx="67" cy="78" r=".6"/><circle cx="61" cy="174" r=".7"/>
+    <circle cx="45" cy="130" r=".6"/><circle cx="24" cy="156" r=".7"/>
+    <circle cx="229" cy="39" r=".9"/><circle cx="226" cy="171" r="1"/>
+  </g>
+  <g transform="translate(157 132) rotate(-17)">
+    <circle cx="-27" cy="-72" r="87" fill="url(#glow)" opacity=".55"/>
+    <ellipse rx="146" ry="38" stroke="#fff" stroke-opacity=".33" stroke-width=".8" transform="rotate(-8)"/>
+    <ellipse rx="131" ry="45" stroke="#fff" stroke-opacity=".32" stroke-width=".7" transform="rotate(39)"/>
+    <circle r="94" fill="url(#ocean)"/>
+    <g clip-path="url(#disc)">
+      <g stroke="white" stroke-width=".55" opacity=".32">
+        <ellipse rx="27" ry="94"/>
+        <ellipse rx="55" ry="94"/>
+        <ellipse rx="76" ry="94"/>
+        <ellipse rx="89" ry="94"/>
+        <path d="M0-94V94M-94 0Q0 41 94 0M-90-29Q0 9 90-29M-75-56Q0-25 75-56M-52-78Q0-58 52-78M-90 29Q0 68 90 29M-75 56Q0 87 75 56M-52 78Q0 98 52 78"/>
+      </g>
+      <g fill="url(#land)">
+        <path d="M-94-41l17-21 7 3 12-10 10-1 6-7 11 3-11 13-9 2-1 6-8 3-9 10-9-3-7 7zM-59-41l9-3 5 4-5 5-9-1zM-38-25l4-7 2 6 6 9-10-1zM-40-23l-2 6-7 1 4-8z"/>
+        <path d="M-31-38l9-10 7-5 10-12 16 4 2 5-9-2-2 10 4 2-14 3-4 9-5 4-5-7 10-11-3-1-8 11zM-6-68l7-9 13-2 4 5-17 1zM20-66l8-8 9 3-10 6z"/>
+        <path d="M-44 4l4-11 10 1 2-5-4-3 10-5 7-6 2-7 5 5 6-2-3-10 8-2 9-6-5-4 7-3 9 5-1-8 8-2 5-9 10 6 8-4 3-7 43 26 10 60-7 30-7 1-3-11-14-6-2 4-8-3-9 4-2 13-6 6-4-20-10-8-9 1-8-7-8-2 4 7 16 7-10 9-8 3-12-19-3 2-7-4 4-11 8 2 8-3-9-2-7-4-7 3-1 8-5-6-4 7-3-1-2-8-9-5 4 8 5 4-4 4-9-12-6 1-4 9-10 4z"/>
+        <path d="M-53 20l5-10 8-2 8-6 14 2 3 6 7 1 7 4 8-2 7 13 7 7 7-2-6 10-8 6-1 9 3 4-7 10-3 12-10 5-6-12-2-9-6-11 2-10-5-5-9-1-5-4-8 1-6-1-8-8zM23 65l5-10 2 7-4 9-4-1zM-95 4l7 8 4 12 6 2 10 7 1 10-8 15-6-3z"/>
+      </g>
+      <circle r="94" fill="url(#shade)"/>
+    </g>
+    <circle r="94" stroke="url(#edge)" stroke-width="1.3"/>
+    <g transform="rotate(-8)">
+      <path d="M-146 0a146 38 0 0 0 292 0" stroke="white" stroke-width=".9" opacity=".72"/>
+      <path class="trail" d="M-146 0a146 38 0 0 0 292 0" stroke="white" stroke-width="1.6" stroke-dasharray="17 303"/>
+      <use href="#node" x="-80" y="31.8" class="signal"/>
+      <use href="#node" x="48" y="35.9"/>
+    </g>
+    <g transform="rotate(39)">
+      <path d="M-131 0a131 45 0 0 0 262 0" stroke="white" stroke-width=".8" opacity=".6"/>
+      <use href="#node" x="-45" y="42" class="signal delayed"/>
+    </g>
+    <use href="#node" x="-27" y="-90" class="signal"/>
+    <use href="#node" x="50" y="-34" class="signal delayed"/>
+  </g>
+</svg>
