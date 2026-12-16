@@ -140,7 +140,7 @@
     el('grant').hidden = person.blocked;
   }
 
-  el('open').onclick = run(async () => { panel.showModal(); await select('overview'); });
+  window.openMiniAdmin = run(async () => { panel.showModal(); await select('overview'); });
   el('close').onclick = () => panel.close();
   el('refresh').onclick = run(overview);
   el('more').onclick = run(history);

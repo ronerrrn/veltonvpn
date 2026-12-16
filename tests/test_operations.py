@@ -119,6 +119,59 @@ class Operations(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await crud.get_payment_by_id(p.id)).status, "paid")
             bot.send_message.assert_awaited_once()
 
+    async def test_canceled_crypto_invoice_clears_alert_without_activation(self):
+        payment = await crud.create_payment(
+            123, "1month", "cryptobot", 1.69, "USDT", external_id="27",
+        )
+        invoice = dict(invoice_id=27, status="paid", amount="1.69", asset="USDT", payload="wrong")
+        bot = AsyncMock()
+
+        async def reconcile():
+            return await operations.reconcile_crypto(bot)
+
+        with (patch.object(operations.cryptobot, "token", "test"),
+              patch.object(operations.cryptobot, "check_invoice", return_value=invoice) as lookup,
+              patch.object(operations, "activate_subscription") as activate):
+            await operations.report(bot, "CryptoBot", reconcile)
+            failed = (await self.client.get("overview")).json()["checks"][0]
+            self.assertFalse(failed["ok"])
+            self.assertIn(str(payment.id), failed["detail"])
+            bot.send_message.assert_awaited_once()
+
+            await crud.update_payment_status(payment.id, "canceled")
+            invoice["payload"] = f"{payment.id}:123:1month"
+            await operations.report(bot, "CryptoBot", reconcile)
+            await operations.report(bot, "CryptoBot", reconcile)
+
+        lookup.assert_awaited_once_with("27")
+        activate.assert_not_called()
+        self.assertEqual((await crud.get_payment_by_id(payment.id)).status, "canceled")
+        self.assertIsNone(await crud.get_active_subscription(123))
+        recovered = (await self.client.get("overview")).json()["checks"][0]
+        self.assertTrue(recovered["ok"])
+        self.assertEqual(bot.send_message.await_count, 2)
+        self.assertEqual([call.args[0] for call in bot.send_message.await_args_list], [42, 42])
+
+    async def test_matching_marzban_limit_clears_subscription_alert(self):
+        sub = await crud.create_subscription(123, "sub", "1month", "", 100, None)
+        remote_user = dict(username="sub", status=sub.status, expire=0, data_limit=200)
+        bot = AsyncMock()
+        name = "Подписки"
+        with patch.object(operations.marzban, "get_users", return_value=[remote_user]):
+            await operations.report(bot, name, operations.audit_subscriptions)
+            failed = (await self.client.get("overview")).json()["checks"][0]
+            self.assertFalse(failed["ok"])
+            self.assertIn(f"#{sub.id} лимит", failed["detail"])
+            bot.send_message.assert_awaited_once()
+
+            remote_user["data_limit"] = sub.traffic_limit_bytes
+            await operations.report(bot, name, operations.audit_subscriptions)
+            await operations.report(bot, name, operations.audit_subscriptions)
+
+        recovered = (await self.client.get("overview")).json()["checks"][0]
+        self.assertTrue(recovered["ok"])
+        self.assertEqual(bot.send_message.await_count, 2)
+
     async def test_feedback_command(self):
         from aiogram.types import Message
         message = Message.model_validate({

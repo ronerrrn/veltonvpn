@@ -6,14 +6,10 @@
   <title>VelTon — Личный кабинет</title>
   <link rel="icon" type="image/png" href="/static/favicon.png" />
   <meta name="theme-color" content="#000000" />
-  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Onest-cyrillic.woff2" crossorigin />
-  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-latin.woff2" crossorigin />
-  <link rel="stylesheet" href="/static/css/miniapp.css?v=3" />
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script defer src="/static/js/qrcode.min.js?v=1.2"></script>
-  <script defer src="/static/js/miniapp-tools.js?v=1"></script>
-  <link rel="stylesheet" href="/static/css/mini-admin.css?v=1" />
-  <script defer src="/static/js/mini-admin.js?v=1"></script>
+  <style>html { background: #000; color-scheme: dark; }</style>
+  <link rel="stylesheet" href="{{ assets['css/miniapp.css'] }}" />
+  <script defer fetchpriority="high" id="telegram-sdk" src="{{ assets['js/telegram-web-app.min.js'] }}"></script>
+  <script defer src="{{ assets['js/miniapp-tools.js'] }}"></script>
 </head>
 <body>
   {% macro icon(path, cls='') -%}
@@ -47,7 +43,7 @@
     <section id="view-profile" class="view active" aria-label="Профиль" aria-busy="true">
       <button id="manage-open" hidden aria-haspopup="dialog">Управление VelTon {{ icon(arrow) }}</button>
       <div class="hero card">
-        <img class="globe" src="/static/miniapp-globe.svg?v=1" alt="" />
+        <img class="globe" src="{{ assets['miniapp-globe.svg'] }}" alt="" />
         <div class="hero-main">
           <div class="status-badge" id="hero-subtext">Проверяем подписку</div>
           <h1 id="status-title">Загрузка…</h1>
@@ -58,11 +54,13 @@
           <div>Устройства<strong id="meta-devices"></strong></div>
           <button class="primary" onclick="switchTab('pay')">Продлить {{ icon(arrow) }}</button>
         </div>
+        <button class="primary" id="profile-retry" hidden>Повторить загрузку</button>
         <button id="inactive-actions" class="primary" onclick="switchTab('pay')" hidden>
           Оформить подписку {{ icon(arrow) }}
         </button>
       </div>
 
+      <div class="profile-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
       <div class="shortcuts" id="shortcuts" hidden>
         <button id="devices-btn" aria-haspopup="dialog" hidden>
           {{ icon('M12 17H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M6 20h6m-3-3v3M15 10h7v11h-7zM18 18h1') }}
@@ -236,7 +234,46 @@
   </nav>
 
   <script>
-    const tg = window.Telegram?.WebApp;
+    let tg;
+    const assets = {{ assets | tojson }};
+    const optionalAssets = new Map();
+
+    function loadAsset(url) {
+      if (!optionalAssets.has(url)) {
+        const promise = new Promise((resolve, reject) => {
+          const css = url.includes('.css?');
+          const node = document.createElement(css ? 'link' : 'script');
+          if (css) {
+            node.rel = 'stylesheet';
+            node.href = url;
+          } else {
+            node.src = url;
+          }
+          node.onload = resolve;
+          node.onerror = () => {
+            optionalAssets.delete(url);
+            node.remove();
+            reject(new Error('Не удалось загрузить модуль. Попробуйте ещё раз.'));
+          };
+          document.head.append(node);
+        });
+        optionalAssets.set(url, promise);
+      }
+      return optionalAssets.get(url);
+    }
+
+    const adminButton = document.getElementById('manage-open');
+    adminButton.onclick = async () => {
+      adminButton.disabled = true;
+      try {
+        await Promise.all([loadAsset(assets['css/mini-admin.css']), loadAsset(assets['js/mini-admin.js'])]);
+        await window.openMiniAdmin();
+      } catch {
+        showToast('Не удалось открыть управление. Попробуйте ещё раз.');
+      } finally {
+        adminButton.disabled = false;
+      }
+    };
 
     function previewDate(offset) {
       const date = new Date();
@@ -265,7 +302,7 @@
       subscription: {
         isActive: true,
         daysLeft: 24,
-        expiresAt: previewDate(24),
+        get expiresAt() { return previewDate(24); },
         planName: '1 месяц',
         devicesLimit: 3,
         usedGb: 92.6,
@@ -273,7 +310,7 @@
         subUrl: 'https://veltonvpn.win/sub/demo'
       },
       payments: [
-        { title: 'Тариф «1 месяц»', date: previewDate(-6), method: 'СБП', amount: '{{ default_plan_rub }} ₽' }
+        { title: 'Тариф «1 месяц»', get date() { return previewDate(-6); }, method: 'СБП', amount: '{{ default_plan_rub }} ₽' }
       ],
       plans: {{ plans_payload | tojson }},
       supportUrl: {{ support_url | default("https://t.me/sidneyvpn") | tojson }}
@@ -612,7 +649,7 @@
         `).join('');
       }
 
-      renderTariffs();
+      if (document.getElementById('view-pay').classList.contains('active')) renderTariffs();
     }
 
     function renderUsage(subscription) {
@@ -649,6 +686,7 @@
     }
 
     function switchTab(tab) {
+      if (tab === 'pay') renderTariffs();
       haptic('selection');
       document.querySelector('nav [aria-current]')?.removeAttribute('aria-current');
       document.getElementById(`tab-${tab}`).setAttribute('aria-current', 'page');
@@ -926,53 +964,84 @@
       toastTimer = setTimeout(() => toast.classList.remove('show'), 2400);
     }
 
+    const profileView = document.getElementById('view-profile');
+    const retry = document.getElementById('profile-retry');
+    let profileRequest;
+    let connectOnLoad = false;
+
+    function profileError(message) {
+      profileView.setAttribute('aria-busy', 'false');
+      document.getElementById('user-name').textContent = 'Профиль недоступен';
+      document.getElementById('hero-subtext').textContent = 'Ошибка загрузки';
+      document.getElementById('status-title').textContent = 'Нет данных';
+      document.getElementById('expire-date').textContent = message;
+      retry.hidden = false;
+    }
+
     async function loadProfile() {
-      const initData = tg?.initData || '';
-      if (!initData) {
+      if (!tg?.initData) {
         renderApp(FALLBACK_DATA);
         return;
       }
 
+      profileRequest?.abort();
+      const controller = new AbortController();
+      profileRequest = controller;
+      const timer = setTimeout(() => controller.abort(), 8000);
       try {
         const res = await fetch('/api/miniapp/me', {
-          headers: { 'X-Telegram-Init-Data': initData }
+          headers: { 'X-Telegram-Init-Data': tg.initData },
+          signal: controller.signal, cache: 'no-store'
         });
         if (!res.ok) throw new Error('API error');
         const data = await res.json();
+        if (controller !== profileRequest) return;
         renderApp(data);
-        document.getElementById('manage-open').hidden = !data.user?.isAdmin;
-      } catch (err) {
-        if (document.getElementById('view-profile').getAttribute('aria-busy') === 'false') {
-          showToast('Не удалось обновить профиль');
-          return;
+        adminButton.hidden = !data.user?.isAdmin;
+        performance.mark('velton-profile');
+        if (connectOnLoad && state.currentSubUrl && profileView.classList.contains('active')) {
+          setDetails(document.getElementById('guide-toggle'), true);
+          document.getElementById('setup-card').scrollIntoView({block: 'start'});
         }
-        document.getElementById('view-profile').setAttribute('aria-busy', 'false');
-        document.getElementById('user-name').textContent = 'Профиль недоступен';
-        document.getElementById('hero-subtext').textContent = 'Ошибка загрузки';
-        document.getElementById('status-title').textContent = 'Нет данных';
-        document.getElementById('expire-date').textContent = 'Откройте приложение ещё раз';
-        showToast('Не удалось загрузить профиль');
+        connectOnLoad = false;
+      } catch {
+        if (controller !== profileRequest) return;
+        if (profileView.getAttribute('aria-busy') === 'false') {
+          showToast('Не удалось обновить профиль');
+        } else {
+          profileError('Проверьте соединение или откройте приложение заново');
+        }
+      } finally {
+        clearTimeout(timer);
+        if (controller === profileRequest) profileRequest = null;
       }
     }
 
-    (async function init() {
-      if (tg) {
-        tg.ready();
-        tg.expand();
-        tg.setHeaderColor('#000000');
-        tg.setBackgroundColor('#000000');
+    retry.onclick = () => {
+      if (!tg) return location.reload();
+      retry.hidden = true;
+      profileView.setAttribute('aria-busy', 'true');
+      document.getElementById('hero-subtext').textContent = 'Проверяем подписку';
+      void loadProfile();
+    };
 
-      }
-
-      const startParam = tg?.initDataUnsafe?.start_param || new URLSearchParams(window.location.search).get('tab');
+    // Deferred SDK executes after parsing. Do not wait for tools, fonts or the API.
+    document.getElementById('telegram-sdk').addEventListener('load', () => {
+      tg = window.Telegram?.WebApp;
+      if (!tg) return profileError('Не удалось загрузить Telegram');
+      tg.ready();
+      performance.mark('velton-ready');
+      tg.expand();
+      tg.setHeaderColor('#000000');
+      tg.setBackgroundColor('#000000');
+      const startParam = tg.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('tab');
+      connectOnLoad = startParam === 'connect';
       if (startParam === 'pay') switchTab('pay');
-      renderTariffs();
-      await loadProfile();
-      if (startParam === 'connect' && state.currentSubUrl && document.getElementById('view-profile').classList.contains('active')) {
-        setDetails(document.getElementById('guide-toggle'), true);
-        document.getElementById('setup-card').scrollIntoView({block: 'start'});
-      }
-    })();
+      void loadProfile();
+    });
+    document.getElementById('telegram-sdk').addEventListener('error', () => {
+      profileError('Не удалось загрузить Telegram');
+    });
   </script>
 </body>
 </html>

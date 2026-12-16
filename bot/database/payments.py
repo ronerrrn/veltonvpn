@@ -173,13 +173,16 @@ async def get_payment_by_external_id(external_id: str) -> Optional[Payment]:
         return result.scalar_one_or_none()
 
 
-async def get_payments(telegram_id: int) -> List[Payment]:
+async def get_payments(
+    telegram_id: int, *, status: Optional[str] = None, limit: Optional[int] = None
+) -> List[Payment]:
     async with async_session() as session:
-        result = await session.execute(
-            select(Payment)
-            .where(Payment.telegram_id == telegram_id)
-            .order_by(Payment.created_at.desc())
-        )
+        query = select(Payment).where(Payment.telegram_id == telegram_id)
+        if status is not None:
+            query = query.where(Payment.status == status)
+        if limit is not None:
+            query = query.limit(limit)
+        result = await session.execute(query.order_by(Payment.created_at.desc()))
         return list(result.scalars().all())
 
 

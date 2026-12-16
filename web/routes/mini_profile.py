@@ -1,12 +1,14 @@
 """Profile and payment history."""
 
 import asyncio
+from collections import OrderedDict
 from datetime import datetime, timezone
 import math
+from time import monotonic
 from typing import Any, Dict, List
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from bot.config import PLANS, build_miniapp_plans_payload, get_plan_name, settings
 from bot.database import crud
@@ -58,9 +60,84 @@ def _miniapp_url(sub, marzban_user: dict | None) -> str:
     return format_subscription_url(raw)
 
 
+# Only the read-only Mini App view uses this cache. Payments and key delivery
+# keep their own live checks. A local renewal or key change creates a new key.
+_PANEL_TIMEOUT = 3.0
+_FRESH_SECONDS = 10
+_MAX_AGE = 30
+_panel_cache: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
+_panel_requests: dict[tuple, asyncio.Task] = {}
+
+
+async def _refresh_panel(key, username):
+    try:
+        try:
+            result = await asyncio.wait_for(marzban.get_user(username), _PANEL_TIMEOUT)
+        except Exception:
+            return None
+        if not isinstance(result, dict) or not result:
+            return None
+        snapshot = {field: result.get(field) for field in (
+            "used_traffic", "data_limit", "expire", "status", "subscription_url"
+        )}
+        _panel_cache[key] = (monotonic(), snapshot)
+        _panel_cache.move_to_end(key)
+        if len(_panel_cache) > 512:
+            _panel_cache.popitem(last=False)
+        return snapshot
+    finally:
+        _panel_requests.pop(key, None)
+
+
+async def _panel_user(sub):
+    if not sub:
+        return None, "skip"
+    key = (
+        sub.telegram_id, sub.id, sub.marzban_username, sub.updated_at, sub.status,
+        sub.expires_at, sub.traffic_limit_bytes, sub.subscription_url, sub.plan_key,
+    )
+    cached = _panel_cache.get(key)
+    age = monotonic() - cached[0] if cached else float("inf")
+    if age < _FRESH_SECONDS:
+        return cached[1], "hit"
+    if key not in _panel_requests:
+        _panel_requests[key] = asyncio.create_task(_refresh_panel(key, sub.marzban_username))
+    if age < _MAX_AGE:
+        return cached[1], "stale"
+    result = await asyncio.shield(_panel_requests[key])
+    return result, "miss" if result else "fallback"
+
+
+async def close_profile_cache():
+    tasks = list(_panel_requests.values())
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    _panel_requests.clear()
+    _panel_cache.clear()
+
+
+async def _advertiser_data(tg_id, enabled):
+    if not enabled:
+        return {}, 0, {}, {}, {}, []
+    earned, payers = await asyncio.gather(
+        crud.get_advertiser_totals(tg_id), crud.count_advertiser_payers(tg_id)
+    )
+    if not settings.advertiser_payouts_enabled:
+        return earned, payers, {}, {}, {}, []
+    pending, paid, payouts = await asyncio.gather(
+        crud.get_advertiser_payout_totals(tg_id, statuses=["pending"]),
+        crud.get_advertiser_payout_totals(tg_id, statuses=["paid"]),
+        crud.get_advertiser_payouts(tg_id, limit=20),
+    )
+    reserved = {cur: pending.get(cur, 0) + paid.get(cur, 0) for cur in earned}
+    return earned, payers, pending, paid, crud.available_totals(earned, reserved), payouts
+
+
 @router.get("/me")
 async def get_miniapp_profile(
     tg_user: Dict[str, Any] = Depends(verify_telegram_init_data),
+    response: Response = None,
 ):
     """Профиль, активная подписка, трафик Marzban, рефералка и история платежей."""
     tg_id = int(tg_user["id"])
@@ -77,10 +154,30 @@ async def get_miniapp_profile(
         eligible_for_trial=True,
     )
 
-    referrals_count = await crud.count_referrals(tg_id)
-    rewarded_referrals = await crud.count_rewarded_referrals(tg_id)
-    bonus_balance = await crud.get_bonus_balance(tg_id)
+    bot_username = await get_bot_username(background=True)
+    bonus_balance = int(user.bonus_balance or 0)
+    is_advertiser = bool(user.is_advertiser)
     sub = await crud.get_active_subscription(tg_id)
+
+    async def panel_lookup():
+        started = monotonic()
+        result, source = await _panel_user(sub)
+        if response is not None:
+            duration = (monotonic() - started) * 1000
+            response.headers["Server-Timing"] = f'panel;dur={duration:.1f};desc="{source}"'
+        return result
+
+    marzban_user, counts, raw_payments, advertiser = await asyncio.gather(
+        panel_lookup(),
+        crud.referral_counts(tg_id),
+        crud.get_payments(tg_id, status="paid", limit=20),
+        _advertiser_data(tg_id, is_advertiser),
+    )
+    referrals_count, rewarded_referrals = counts
+    (
+        advertiser_totals, advertiser_payers, advertiser_pending,
+        advertiser_paid, advertiser_available, payouts,
+    ) = advertiser
 
     sub_payload: Dict[str, Any] = {
         "isActive": False,
@@ -94,18 +191,6 @@ async def get_miniapp_profile(
     }
 
     if sub:
-        marzban_user_res, bot_username_res = await asyncio.gather(
-            marzban.get_user(sub.marzban_username),
-            get_bot_username(),
-            return_exceptions=True,
-        )
-        marzban_user = None if isinstance(marzban_user_res, Exception) else marzban_user_res
-        bot_username = (
-            await get_bot_username()
-            if isinstance(bot_username_res, Exception)
-            else bot_username_res
-        )
-
         used_bytes = 0
         limit_bytes = sub.traffic_limit_bytes or (
             settings.default_traffic_limit_gb * 1024**3
@@ -144,11 +229,8 @@ async def get_miniapp_profile(
             "usageAvailable": (marzban_user or {}).get("used_traffic") is not None,
         }
 
-    raw_payments = await crud.get_payments(tg_id)
     payments_payload: List[Dict[str, str]] = []
     for p in raw_payments:
-        if p.status != "paid":
-            continue
         plan_name = PLANS.get(p.plan_key, {}).get("name", p.plan_key)
         payments_payload.append(
             {
@@ -158,53 +240,30 @@ async def get_miniapp_profile(
                 "amount": "Бесплатно" if p.method == "promo" else _format_amount(p.amount, p.currency),
             }
         )
-        if len(payments_payload) >= 20:
-            break
 
     plans_payload = build_miniapp_plans_payload()
 
     display_name = f"@{username}" if username else first_name
     ref_code = user.referral_code or str(tg_id)
-    if not sub:
-        bot_username = await get_bot_username()
-
-    is_advertiser = bool(user.is_advertiser)
-    advertiser_totals = (
-        await crud.get_advertiser_totals(tg_id) if is_advertiser else {}
-    )
-    advertiser_payers = (
-        await crud.count_advertiser_payers(tg_id) if is_advertiser else 0
-    )
-    advertiser_pending = {}
-    advertiser_paid = {}
-    advertiser_available = {}
     advertiser_payouts: List[Dict[str, Any]] = []
-    if is_advertiser and settings.advertiser_payouts_enabled:
-        advertiser_pending = await crud.get_advertiser_payout_totals(
-            tg_id, statuses=["pending"]
+    for payout in payouts:
+        advertiser_payouts.append(
+            {
+                "id": payout.id,
+                "amount": _format_amount(payout.amount, payout.currency),
+                "status": payout.status,
+                "createdAt": (
+                    payout.created_at.strftime("%d.%m.%Y")
+                    if payout.created_at
+                    else "—"
+                ),
+                "paidAt": (
+                    payout.paid_at.strftime("%d.%m.%Y")
+                    if payout.paid_at
+                    else ""
+                ),
+            }
         )
-        advertiser_paid = await crud.get_advertiser_payout_totals(
-            tg_id, statuses=["paid"]
-        )
-        advertiser_available = await crud.get_advertiser_available_totals(tg_id)
-        for payout in await crud.get_advertiser_payouts(tg_id, limit=20):
-            advertiser_payouts.append(
-                {
-                    "id": payout.id,
-                    "amount": _format_amount(payout.amount, payout.currency),
-                    "status": payout.status,
-                    "createdAt": (
-                        payout.created_at.strftime("%d.%m.%Y")
-                        if payout.created_at
-                        else "—"
-                    ),
-                    "paidAt": (
-                        payout.paid_at.strftime("%d.%m.%Y")
-                        if payout.paid_at
-                        else ""
-                    ),
-                }
-            )
 
     return {
         "user": {

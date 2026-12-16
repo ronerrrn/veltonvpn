@@ -129,6 +129,17 @@ async def get_user_by_referral(code: str) -> Optional[User]:
         return result.scalar_one_or_none()
 
 
+async def referral_counts(telegram_id: int) -> tuple[int, int]:
+    """Invited and rewarded users in one indexed scan."""
+    async with async_session() as session:
+        result = await session.execute(
+            select(func.count(), func.count().filter(User.referral_bonus_awarded.is_(True)))
+            .select_from(User).where(User.referred_by == telegram_id)
+        )
+        total, rewarded = result.one()
+        return total, rewarded
+
+
 async def count_referrals(telegram_id: int) -> int:
     async with async_session() as session:
         result = await session.execute(
@@ -647,11 +658,13 @@ async def get_advertiser_earnings(advertiser_id: int) -> List[AdvertiserEarning]
 
 async def get_advertiser_totals(advertiser_id: int) -> dict:
     """Total commission per currency, e.g. {"XTR": 120.0, "RUB": 540.0}."""
-    earnings = await get_advertiser_earnings(advertiser_id)
-    totals: dict = {}
-    for earning in earnings:
-        totals[earning.currency] = totals.get(earning.currency, 0.0) + earning.amount
-    return totals
+    async with async_session() as session:
+        result = await session.execute(
+            select(AdvertiserEarning.currency, func.sum(AdvertiserEarning.amount))
+            .where(AdvertiserEarning.advertiser_telegram_id == advertiser_id)
+            .group_by(AdvertiserEarning.currency)
+        )
+        return dict(result.all())
 
 
 async def count_advertiser_payers(advertiser_id: int) -> int:
@@ -671,18 +684,12 @@ async def get_advertiser_payout_totals(
 ) -> dict:
     """Total payout amount per currency for the given statuses."""
     async with async_session() as session:
-        query = select(AdvertiserPayout).where(
+        query = select(AdvertiserPayout.currency, func.sum(AdvertiserPayout.amount)).where(
             AdvertiserPayout.advertiser_telegram_id == advertiser_id
-        )
+        ).group_by(AdvertiserPayout.currency)
         if statuses:
             query = query.where(AdvertiserPayout.status.in_(statuses))
-        result = await session.execute(query)
-        totals: dict = {}
-        for payout in result.scalars().all():
-            totals[payout.currency] = (
-                totals.get(payout.currency, 0.0) + payout.amount
-            )
-        return totals
+        return dict((await session.execute(query)).all())
 
 
 async def get_advertiser_available_totals(advertiser_id: int) -> dict:
@@ -691,6 +698,10 @@ async def get_advertiser_available_totals(advertiser_id: int) -> dict:
     reserved = await get_advertiser_payout_totals(
         advertiser_id, statuses=["pending", "paid"]
     )
+    return available_totals(earned, reserved)
+
+
+def available_totals(earned: dict, reserved: dict) -> dict:
     available: dict = {}
     for currency, amount in earned.items():
         left = round(amount - reserved.get(currency, 0.0), 2)

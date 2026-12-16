@@ -261,13 +261,32 @@ nav button[aria-current] .icon { animation: pop .38s var(--ease); }
 .subscription-row strong { display: block; margin-top: 2px; font-size: 15px; }
 .subscription-row button { margin-left: auto; padding: 0 14px; font-size: 14px; }
 .subscription-row .icon { width: 17px; }
-#inactive-actions { margin: 0 18px 18px; width: calc(100% - 36px); height: 48px; }
+#inactive-actions, #profile-retry { margin: 0 18px 18px; width: calc(100% - 36px); height: 48px; }
 #view-profile:not(.subscribed) .globe {
   opacity: .7;
   -webkit-mask-image: linear-gradient(90deg, transparent 25%, black 70%);
   mask-image: linear-gradient(90deg, transparent 25%, black 70%);
 }
-#view-profile[aria-busy="true"] .hero-main { min-height: 230px; animation: pulse 1.4s infinite; }
+#view-profile[aria-busy="true"] .hero { animation: none; }
+#view-profile[aria-busy="true"] .hero-main { min-height: 230px; }
+#view-profile[aria-busy="true"] #status-title,
+#view-profile[aria-busy="true"] #expire-date,
+.profile-skeleton span {
+  background: #292929;
+  border-radius: 9px;
+  color: transparent;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+#view-profile[aria-busy="true"] #status-title { width: 52%; height: 36px; }
+#view-profile[aria-busy="true"] #expire-date { width: 34%; height: 16px; margin-top: 12px; }
+.profile-skeleton { display: none; }
+#view-profile[aria-busy="true"] .profile-skeleton {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.profile-skeleton span { height: 68px; }
 
 /* Traffic and setup */
 .section-head, .payment-item { display: flex; gap: 12px; align-items: center; justify-content: space-between; }

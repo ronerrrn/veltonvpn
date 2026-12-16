@@ -67,10 +67,18 @@
     }
   }
 
-  byId('qr-btn').onclick = () => {
+  byId('qr-btn').onclick = async () => {
     if (!state.currentSubUrl || busy) return;
     showPanel('qr', 'Подключить устройство');
     if (!tg?.initData) byId('qr-info').textContent = 'Демонстрационный код. Для подключения откройте профиль в Telegram.';
+    try {
+      await loadAsset(assets['js/qrcode.min.js']);
+    } catch (error) {
+      if (dialog.open && !byId('qr-panel').hidden) message.textContent = error.message;
+      return;
+    }
+    if (!dialog.open || byId('qr-panel').hidden || !state.currentSubUrl) return;
+    byId('qr-image').replaceChildren();
     if (window.QRCode) new QRCode('qr-image', {text: state.currentSubUrl, width: 256});
     if (!byId('qr-image').querySelector('svg')) {
       byId('qr-image').replaceChildren();

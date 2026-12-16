@@ -106,6 +106,19 @@ async def home_page(request: Request):
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return HTMLResponse(content=html_body, headers=headers)
+
+
+_STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+# Build once per worker. No disk reads on the /app request path.
+_MINI_ASSETS = {
+    name: f"/static/{name}?v={hashlib.sha256((_STATIC_DIR / name).read_bytes()).hexdigest()[:16]}"
+    for name in (
+        "css/miniapp.css", "js/telegram-web-app.min.js", "js/miniapp-tools.js",
+        "js/mini-admin.js", "css/mini-admin.css", "js/qrcode.min.js", "miniapp-globe.svg",
+    )
+}
+
+
 @router.get("/app", response_class=HTMLResponse)
 async def miniapp_page(request: Request):
     """Telegram Mini App page."""
@@ -114,7 +127,9 @@ async def miniapp_page(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="miniapp.html",
+        headers={"Cache-Control": "no-cache"},
         context={
+            "assets": _MINI_ASSETS,
             "plans": PLANS,
             "plans_payload": build_miniapp_plans_payload(),
             "first_month_bonus": FIRST_MONTH_BONUS,
