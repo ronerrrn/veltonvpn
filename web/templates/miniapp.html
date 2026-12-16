@@ -12,6 +12,8 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="/static/js/qrcode.min.js?v=1.2"></script>
   <script defer src="/static/js/miniapp-tools.js?v=1"></script>
+  <link rel="stylesheet" href="/static/css/mini-admin.css?v=1" />
+  <script defer src="/static/js/mini-admin.js?v=1"></script>
 </head>
 <body>
   {% macro icon(path, cls='') -%}
@@ -40,8 +42,10 @@
     <div id="user-avatar" aria-hidden="true"></div>
   </header>
 
+  {% include "mini_admin.html" %}
   <main>
     <section id="view-profile" class="view active" aria-label="Профиль" aria-busy="true">
+      <button id="manage-open" hidden aria-haspopup="dialog">Управление VelTon {{ icon(arrow) }}</button>
       <div class="hero card">
         <img class="globe" src="/static/miniapp-globe.svg?v=1" alt="" />
         <div class="hero-main">
@@ -936,6 +940,7 @@
         if (!res.ok) throw new Error('API error');
         const data = await res.json();
         renderApp(data);
+        document.getElementById('manage-open').hidden = !data.user?.isAdmin;
       } catch (err) {
         if (document.getElementById('view-profile').getAttribute('aria-busy') === 'false') {
           showToast('Не удалось обновить профиль');

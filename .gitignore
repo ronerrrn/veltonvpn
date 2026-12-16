@@ -22,3 +22,5 @@ venv/
 .idea/
 .vscode/
 logs/
+/velton_deploy.tar.gz
+/backups/

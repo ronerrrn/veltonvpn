@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
+from bot.services.audit import record_admin
 from bot.services.activation import create_grant, extend_subscription as extend_grant
 from bot.services.marzban import marzban
 from bot.services.subscription_lookup import (
@@ -131,6 +132,7 @@ async def issue_subscription(
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Не удалось выдать подписку") from exc
 
+    await record_admin(admin_user, "Выдача", f"#{sub.id} · {tg_id} · {days} дн.")
     return {
         "success": True,
         "subscription_id": sub.id,
@@ -156,6 +158,7 @@ async def extend_subscription(
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Не удалось продлить подписку") from exc
 
+    await record_admin(admin_user, "Продление", f"#{req.sub_id} · {req.days} дн.")
     return {
         "success": True,
         "new_expires_at": new_expires.strftime("%d.%m.%Y %H:%M"),
@@ -174,6 +177,7 @@ async def reset_traffic(
 
     try:
         await marzban.reset_traffic(target_sub.marzban_username)
+        await record_admin(admin_user, "Сброс трафика", f"#{sub_id}")
         return {"success": True, "message": "Трафик успешно сброшен"}
     except Exception as e:
         return {"success": False, "message": f"Ошибка сброса: {str(e)}"}
@@ -195,10 +199,11 @@ async def toggle_subscription(
             await marzban.enable_user(target_sub.marzban_username)
         else:
             await marzban.disable_user(target_sub.marzban_username)
-    except Exception:
-        pass
+    except Exception as exc:
+        raise HTTPException(502, "Не удалось изменить статус в Marzban") from exc
 
     await crud.update_subscription_status(target_sub.id, new_status)
+    await record_admin(admin_user, "Статус подписки", f"#{target_sub.id} · {new_status}")
     return {"success": True, "status": new_status}
 
 
@@ -214,10 +219,11 @@ async def delete_subscription(
 
     try:
         await marzban.delete_user(target_sub.marzban_username)
-    except Exception:
-        pass
+    except Exception as exc:
+        raise HTTPException(502, "Не удалось удалить подписку в Marzban") from exc
 
     await crud.delete_subscription(sub_id)
+    await record_admin(admin_user, "Удалена подписка", f"#{sub_id}")
     return {"success": True}
 
 
@@ -238,6 +244,7 @@ async def create_promo(
         reward_days=req.reward_days,
         reward_traffic_gb=req.reward_traffic_gb,
     )
+    await record_admin(admin_user, "Создан промокод", promo.code)
     return {"success": True, "code": promo.code, "id": promo.id}
 
 
@@ -248,6 +255,8 @@ async def delete_promo(
 ):
     """Delete promo code."""
     deleted = await crud.delete_promo_code(code)
+    if deleted:
+        await record_admin(admin_user, "Удалён промокод", code)
     return {"success": deleted}
 
 

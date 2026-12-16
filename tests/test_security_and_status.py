@@ -157,9 +157,9 @@ class SecurityFixesTests(unittest.IsolatedAsyncioTestCase):
 
         activate_mock = AsyncMock(return_value=None)
         with (
-            patch("web.routes.miniapp.activate_subscription", activate_mock),
+            patch("web.routes.mini_payments.activate_subscription", activate_mock),
             patch(
-                "web.routes.miniapp.cryptobot.check_invoice",
+                "web.routes.mini_payments.cryptobot.check_invoice",
                 new=AsyncMock(
                     return_value={
                         "invoice_id": "INV_OLD_1M",
@@ -196,9 +196,9 @@ class SecurityFixesTests(unittest.IsolatedAsyncioTestCase):
 
         # 3. Legitimate invoice matching payment activates once and rejects mismatches
         with (
-            patch("web.routes.miniapp.activate_subscription", activate_mock),
+            patch("web.routes.mini_payments.activate_subscription", activate_mock),
             patch(
-                "web.routes.miniapp.cryptobot.check_invoice",
+                "web.routes.mini_payments.cryptobot.check_invoice",
                 new=AsyncMock(
                     return_value={
                         "invoice_id": "INV_NEW_12M",

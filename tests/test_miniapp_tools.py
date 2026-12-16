@@ -21,7 +21,7 @@ from bot.services import devices
 from bot.services.marzban import marzban
 from bot.services.promos import PromoError, redeem_promo
 from web.app import app
-from web.routes import miniapp
+from web.routes import mini_profile as miniapp
 
 
 class MiniAppToolsTests(unittest.IsolatedAsyncioTestCase):
@@ -31,7 +31,7 @@ class MiniAppToolsTests(unittest.IsolatedAsyncioTestCase):
         async with engine.begin() as conn:
             await conn.run_sync(models.Base.metadata.create_all)
         self.enterContext(patch.object(crud, "async_session", async_sessionmaker(engine, expire_on_commit=False)))
-        self.enterContext(patch.object(miniapp, "_promo_attempts", {}))
+        self.enterContext(patch("web.routes.mini_promo._promo_attempts", {}))
         self.enterContext(patch.object(miniapp, "get_bot_username", AsyncMock(return_value="test_bot")))
         self.enterContext(patch.object(settings, "site_domain", "https://site.test"))
         self.enterContext(patch.object(settings, "use_site_subscription", True))

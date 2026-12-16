@@ -80,6 +80,14 @@ app.mount("/static", CachedStaticFiles(directory=str(static_dir)), name="static"
 templates = Jinja2Templates(directory=str(templates_dir))
 app.state.templates = templates
 
+@app.get("/healthz", include_in_schema=False)
+async def health():
+    from bot.database import engine
+    async with engine.connect() as conn:
+        await conn.exec_driver_sql("SELECT id FROM users LIMIT 1")
+    return {"ok": True}
+
+
 # Register Routers
 app.include_router(pages.router)
 app.include_router(sub_proxy.router)

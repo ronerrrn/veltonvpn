@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite+aiosqlite:///./velton.db"
 
+    monitor_targets: dict[str, str] = Field(default_factory=dict)
+
     # VPN settings
     default_traffic_limit_gb: int = 500
     subscription_url_prefix: str = "https://localhost:8443"

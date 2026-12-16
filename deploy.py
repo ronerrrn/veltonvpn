@@ -13,6 +13,9 @@ import getpass
 import os
 import sys
 import tarfile
+import tempfile
+import shlex
+import secrets
 import time
 from pathlib import Path
 
@@ -40,7 +43,7 @@ EXCLUDE_DIRS = {"__pycache__", "venv", ".git", "logs", ".idea", ".vscode"}
 EXCLUDE_FILES = {".env", "velton.db"}
 EXCLUDE_EXTS = {".pyc", ".pyo"}
 
-REMOTE_ARCHIVE = "/tmp/velton_deploy.tar.gz"
+REMOTE_ARCHIVE = f"/tmp/velton-{secrets.token_hex(12)}.tar.gz"
 
 
 def should_exclude(tarinfo):
@@ -48,7 +51,7 @@ def should_exclude(tarinfo):
     if any(part in EXCLUDE_DIRS for part in parts):
         return None
     name = Path(tarinfo.name).name
-    if name in EXCLUDE_FILES:
+    if name in EXCLUDE_FILES or name.startswith(".env") or name.endswith((".db", ".db-wal", ".db-shm", ".pem", ".key", ".sqlite3", ".log")):
         return None
     if any(tarinfo.name.endswith(ext) for ext in EXCLUDE_EXTS):
         return None
@@ -138,10 +141,9 @@ def pause(message="\nНажмите Enter для выхода..."):
 
 
 def build_archive():
-    archive_path = ROOT_DIR / "velton_deploy.tar.gz"
+    with tempfile.NamedTemporaryFile(prefix="velton-", suffix=".tar.gz", delete=False) as tmp:
+        archive_path = Path(tmp.name)
     print(f"📦 [1/3] Создание архива проекта ({archive_path.name})...")
-    if archive_path.exists():
-        archive_path.unlink()
 
     packed_count = 0
     with tarfile.open(archive_path, "w:gz") as tar:
@@ -265,64 +267,8 @@ def main():
         # ── Распаковка и перезапуск ──────────────────────────────────────
         print(f"\n⚙️ [3/3] Распаковка, очистка кэша bytecode и перезапуск сервисов...")
 
-        remote_script = """set -e
-set -o pipefail
-mkdir -p /opt/velton-bot/logs
-mv -f __ARCHIVE__ /opt/velton-bot/
-cd /opt/velton-bot
-echo '-> Распаковка архива поверх существующих файлов...'
-tar -xzf velton_deploy.tar.gz --overwrite
-rm -f velton_deploy.tar.gz
-echo '-> Очистка старого кэша Python (__pycache__ / .pyc)...'
-find . -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
-find . -name '*.pyc' -delete 2>/dev/null || true
-if [ -f .env ]; then
-  echo '-> Синхронизация тарифов: удаление устаревших PRICE_* из .env...'
-  sed -i '/^[[:space:]]*PRICE_[A-Z0-9_]*=/d' .env
-fi
-if [ -d venv ]; then
-  echo '-> Проверка зависимостей Python...'
-  ./venv/bin/pip install -q -r requirements.txt
-fi
-echo '-> Тестовая проверка импорта модулей...'
-./venv/bin/python -c 'import bot.main; import web.app; print("  [OK] Код бота и сайта валиден")'
-echo '-> Перезапуск velton-bot...'
-systemctl restart velton-bot
-echo '-> Перезапуск velton-web...'
-systemctl restart velton-web
-sleep 3
-echo ''
-echo '=== СТАТУС СЕРВИСОВ ==='
-if systemctl is-active --quiet velton-bot; then
-  echo '  velton-bot: ACTIVE'
-else
-  echo '  velton-bot: FAILED'
-  systemctl status velton-bot --no-pager -n 20
-  exit 1
-fi
-if systemctl is-active --quiet velton-web; then
-  echo '  velton-web: ACTIVE'
-else
-  echo '  velton-web: FAILED'
-  systemctl status velton-web --no-pager -n 20
-  exit 1
-fi
-echo ''
-echo '=== MARZBAN / XRAY ==='
-if docker ps --format '{{.Names}}' | grep -qx marzban-app; then
-  echo '  marzban-app: RUNNING'
-else
-  echo '  marzban-app: STOPPED -> запускаю...'
-  docker start marzban-app
-fi
-echo ''
-echo '=== ПОСЛЕДНИЕ СТРОКИ СТАТУСА БОТА ==='
-systemctl status velton-bot --no-pager -n 5
-echo ''
-echo '=== ПОСЛЕДНИЕ СТРОКИ СТАТУСА САЙТА ==='
-systemctl status velton-web --no-pager -n 5
-""".replace("__ARCHIVE__", REMOTE_ARCHIVE)
-
+        release = (ROOT_DIR / "deploy/release.sh").read_text(encoding="utf-8")
+        remote_script = "bash -c " + shlex.quote(release.replace("__ARCHIVE__", REMOTE_ARCHIVE))
         code, _ = stream_command(master_client, remote_script, timeout=600)
 
         if code == 0:
@@ -335,11 +281,12 @@ systemctl status velton-web --no-pager -n 5
             print("=" * 65)
         else:
             print(f"\n⚠️ Скрипт на сервере завершился с кодом {code}.")
-            print("   Проверьте вывод ошибок выше.")
+            raise RuntimeError("Релиз не выполнен, проверьте журнал отката")
     except Exception as exc:
         print(f"\n❌ Ошибка деплоя: {type(exc).__name__}: {exc}")
         print("   Проверьте, что jump-хост (если используется) и сервер доступны, а пароли верны.")
         print("   Быстрая проверка: python deploy.py user@server-ip 22 user@jump-ip --check")
+        raise SystemExit(1) from exc
     finally:
         if archive_path.exists():
             archive_path.unlink()

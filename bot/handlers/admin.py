@@ -15,13 +15,13 @@ from aiogram.types import (
 
 from bot.config import PLANS, get_total_traffic_bytes, settings
 from bot.database import crud
+from bot.services.audit import record_admin
 from bot.utils.notify import send_message
 from bot.services.activation import create_grant, extend_subscription
 from bot.keyboards.inline import (
     admin_advertisers_kb,
     admin_kb,
     admin_promo_kb,
-    back_kb,
     main_menu_kb,
 )
 from bot.services.marzban import marzban
@@ -229,6 +229,7 @@ async def admin_broadcast_send(message: Message, state: FSMContext) -> None:
             except Exception:
                 pass
 
+    await record_admin(message.from_user.id, "Рассылка", f"{sent} из {len(users)}")
     await status_msg.edit_text(
         f"📣 <b>Рассылка завершена!</b>\n\n"
         f"👥 Всего: {len(users)}\n"
@@ -336,6 +337,8 @@ async def admin_grant_plan(message: Message, state: FSMContext) -> None:
                 currency="FREE",
             )
             action_text = "создана"
+
+        await record_admin(message.from_user.id, "Подписка", f"{target_id} · {plan_key}")
 
         await message.answer(
             f"✅ Подписка {action_text}!\n\n"
@@ -475,6 +478,7 @@ async def admin_advertiser_toggle_apply(
 
     target_id = user.telegram_id
     await crud.set_advertiser(target_id, enabled)
+    await record_admin(message.from_user.id, "Рекламодатель", f"{target_id} · {enabled}")
 
     if enabled:
         try:
@@ -540,6 +544,7 @@ async def cmd_advertiser(message: Message) -> None:
     target_id = user.telegram_id
     enabled = not bool(user.is_advertiser)
     await crud.set_advertiser(target_id, enabled)
+    await record_admin(message.from_user.id, "Рекламодатель", f"{target_id} · {enabled}")
     label = f"@{user.username}" if user.username else f"<code>{target_id}</code>"
     action = "включена" if enabled else "отключена"
     await message.answer(
@@ -660,6 +665,8 @@ async def admin_advertiser_payout_action(callback: CallbackQuery) -> None:
         status,
         admin_id=callback.from_user.id,
     )
+    if updated:
+        await record_admin(callback.from_user.id, "Выплата партнёру", f"#{payout_id} · {status}")
     if not updated:
         await callback.answer(
             "Заявка уже обработана или не в статусе «в обработке»",
@@ -832,6 +839,8 @@ async def admin_bonus_withdrawal_action(callback: CallbackQuery) -> None:
     updated = await crud.set_bonus_withdrawal_status(
         withdrawal_id, status, admin_id=callback.from_user.id
     )
+    if updated:
+        await record_admin(callback.from_user.id, "Вывод бонусов", f"#{withdrawal_id} · {status}")
     if not updated:
         await callback.answer("Заявка уже обработана или не найдена", show_alert=True)
     else:
@@ -947,6 +956,7 @@ async def cmd_bonus(message: Message) -> None:
         action_text = f"Списано <b>{amount} б.</b>"
 
     new_balance = await crud.get_bonus_balance(target_id)
+    await record_admin(message.from_user.id, "Бонусы", f"{target_id} · {amount:+}")
     logger.info(
         f"Admin {message.from_user.id} updated bonus for {target_id}: "
         f"delta={amount}, new_balance={new_balance}"
@@ -1137,6 +1147,7 @@ async def admin_promo_create_uses(message: Message, state: FSMContext) -> None:
             created_by=message.from_user.id,
         )
 
+        await record_admin(message.from_user.id, "Создан промокод", promo.code)
         reward_text = ""
         if promo.reward_type == "plan" and promo.reward_plan_key:
             plan = PLANS.get(promo.reward_plan_key, {})
@@ -1226,6 +1237,8 @@ async def admin_promo_delete_code(message: Message, state: FSMContext) -> None:
     await state.clear()
 
     deleted = await crud.delete_promo_code(code)
+    if deleted:
+        await record_admin(message.from_user.id, "Удалён промокод", code)
     if deleted:
         await message.answer(
             f"✅ Промокод <code>{code}</code> удалён.",

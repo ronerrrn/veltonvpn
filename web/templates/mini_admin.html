@@ -1,0 +1,54 @@
+<dialog id="manage" aria-label="Управление VelTon">
+  <div class="manage-head">
+    <strong>VelTon / Управление</strong>
+    <button type="button" id="manage-close" aria-label="Закрыть">×</button>
+  </div>
+  <div class="manage-nav">
+    <button data-tab="overview">Обзор</button><button data-tab="user">Клиенты</button>
+    <button data-tab="promo">Промокоды</button><button data-tab="broadcast">Рассылка</button>
+    <button data-tab="feedback">Отзывы</button><button data-tab="log">Журнал</button>
+  </div>
+  <div id="manage-notice" role="status"></div>
+  <section data-page="overview">
+    <div id="manage-report"></div>
+    <button id="manage-refresh">Обновить данные</button>
+  </section>
+  <section data-page="user" hidden>
+    <form id="manage-search">
+      <label>Telegram ID или @username<input name="q" maxlength="64" required autocomplete="off"></label>
+      <button>Найти клиента</button>
+    </form>
+    <div id="manage-person"></div>
+    <form id="manage-grant" hidden>
+      <label>Начисление<select name="kind"><option value="days">Дни</option><option value="traffic">Трафик, ГБ</option><option value="bonus">Бонусы</option></select></label>
+      <label>Количество<input name="amount" type="number" min="1" max="10000" required inputmode="numeric"></label>
+      <small>Дни продлевают срок без изменения лимита. Для новой подписки начисляется 500 ГБ на 30 дней пропорционально сроку.</small>
+      <button>Начислить</button>
+    </form>
+  </section>
+  <section data-page="promo" hidden>
+    <form id="manage-promo">
+      <label>Промокод<input name="code" placeholder="VELTON30" required pattern="[a-zA-Z0-9_\-]{3,32}" maxlength="32"></label>
+      <label>Дни<input name="days" type="number" min="1" max="365" value="30" required></label>
+      <label>Трафик, ГБ за 30 дней<input name="traffic" type="number" min="1" max="5000" value="500" required></label>
+      <label>Количество активаций<input name="uses" type="number" min="1" max="1000" value="1" required></label>
+      <button>Создать промокод</button>
+    </form>
+  </section>
+  <section data-page="broadcast" hidden>
+    <form id="manage-broadcast">
+      <label>Получатели<select name="group"><option value="active">С активной подпиской</option><option value="trial">На пробном периоде</option><option value="inactive">Без активной подписки</option><option value="all">Все пользователи</option></select></label>
+      <label>Сообщение<textarea name="message" rows="6" required maxlength="3500" placeholder="Текст сообщения без разметки"></textarea></label>
+      <button>Предпросмотр</button>
+    </form>
+  </section>
+  <section data-page="history" hidden>
+    <div id="manage-history"></div>
+    <button id="manage-more" hidden>Показать ещё</button>
+  </section>
+  <dialog id="manage-confirm">
+    <strong>Подтверждение</strong>
+    <div id="manage-preview"></div>
+    <form method="dialog"><button value="ok">Подтвердить</button><button value="cancel">Отмена</button></form>
+  </dialog>
+</dialog>

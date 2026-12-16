@@ -1,5 +1,6 @@
 """VelTon VPN — Subscription activation shared by bot and web payments."""
 
+import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -150,6 +151,9 @@ async def extend_subscription(sub, days: int, traffic: int = 0, plan_key=None) -
 async def create_grant(telegram_id, plan_key, days, traffic, tg_username=None, note="VelTon"):
     """Register a manual or promotional grant only after Marzban confirms creation."""
     username = generate_vpn_username(telegram_id, tg_username)
+    if await crud.get_subscription_by_marzban_username(username):
+        # A previous grant under this Telegram name may have expired.
+        username = f"VelTonVPN_{secrets.token_hex(10)}"
     remote = await marzban.create_user(
         username=username, days=days, traffic_bytes=traffic, note=note,
     )

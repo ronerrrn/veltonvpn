@@ -81,6 +81,12 @@ def _apply_light_migrations(sync_conn) -> None:
         sync_conn.exec_driver_sql(
             "CREATE INDEX IF NOT EXISTS ix_users_referred_by ON users (referred_by)"
         )
+    if "subscriptions" in tables and "trial_grants" in tables and sync_conn.dialect.name == "sqlite":
+        sync_conn.exec_driver_sql(
+            "INSERT OR IGNORE INTO trial_grants (telegram_id, started_at) "
+            "SELECT telegram_id, MIN(created_at) FROM subscriptions "
+            "WHERE plan_key='trial' AND created_at IS NOT NULL GROUP BY telegram_id"
+        )
     if "subscriptions" in tables:
         columns = {col["name"] for col in inspector.get_columns("subscriptions")}
         for col_name in ("notified_24h", "notified_10h", "notified_1h"):

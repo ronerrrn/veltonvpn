@@ -215,3 +215,7 @@ veltonvpn/
 | **VPN Core & Panel** | Marzban, Xray-Core |
 | **Сетевые протоколы** | VLESS (XTLS Reality), VMess, Shadowsocks |
 | **Интеграции платежей** | Telegram Stars API, CryptoBot API, Platega (СБП) |
+
+## Управление и обслуживание
+
+[Админка Mini App, обратная связь, мониторинг, бэкапы и откат релиза](docs/operations.md)

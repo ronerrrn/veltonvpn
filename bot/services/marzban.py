@@ -444,6 +444,9 @@ class MarzbanAPI:
 
     # ── System ───────────────────────────────────────────────
 
+    async def get_nodes(self) -> list[dict]:
+        return await self._request("GET", "/nodes")
+
     async def get_system_stats(self) -> Dict[str, Any]:
         """Get system-wide stats."""
         return await self._request("GET", "/system")

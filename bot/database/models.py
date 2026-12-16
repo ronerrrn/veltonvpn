@@ -289,3 +289,38 @@ class TrafficSnapshot(Base):
     subscription_id = Column(Integer, primary_key=True)
     day = Column(String(10), primary_key=True)
     used = Column(BigInteger, nullable=False)
+
+
+class TrialGrant(Base):
+    """Keep the original start even when a purchase changes the plan."""
+    __tablename__ = "trial_grants"
+    telegram_id = Column(BigInteger, primary_key=True, autoincrement=False)
+    started_at = Column(DateTime, nullable=False, default=func.now())
+
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+    id = Column(Integer, primary_key=True)
+    telegram_id = Column(BigInteger, nullable=False, index=True)
+    category = Column(String(16), nullable=False)
+    message = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=func.now())
+
+
+class AdminEvent(Base):
+    __tablename__ = "admin_events"
+    id = Column(Integer, primary_key=True)
+    request_id = Column(String(36), unique=True, nullable=False)
+    admin_id = Column(BigInteger, nullable=False)
+    action = Column(String(40), nullable=False)
+    details = Column(Text, nullable=False)
+    result = Column(String(120), default="Начато")
+    created_at = Column(DateTime, default=func.now())
+
+
+class Health(Base):
+    __tablename__ = "service_health"
+    name = Column(String(128), primary_key=True)
+    ok = Column(Boolean, nullable=False)
+    detail = Column(Text, nullable=False)
+    checked_at = Column(DateTime, nullable=False)

@@ -16,7 +16,7 @@ from bot.database import _apply_light_migrations, crud, models
 from bot.handlers import admin, start, subscription
 from bot.services import fulfillment, trial
 from bot.services.activation import activate_subscription
-from web.routes import miniapp
+from web.routes import mini_profile as miniapp
 
 
 def message(text="/start"):

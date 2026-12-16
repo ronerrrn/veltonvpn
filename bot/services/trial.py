@@ -7,7 +7,7 @@ from weakref import WeakValueDictionary
 from sqlalchemy import select, update
 
 from bot.database import crud
-from bot.database.models import Payment, Subscription, User
+from bot.database.models import Payment, Subscription, TrialGrant, User
 from bot.services.marzban import marzban
 from bot.utils.helpers import format_subscription_url, parse_subscription_query
 
@@ -35,9 +35,12 @@ async def activate_trial(telegram_id: int) -> Subscription | None:
             if not user or not user.pending_trial_username or user.is_blocked:
                 return None
             username = user.pending_trial_username
-            if await _has_history(db, telegram_id):
+            previous_purchase = await _has_history(db, telegram_id)
+            if previous_purchase:
                 user.pending_trial_username = None
-                return None
+        if previous_purchase:
+            await remove_unused_trial(telegram_id, username)
+            return None
 
         # Do not keep a SQLite write transaction open while talking to Marzban.
         marker = f"VelTon trial {telegram_id}"
@@ -62,14 +65,33 @@ async def activate_trial(telegram_id: int) -> Subscription | None:
             claimed = await db.execute(update(User).where(
                 User.telegram_id == telegram_id, User.pending_trial_username == username,
             ).values(pending_trial_username=None))
-            if not claimed.rowcount or await _has_history(db, telegram_id):
-                return None
+            lost_race = not claimed.rowcount or await _has_history(db, telegram_id)
             if expiry <= datetime.utcnow() or remote.get("status", "active") != "active":
                 return None
-            sub = Subscription(
-                telegram_id=telegram_id, marzban_username=username, plan_key="trial",
-                subscription_url=url, expires_at=expiry, status="active",
-                traffic_limit_bytes=remote.get("data_limit") or TRIAL_GB * 1024**3,
-            )
-            db.add(sub)
-            return sub
+            if not lost_race:
+                db.add(TrialGrant(telegram_id=telegram_id))
+                sub = Subscription(
+                    telegram_id=telegram_id, marzban_username=username, plan_key="trial",
+                    subscription_url=url, expires_at=expiry, status="active",
+                    traffic_limit_bytes=remote.get("data_limit") or TRIAL_GB * 1024**3,
+                )
+                db.add(sub)
+                return sub
+
+        await remove_unused_trial(telegram_id, username)
+        return None
+
+
+async def remove_unused_trial(telegram_id: int, username: str) -> bool:
+    if await crud.get_subscription_by_marzban_username(username):
+        return False
+    try:
+        remote = await marzban.get_user(username)
+        if not remote or remote.get("note") != f"VelTon trial {telegram_id}":
+            return False
+        await marzban.delete_user(username)
+        return True
+    except Exception:
+        from loguru import logger
+        logger.exception("Could not remove unused trial for {}", telegram_id)
+        return False

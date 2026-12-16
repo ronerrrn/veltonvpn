@@ -11,11 +11,12 @@ from loguru import logger
 
 from bot.config import settings
 from bot.database import init_db
-from bot.handlers import start, subscription, advertiser, admin
+from bot.handlers import start, subscription, advertiser, admin, feedback
 from bot.services.expiry_notifier import expiry_notification_loop
+from bot.services.operations import operations_loop
 from bot.utils.status_messages import consume_startup_message, pick_shutdown_message
 
-_expiry_task: asyncio.Task | None = None
+_tasks: list[asyncio.Task] = []
 
 
 # ── Logging ──────────────────────────────────────────────────
@@ -55,8 +56,7 @@ async def on_startup(bot: Bot) -> None:
         logger.warning("⚠️ Marzban connection FAILED — check settings")
 
     # Start background expiry notifications
-    global _expiry_task
-    _expiry_task = asyncio.create_task(expiry_notification_loop(bot))
+    _tasks.extend(asyncio.create_task(job(bot)) for job in (expiry_notification_loop, operations_loop))
 
     # Notify admins
     startup_text = consume_startup_message()
@@ -76,14 +76,10 @@ async def on_startup(bot: Bot) -> None:
 async def on_shutdown(bot: Bot) -> None:
     """Actions on bot shutdown."""
     logger.info("🔴 VelTon VPN Bot shutting down...")
-    global _expiry_task
-    if _expiry_task and not _expiry_task.done():
-        _expiry_task.cancel()
-        try:
-            await _expiry_task
-        except asyncio.CancelledError:
-            pass
-        _expiry_task = None
+    for task in _tasks:
+        task.cancel()
+    await asyncio.gather(*_tasks, return_exceptions=True)
+    _tasks.clear()
     shutdown_text = pick_shutdown_message()
     for admin_id in settings.admin_ids:
         try:
@@ -110,6 +106,7 @@ async def main() -> None:
     dp.shutdown.register(on_shutdown)
 
     # Register routers
+    dp.include_router(feedback.router)
     dp.include_router(start.router)
     dp.include_router(subscription.router)
     dp.include_router(advertiser.router)

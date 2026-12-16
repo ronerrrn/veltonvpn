@@ -379,6 +379,7 @@ def about_kb(*, newcomer: bool = False) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="💬 Поддержка", url=settings.support_chat_url),
                 InlineKeyboardButton(text="📢 Канал", url=settings.channel_url),
             ],
+            [InlineKeyboardButton(text="✍️ Обратная связь", callback_data="review:menu")],
             [
                 InlineKeyboardButton(text="◀️ Назад в меню", callback_data="back_welcome" if newcomer else "back_main")
             ],

@@ -832,13 +832,19 @@ async def create_subscription(
         return sub
 
 
+def active_subscription_filter():
+    return (Subscription.status == "active") & or_(
+        Subscription.expires_at.is_(None), Subscription.expires_at > datetime.utcnow()
+    )
+
+
 async def get_active_subscription(telegram_id: int) -> Optional[Subscription]:
     async with async_session() as session:
         result = await session.execute(
             select(Subscription).where(
                 Subscription.telegram_id == telegram_id,
-                Subscription.status == "active",
-            )
+                active_subscription_filter(),
+            ).order_by(Subscription.id.desc()).limit(1)
         )
         return result.scalar_one_or_none()
 
@@ -868,7 +874,7 @@ async def count_active_subscriptions() -> int:
         result = await session.execute(
             select(func.count())
             .select_from(Subscription)
-            .where(Subscription.status == "active")
+            .where(active_subscription_filter())
         )
         return int(result.scalar_one() or 0)
 

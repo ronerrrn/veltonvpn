@@ -1,0 +1,43 @@
+#manage-open, #manage button {
+  background: #202020; color: white; font: inherit; font-weight: 600;
+  min-height: 44px; padding: 10px 12px; border-radius: 14px; border: 1px solid #333;
+}
+#manage-open { display:flex; align-items:center; justify-content:space-between; width:100%; margin-bottom:12px }
+#manage, #manage-confirm {
+  background:#080808; color:white; width:min(100%,520px); margin:auto; border:0;
+  padding:0 var(--gutter) calc(24px + var(--bottom)); max-height:100dvh;
+  overscroll-behavior:contain; overflow-y:auto; text-align:left; font:inherit;
+}
+#manage { height:100dvh; border-radius:0 }
+body:has(#manage[open]) { overflow:hidden }
+#manage::backdrop, #manage-confirm::backdrop { background:#000b }
+#manage-confirm { width:min(92%,460px); border:1px solid #444; padding:20px; border-radius:24px; max-height:85dvh }
+#manage-preview, #manage-notice, #manage .entry { white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0 }
+#manage .manage-head { display:flex; align-items:center; justify-content:space-between; padding:18px 0 12px; font-size:17px }
+#manage #manage-close { font-size:24px; width:44px; line-height:1 }
+#manage .manage-nav, #manage .metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+#manage .manage-nav button { font-size:clamp(12px,3.5vw,14px); padding:6px 0 }
+#manage button[aria-pressed=true], #manage form button:first-of-type { background:white; color:black }
+#manage button:disabled { opacity:.5 }
+#manage .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+#manage .entry, #manage form, #manage .plot {
+  background:#151515; border:1px solid #282828; border-radius:18px; padding:14px;
+}
+#manage .metrics .entry { margin:0 }
+#manage strong, #manage small, #manage label { display:block }
+#manage small { color:#bcbcbc; font-size:13px }
+#manage .metrics strong { font-size:23px; letter-spacing:-.7px; margin:4px 0 }
+#manage h3 { font-size:17px; margin:20px 0 10px }
+#manage form { display:grid; gap:14px; margin-top:12px }
+#manage input, #manage textarea, #manage select {
+  display:block; font:inherit; font-size:16px; border-radius:12px; padding:12px; margin-top:6px;
+  color:white; background:#090909; border:1px solid #383838; width:100%; min-width:0;
+}
+#manage .plot { margin:10px 0 }
+#manage .bars { display:flex; align-items:end; height:108px; gap:4px; margin:10px 0 }
+#manage .bars div { flex:1; min-width:0; text-align:center; font-size:11px }
+#manage .bars i { display:block; background:#f6f6f6; border-radius:4px; margin-top:4px }
+#manage .bars i.zero { background:#444 }
+#manage .range { display:flex; justify-content:space-between }
+#manage .failed { border-color:#995448 }
+#manage-notice:not(:empty) { background:#282828; border-radius:14px; padding:12px; position:sticky; top:8px; z-index:2 }
