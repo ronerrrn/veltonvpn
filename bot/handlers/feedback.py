@@ -50,7 +50,7 @@ async def choose(callback: CallbackQuery, state: FSMContext):
         await state.set_data({"category": key})
         await callback.message.answer(
             f"{CATEGORIES[key]}\n\nНапиши одним сообщением до 2000 символов. "
-            "Команда увидит отзыв и твой Telegram ID. Не присылай ключи или пароли.",
+            "Не присылай ключи или пароли.",
             reply_markup=keyboard({"cancel": "Отмена"}),
         )
 
