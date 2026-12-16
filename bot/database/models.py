@@ -38,6 +38,8 @@ class User(Base):
     referral_bonus_awarded = Column(Boolean, default=False)
     # Referral days accumulated by this user, applied on the next activation (legacy).
     pending_bonus_days = Column(Integer, default=0)
+    # Stable Marzban identity until the first /start grant is committed.
+    pending_trial_username = Column(String(64), nullable=True)
     # Bonus currency balance (1 bonus = 1 RUB), earned from referrals.
     bonus_balance = Column(Integer, default=0)
     # Advertisers earn a cash commission instead of referral bonuses.

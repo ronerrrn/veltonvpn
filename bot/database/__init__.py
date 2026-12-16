@@ -42,6 +42,10 @@ def _apply_light_migrations(sync_conn) -> None:
 
     if "users" in tables:
         columns = {col["name"] for col in inspector.get_columns("users")}
+        if "pending_trial_username" not in columns:
+            sync_conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN pending_trial_username VARCHAR(64)"
+            )
         if "referral_bonus_awarded" not in columns:
             sync_conn.exec_driver_sql(
                 "ALTER TABLE users ADD COLUMN referral_bonus_awarded BOOLEAN DEFAULT 0"

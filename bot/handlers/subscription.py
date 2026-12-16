@@ -14,7 +14,7 @@ from aiogram.types import (
     PreCheckoutQuery,
 )
 
-from bot.config import PLANS
+from bot.config import PLANS, get_plan_name
 from bot.database import crud
 from bot.handlers import referrals
 from bot.keyboards.inline import (
@@ -686,7 +686,7 @@ async def show_extend_plans(callback: CallbackQuery) -> None:
 
     text = (
         "🔄 <b>Продление подписки</b>\n\n"
-        f"Текущий тариф: {PLANS.get(sub.plan_key, {}).get('name', sub.plan_key)}\n"
+        f"Текущий тариф: {get_plan_name(sub.plan_key)}\n"
         f"Действует до: {sub.expires_at.strftime('%d.%m.%Y') if sub.expires_at else '—'}\n\n"
         "Выбери тариф для продления 👇"
     )
@@ -708,7 +708,7 @@ async def show_subscription(callback: CallbackQuery) -> None:
     if not sub:
         text = (
             "📊 <b>У тебя нет активной подписки</b>\n\n"
-            "Нажми «🛒 Купить» чтобы начать!"
+            "Открой «Мой профиль» и выбери тариф."
         )
         await callback.message.edit_text(  # type: ignore[union-attr]
             text, reply_markup=main_menu_kb(), parse_mode="HTML"
@@ -738,7 +738,7 @@ async def show_subscription(callback: CallbackQuery) -> None:
     text = (
         f"📊 <b>Моя подписка VelTon</b>\n\n"
         f"{status_emoji} Статус: <b>{live_status}</b>\n"
-        f"{plan.get('emoji', '🔘')} Тариф: <b>{plan.get('name', sub.plan_key)}</b>\n"
+        f"{plan.get('emoji', '🔘')} Тариф: <b>{get_plan_name(sub.plan_key)}</b>\n"
         f"📅 До: <b>{live_expires.strftime('%d.%m.%Y %H:%M') if live_expires else '—'}</b>\n"
         f"⏳ Осталось: <b>{time_left}</b>\n\n"
         f"📊 <b>Трафик:</b>\n"

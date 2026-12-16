@@ -5,6 +5,7 @@ from typing import Optional, List
 import secrets
 
 from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import IntegrityError
 
 from bot.database import async_session
@@ -47,6 +48,7 @@ async def get_or_create_user(
     last_name: Optional[str] = None,
     language_code: str = "ru",
     referred_by: Optional[int] = None,
+    eligible_for_trial: bool = False,
 ) -> User:
     async with async_session() as session:
         result = await session.execute(
@@ -55,7 +57,8 @@ async def get_or_create_user(
         user = result.scalar_one_or_none()
 
         if user is None:
-            user = User(
+            # /start and the Mini App may register the same Telegram ID together.
+            statement = insert(User).values(
                 telegram_id=telegram_id,
                 username=username,
                 first_name=first_name,
@@ -63,10 +66,11 @@ async def get_or_create_user(
                 language_code=language_code,
                 referral_code=secrets.token_urlsafe(8),
                 referred_by=referred_by,
-            )
-            session.add(user)
+                pending_trial_username=f"VelTonVPN_{secrets.token_hex(10)}" if eligible_for_trial else None,
+            ).on_conflict_do_nothing(index_elements=["telegram_id"])
+            await session.execute(statement)
             await session.commit()
-            await session.refresh(user)
+            user = await session.scalar(select(User).where(User.telegram_id == telegram_id))
         else:
             changed = False
             if user.username != username:
@@ -1032,8 +1036,7 @@ async def list_promo_codes(
         if active_only:
             query = query.where(PromoCode.is_active == True)  # noqa: E712
         if not include_personal:
-            # Personal trial codes are created automatically for every new
-            # user — keep them out of the admin lists to avoid clutter.
+            # Keep previously issued personal trial codes out of admin lists.
             query = query.where(PromoCode.bound_telegram_id.is_(None))
         result = await session.execute(query)
         return list(result.scalars().all())

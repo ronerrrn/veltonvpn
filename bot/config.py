@@ -133,6 +133,15 @@ PLANS = {
 }
 
 
+def get_plan_name(plan_key: str) -> str:
+    """Include grants in labels without adding them to the purchase catalog."""
+    if plan_key == "trial":
+        return "Пробный"
+    if plan_key == "promo":
+        return "Промокод"
+    return PLANS.get(plan_key, {}).get("name", plan_key)
+
+
 def get_plan_discounts(plan_key: str, base_key: str = "1month") -> dict[str, int]:
     """Return rounded percentage savings vs the base 1-month plan per currency."""
     plan = PLANS[plan_key]

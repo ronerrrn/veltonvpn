@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#000000" />
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Onest-cyrillic.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-latin.woff2" crossorigin />
-  <link rel="stylesheet" href="/static/css/miniapp.css?v=2" />
+  <link rel="stylesheet" href="/static/css/miniapp.css?v=3" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script defer src="/static/js/qrcode.min.js?v=1.2"></script>
   <script defer src="/static/js/miniapp-tools.js?v=1"></script>
@@ -98,22 +98,24 @@
             <span class="step-num">1</span><span id="os-download-label">Скачать Happ</span>
             {{ icon('M12 3v12m-5-5 5 5 5-5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3') }}
           </button>
-          <button class="secondary step" onclick="openDeepLink()">
-            <span class="step-num">2</span>Добавить подписку в Happ
+          <button class="secondary step" onclick="addToDevice()">
+            <span class="step-num">2</span><span id="add-label">Добавить подписку в Happ</span>
             {{ icon('M6 18 18 6M6 6h12v12') }}
           </button>
           <p id="missing-key" hidden>Не удалось получить ключ. Откройте профиль ещё раз или обратитесь в поддержку.</p>
         </div>
-        <button class="disclosure" aria-expanded="false" aria-controls="guide-body" onclick="toggleDetails(this)">
-          Пошаговая инструкция {{ icon(chevron, 'chevron') }}
+        <button class="disclosure" id="guide-toggle" aria-expanded="false" aria-controls="guide-body" onclick="toggleDetails(this)">
+          Инструкции для устройств {{ icon(chevron, 'chevron') }}
         </button>
-        <div class="expandable" id="guide-body" aria-hidden="true">
+        <div class="expandable" id="guide-body" aria-hidden="true" inert>
           <div>
-            <ol>
-              <li>Установите <strong>Happ</strong> на устройство.</li>
-              <li>После оформления подписки нажмите «Добавить подписку в Happ» или вставьте ключ в приложение вручную.</li>
-              <li>Выберите локацию в Happ и нажмите кнопку подключения.</li>
-            </ol>
+            <div class="platforms" role="group" aria-label="Выберите устройство">
+              <button data-platform="ios">iOS / iPadOS</button>
+              <button data-platform="android">Android</button>
+              <button data-platform="windows">Windows</button>
+              <button data-platform="macos">macOS</button>
+            </div>
+            <ol id="guide-steps" aria-live="polite"></ol>
           </div>
         </div>
       </div>
@@ -293,21 +295,74 @@
     let pendingCrypto = null;
     let pendingSbp = null;
 
+    const appStore = 'https://apps.apple.com/app/happ-proxy-utility/id6504287215';
+    const platforms = {
+      ios: {
+        name: 'iOS', url: appStore, mobile: true,
+        install: 'Установите Happ из App Store на iPhone или iPad.',
+        connect: 'Выберите сервер, нажмите кнопку подключения и разрешите добавление VPN-профиля.'
+      },
+      android: {
+        name: 'Android', mobile: true,
+        url: 'https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk',
+        install: 'Установите Happ для Android из Google Play или скачайте APK.',
+        connect: 'Выберите сервер, нажмите кнопку подключения и подтвердите запрос Android на VPN-соединение.'
+      },
+      windows: {
+        name: 'Windows',
+        url: 'https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe',
+        install: 'Скачайте и запустите установщик Happ на компьютере с Windows.',
+        connect: 'Обновите список серверов, выберите локацию и включите подключение в режиме Xray Tun или System Proxy.'
+      },
+      macos: {
+        name: 'macOS', url: appStore,
+        install: 'Установите Happ на Mac из App Store.',
+        connect: 'Выберите сервер и нажмите «Подключить». Подтвердите добавление VPN-профиля в macOS.'
+      }
+    };
+
     function detectOS() {
-      const ua = navigator.userAgent || '';
-      if (/iPhone|iPad|iPod/i.test(ua)) {
-        return { name: 'iOS', url: 'https://apps.apple.com/app/happ-proxy-utility/id6504287215' };
-      }
-      if (/Android/i.test(ua)) {
-        return { name: 'Android', url: 'https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk' };
-      }
-      if (/Macintosh|Mac OS X/i.test(ua)) {
-        return { name: 'macOS', url: 'https://apps.apple.com/app/happ-proxy-utility/id6504287215' };
-      }
-      return { name: 'Windows', url: 'https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe' };
+      const ua = navigator.userAgent;
+      if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+      if (/Android/i.test(ua)) return 'android';
+      return /Macintosh|Mac OS X/i.test(ua) ? 'macos' : 'windows';
     }
 
-    const userOS = detectOS();
+    const currentOS = detectOS();
+    let selectedOS = currentOS;
+    document.querySelectorAll('[data-platform]').forEach(button => {
+      button.onclick = () => {
+        haptic('selection');
+        selectedOS = button.dataset.platform;
+        renderGuide();
+      };
+    });
+
+    function renderGuide() {
+      const platform = platforms[selectedOS];
+      const local = selectedOS === currentOS;
+      document.querySelectorAll('[data-platform]').forEach(button => {
+        button.setAttribute('aria-pressed', button.dataset.platform === selectedOS);
+      });
+      document.getElementById('os-download-label').textContent = 'Скачать Happ для ' + platform.name;
+      document.getElementById('add-label').textContent = local ? 'Добавить подписку в Happ'
+        : platform.mobile ? 'Показать QR-код' : 'Скопировать ключ';
+      const steps = [platform.install];
+      if (!state.currentSubUrl) steps.push('Для подключения понадобится активная подписка и её ключ из профиля.');
+      if (local) {
+        steps.push('Нажмите «Добавить подписку в Happ». Для ручной настройки скопируйте ключ из профиля и в Happ выберите «+» → «Добавить из буфера».');
+      } else if (platform.mobile) {
+        steps.push('Нажмите «Показать QR-код». На другом устройстве откройте Happ, нажмите «+» и отсканируйте код.');
+      } else {
+        steps.push('Откройте профиль VelTon на компьютере, скопируйте ключ подписки и в Happ нажмите «+» → «Добавить из буфера».');
+      }
+      steps.push(platform.connect);
+      document.getElementById('guide-steps').replaceChildren(...steps.map(step => {
+        const li = document.createElement('li');
+        li.textContent = step;
+        return li;
+      }));
+    }
 
     function haptic(type = 'light') {
       if (!tg?.HapticFeedback) return;
@@ -494,8 +549,6 @@
         refPayouts.style.display = 'none';
         payoutHistory.style.display = 'none';
       }
-      document.getElementById('os-download-label').textContent = `Скачать Happ для ${userOS.name}`;
-
       const profile = document.getElementById('view-profile');
       profile.setAttribute('aria-busy', 'false');
       profile.classList.toggle('subscribed', subscription.isActive);
@@ -506,6 +559,7 @@
         document.getElementById(id).hidden = !subscription.isActive;
       }
       state.currentSubUrl = subscription.isActive ? subscription.subUrl || '' : '';
+      renderGuide();
       document.getElementById('sub-link').textContent = state.currentSubUrl;
       document.getElementById('qr-btn').hidden = !state.currentSubUrl;
       document.getElementById('key-card').hidden = !state.currentSubUrl;
@@ -619,8 +673,15 @@
 
     function openDownloadApp() {
       haptic('light');
-      if (tg) tg.openLink(userOS.url);
-      else window.open(userOS.url, '_blank');
+      const url = platforms[selectedOS].url;
+      if (tg) tg.openLink(url);
+      else window.open(url, '_blank', 'noopener');
+    }
+
+    function addToDevice() {
+      if (selectedOS === currentOS) return openDeepLink();
+      if (platforms[selectedOS].mobile) document.getElementById('qr-btn').click();
+      else copyText('sub-link');
     }
 
     function openDeepLink() {
@@ -637,9 +698,14 @@
 
     function toggleDetails(button) {
       haptic('selection');
-      const expanded = button.getAttribute('aria-expanded') === 'true';
-      button.setAttribute('aria-expanded', !expanded);
-      document.getElementById(button.getAttribute('aria-controls')).setAttribute('aria-hidden', expanded);
+      setDetails(button, button.getAttribute('aria-expanded') !== 'true');
+    }
+
+    function setDetails(button, expanded) {
+      const panel = document.getElementById(button.getAttribute('aria-controls'));
+      button.setAttribute('aria-expanded', expanded);
+      panel.setAttribute('aria-hidden', !expanded);
+      panel.inert = !expanded;
     }
 
     async function processPayment() {
@@ -879,7 +945,7 @@
       }
     }
 
-    (function init() {
+    (async function init() {
       if (tg) {
         tg.ready();
         tg.expand();
@@ -891,7 +957,11 @@
       const startParam = tg?.initDataUnsafe?.start_param || new URLSearchParams(window.location.search).get('tab');
       if (startParam === 'pay') switchTab('pay');
       renderTariffs();
-      loadProfile();
+      await loadProfile();
+      if (startParam === 'connect' && state.currentSubUrl && document.getElementById('view-profile').classList.contains('active')) {
+        setDetails(document.getElementById('guide-toggle'), true);
+        document.getElementById('setup-card').scrollIntoView({block: 'start'});
+      }
     })();
   </script>
 </body>

@@ -290,6 +290,24 @@ nav button[aria-current] .icon { animation: pop .38s var(--ease); }
   transition: width .5s var(--ease);
 }
 #traffic-card, #setup-card { padding-bottom: 5px; }
+#setup-card { scroll-margin-top: 16px; }
+.platforms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 4px 0 15px;
+}
+.platforms button {
+  border: 1px solid #333;
+  background: #191919;
+  font-size: 14px;
+  color: #ddd;
+}
+.platforms button[aria-pressed="true"] { background: white; color: black; border-color: white; }
+.platforms button:focus-visible { outline-offset: -4px; outline-color: #888; }
+#guide-steps { line-height: 1.5; padding-left: 22px; }
+#guide-steps li::marker { color: white; font-weight: 600; }
+#guide-steps li { padding-left: 3px; animation: reveal .25s var(--ease); }
 .disclosure {
   width: 100%;
   justify-content: flex-start;

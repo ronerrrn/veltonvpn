@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
+import math
 import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qsl, quote
@@ -14,7 +15,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
 
-from bot.config import PLANS, build_miniapp_plans_payload, settings
+from bot.config import PLANS, build_miniapp_plans_payload, get_plan_name, settings
 from bot.database import crud
 from bot.services import devices
 from bot.services.activation import activate_subscription
@@ -260,6 +261,7 @@ async def get_miniapp_profile(
         first_name=first_name,
         last_name=last_name,
         language_code=tg_user.get("language_code") or "ru",
+        eligible_for_trial=True,
     )
 
     referrals_count = await crud.count_referrals(tg_id)
@@ -308,16 +310,17 @@ async def get_miniapp_profile(
 
         now = datetime.utcnow()
         days_left = max(0, (expires_at - now).days) if expires_at else 0
+        if sub.plan_key == "trial" and days_left:
+            days_left = math.ceil((expires_at - now).total_seconds() / 86400)
         live_status = (marzban_user or {}).get("status") or sub.status
         is_active = live_status in {"active", "on_hold"} and (expires_at is None or expires_at > now)
         sub_url = _miniapp_url(sub, marzban_user) if is_active else ""
 
-        plan_info = PLANS.get(sub.plan_key, {})
         sub_payload = {
             "isActive": is_active,
             "daysLeft": days_left,
             "expiresAt": expires_at.strftime("%d.%m.%Y") if expires_at else "Бессрочно",
-            "planName": "Промокод" if sub.plan_key == "promo" else plan_info.get("name", sub.plan_key),
+            "planName": get_plan_name(sub.plan_key),
             "devicesLimit": 3,
             "usedGb": round(used_bytes / (1024**3), 2),
             "limitGb": max(1, round(limit_bytes / (1024**3))),

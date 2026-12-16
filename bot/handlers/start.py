@@ -1,34 +1,69 @@
 """VelTon VPN Bot — /start, /help handlers & main menu."""
 
+from datetime import datetime
+from html import escape
+
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
-from aiogram.types import BotCommand, CallbackQuery, Message
+from aiogram.types import BotCommand, CallbackQuery, LinkPreviewOptions, Message
 from loguru import logger
 
 from bot.database import crud
 from bot.keyboards.inline import main_menu_kb, about_kb
-from bot.config import settings
+from bot.config import PLANS, get_plan_name, settings
+from bot.services.trial import TRIAL_DAYS, TRIAL_GB, activate_trial
 
 router = Router(name="start")
 
 
-WELCOME_TEXT = """
-🌐 <b>Добро пожаловать в VelTon🤍</b>
+NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
-⚡ <b>Быстрый, безопасный, надёжный </b>
 
-✅ Поддержка VLESS, VMess, Shadowsocks
-🚀 Высокая скорость соединения
-📦 500 GB трафика в месяц
-📱 До 3 устройств одновременно
-🌍 Серверы в разных странах 🤍
+def site_link() -> str:
+    url = settings.site_domain.strip().rstrip("/") or "https://veltonvpn.win"
+    return f'Наш сайт — <a href="{escape(url)}">VelTon</a>'
 
-Любимые сервисы всегда под рукой.
 
-Наш сайт - <a href="https://veltonvpn.win">Velton</a>
+def welcome_text() -> str:
+    return (
+        "🌐 <b>С возвращением в VelTon!</b> 🤍\n\n"
+        "👤 Открой <b>«Мой профиль»</b>, чтобы проверить остаток трафика, "
+        "подключить ещё одно устройство или продлить подписку.\n\n"
+        "🎁 В разделе <b>«Бонусы за друзей»</b> есть твоя ссылка для приглашений. "
+        "Делись ей с друзьями и оплачивай подписку бонусами за их покупки.\n\n"
+        "💬 Нужна помощь? Загляни в «Подробнее о нас» и напиши в поддержку. Будем рады помочь!\n\n"
+        f"{site_link()}\n\n"
+        "Выбери действие ниже 👇"
+    )
 
-Выбери действие ниже 👇
-"""
+
+def trial_retry_text() -> str:
+    return (
+        "🌐 <b>Добро пожаловать в VelTon!</b> 🤍\n\n"
+        "Пока не удалось активировать пробную подписку. "
+        "Нажми «Подключиться», чтобы попробовать ещё раз.\n\n"
+        "💬 Если не получится, напиши в поддержку через «Подробнее о нас». Мы поможем!\n\n"
+        f"{site_link()}"
+    )
+
+
+def trial_text(sub) -> str:
+    return (
+        "🌐 <b>Добро пожаловать в VelTon!</b> 🤍\n\n"
+        "🎁 Твоя пробная подписка уже активна!\n"
+        f"<b>{TRIAL_DAYS} дня бесплатно · {TRIAL_GB} ГБ трафика</b>\n"
+        f"Доступ до {sub.expires_at:%d.%m.%Y %H:%M} UTC.\n\n"
+        "⚡ <b>Быстрый, безопасный и надёжный VPN</b>\n\n"
+        "✅ Поддержка VLESS, VMess и Shadowsocks\n"
+        "🚀 Высокая скорость соединения\n"
+        f"📦 {PLANS['1month']['traffic_gb']} ГБ в месяц на платных тарифах\n"
+        "📱 До 3 устройств одновременно\n"
+        "🌍 Серверы в разных странах\n\n"
+        "Любимые сервисы всегда под рукой 🤍\n\n"
+        f"{site_link()}\n\n"
+        "Нажми <b>«Подключиться»</b> — покажем, как установить Happ и добавить подписку 👇"
+    )
+
 
 HELP_TEXT = """
 ❓ <b>Помощь — VelTon</b>
@@ -40,6 +75,7 @@ HELP_TEXT = """
 /sub — Моя подписка
 /profile — Мой профиль
 /promo — Активировать промокод
+/howto — Инструкции по подключению
 /paysupport — Поддержка по оплате
 
 👨‍💻 <b>Поддержка:</b>
@@ -55,13 +91,7 @@ HELP_TEXT = """
 BOT_COMMANDS = [
     BotCommand(command="start", description="🏠 Главное меню"),
     BotCommand(command="help", description="❓ Помощь и команды"),
-    BotCommand(command="buy", description="🛒 Купить"),
-    BotCommand(command="sub", description="📊 Моя подписка"),
-    BotCommand(command="profile", description="👤 Мой профиль"),
-    BotCommand(command="promo", description="🎟 Активировать промокод"),
-    #BotCommand(command="howto", description="📱 Инструкция подключения"),
     BotCommand(command="paysupport", description="💳 Поддержка по оплате"),
-    BotCommand(command="admin", description="🔧 Админ-панель"),
 ]
 
 
@@ -83,9 +113,6 @@ async def cmd_start(message: Message) -> None:
             if referrer and referrer.telegram_id != message.from_user.id:
                 referred_by = referrer.telegram_id
 
-    # Determine whether this is the user's first contact with the bot
-    was_new = await crud.get_user(message.from_user.id) is None
-
     # Register or update user
     user = await crud.get_or_create_user(
         telegram_id=message.from_user.id,
@@ -94,11 +121,12 @@ async def cmd_start(message: Message) -> None:
         last_name=message.from_user.last_name,
         language_code=message.from_user.language_code or "ru",
         referred_by=referred_by,
+        eligible_for_trial=True,
     )
 
     # Late attribution: an existing user who never paid can still be attached
     # to the referrer when they follow the referral link for the first time.
-    if referred_by and not was_new and not user.referred_by:
+    if referred_by and not user.referred_by:
         referrer_user = await crud.get_user(referred_by)
         # Prevent mutual (A→B→A) referral chains
         if referrer_user and referrer_user.referred_by != message.from_user.id:
@@ -106,23 +134,42 @@ async def cmd_start(message: Message) -> None:
             if not any(p.status == "paid" for p in payments):
                 await crud.attach_referrer(message.from_user.id, referred_by)
 
-    text = WELCOME_TEXT
-
-    # First /start — hand out a personal 3-day trial promo code
-    if was_new:
+    text, keyboard = welcome_text(), main_menu_kb()
+    if user.pending_trial_username:
         try:
-            promo = await crud.create_trial_promo_code(message.from_user.id, days=3)
-            text += (
-                "\n🎁 <b>Подарок за первый запуск!</b>\n\n"
-                "Твой персональный промокод на <b>3 дня</b> бесплатно:\n"
-                f"<code>{promo.code}</code>\n\n"
-                "Он действует только для тебя и только один раз.\n"
-                "Активируй его через «🎟 Промокод» или команду /promo 👇"
-            )
-        except Exception as exc:  # never block registration on promo errors
-            logger.error(f"Trial promo creation failed for {message.from_user.id}: {exc}")
+            sub = await activate_trial(user.telegram_id)
+        except Exception:
+            logger.exception("Could not provision trial for {}", user.telegram_id)
+            text, keyboard = trial_retry_text(), main_menu_kb(newcomer=True, retry=True)
+        else:
+            if sub:
+                text, keyboard = trial_text(sub), main_menu_kb(newcomer=True)
 
-    await message.answer(text, reply_markup=main_menu_kb(), parse_mode="HTML")
+    await message.answer(text, reply_markup=keyboard, parse_mode="HTML", link_preview_options=NO_PREVIEW)
+
+
+@router.callback_query(F.data.in_({"back_welcome", "retry_trial"}))
+async def welcome_menu(callback: CallbackQuery) -> None:
+    telegram_id = callback.from_user.id
+    user = await crud.get_user(telegram_id)
+    if callback.data == "retry_trial" and user and user.pending_trial_username:
+        try:
+            await activate_trial(telegram_id)
+        except Exception:
+            logger.exception("Trial retry failed for {}", telegram_id)
+            await callback.answer("Не удалось подключиться. Попробуй позже.", show_alert=True)
+            return
+        user = await crud.get_user(telegram_id)
+
+    sub = await crud.get_active_subscription(telegram_id)
+    if sub and sub.plan_key == "trial" and sub.expires_at and sub.expires_at > datetime.utcnow():
+        text, keyboard = trial_text(sub), main_menu_kb(newcomer=True)
+    elif user and user.pending_trial_username:
+        text, keyboard = trial_retry_text(), main_menu_kb(newcomer=True, retry=True)
+    else:
+        text, keyboard = welcome_text(), main_menu_kb()
+    await callback.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML", link_preview_options=NO_PREVIEW)
+    await callback.answer()
 
 
 @router.message(Command("help"))
@@ -142,8 +189,8 @@ async def cmd_paysupport(message: Message) -> None:
         support_line = f"напиши нашему менеджеру @{manager}."
         support_footer = f"Поддержка: @{manager}"
     else:
-        support_line = "напиши в поддержку через меню «О сервисе»."
-        support_footer = "Поддержка: меню «О сервисе»"
+        support_line = "напиши в поддержку через меню «Подробнее о нас»."
+        support_footer = "Поддержка: меню «Подробнее о нас»"
 
     text = (
         "💳 <b>Поддержка по оплате</b>\n\n"
@@ -184,12 +231,11 @@ async def cmd_sub(message: Message) -> None:
     from bot.keyboards.inline import subscription_kb
     from bot.services.marzban import marzban
     from bot.utils.helpers import format_bytes, format_remaining_time, resolve_subscription_url
-    from bot.config import PLANS
 
     sub = await crud.get_active_subscription(message.from_user.id)
     if not sub:
         await message.answer(
-            "📊 <b>У тебя нет активной подписки</b>\n\nНажми «🛒 Купить» чтобы начать!",
+            "📊 <b>У тебя нет активной подписки</b>\n\nОткрой «Мой профиль» и выбери тариф.",
             reply_markup=main_menu_kb(), parse_mode="HTML",
         )
         return
@@ -215,7 +261,7 @@ async def cmd_sub(message: Message) -> None:
     text = (
         f"📊 <b>Моя подписка VelTon</b>\n\n"
         f"{status_emoji} Статус: <b>{live_status}</b>\n"
-        f"{plan.get('emoji', '🔘')} Тариф: <b>{plan.get('name', sub.plan_key)}</b>\n"
+        f"{plan.get('emoji', '🔘')} Тариф: <b>{get_plan_name(sub.plan_key)}</b>\n"
         f"📅 До: <b>{live_expires.strftime('%d.%m.%Y %H:%M') if live_expires else '—'}</b>\n"
         f"⏳ Осталось: <b>{time_left}</b>\n\n"
         f"📊 <b>Трафик:</b>\n"
@@ -273,17 +319,17 @@ async def cmd_howto(message: Message) -> None:
 async def back_to_main(callback: CallbackQuery) -> None:
     """Return to main menu."""
     await callback.message.edit_text(  # type: ignore[union-attr]
-        WELCOME_TEXT,
+        welcome_text(),
         reply_markup=main_menu_kb(),
         parse_mode="HTML",
+        link_preview_options=NO_PREVIEW,
     )
     await callback.answer()
 
 
 
 
-# 2. Реакция бота на нажатие кнопки "ℹ️ О VelTon"
-@router.callback_query(F.data == "about")
+@router.callback_query(F.data.in_({"about", "about_welcome"}))
 async def show_about_menu(callback: CallbackQuery) -> None:
     text = (
         "ℹ️ <b>О сервисе VelTon</b>\n\n"
@@ -292,7 +338,7 @@ async def show_about_menu(callback: CallbackQuery) -> None:
     )
     await callback.message.edit_text(  # type: ignore[union-attr]
         text,
-        reply_markup=about_kb(),
+        reply_markup=about_kb(newcomer=callback.data == "about_welcome"),
         parse_mode="HTML",
     )
     await callback.answer()

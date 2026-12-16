@@ -24,55 +24,27 @@ def pay_miniapp_kb() -> InlineKeyboardMarkup:
     )
 
 
-def main_menu_kb() -> InlineKeyboardMarkup:
+def main_menu_kb(*, newcomer: bool = False, retry: bool = False) -> InlineKeyboardMarkup:
     base_url = settings.site_domain.rstrip("/")
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="🛒 Оплатить подписку",
-                    web_app=WebAppInfo(url=f"{base_url}/app?tab=pay"),
-                    style="success",
-                ),
-            ],
-            #[
-            #   InlineKeyboardButton(
-            #        text="👤 Мой профиль ",
-            #        web_app=WebAppInfo(url=f"{base_url}/app"),
-            #        style="success",
-            #    ),
-            #],
-            #[
-            #   InlineKeyboardButton(
-            #        text="📊 Моя подписка",
-            #        callback_data="my_sub",
-            #        #style="primary",
-            #    ),
-            #],
-            [
-                InlineKeyboardButton(
-                    text="🎁 Бонусы за друзей",
-                    callback_data="referral",
-                    #style="primary",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="🎟 Ввести промокод",
-                    callback_data="promo_activate",
-                    #style="danger",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text="ℹ️ Подробнее о нас",
-                    callback_data="about",
-                    #style="danger",
-                ),
-            ],
-        ]
-    
-    )
+    if newcomer:
+        connect = (
+            InlineKeyboardButton(text="🚀 Подключиться", callback_data="retry_trial", style="success")
+            if retry else InlineKeyboardButton(
+                text="🚀 Подключиться", web_app=WebAppInfo(url=f"{base_url}/app?tab=connect"), style="success",
+            )
+        )
+        return InlineKeyboardMarkup(inline_keyboard=[
+            [connect],
+            [InlineKeyboardButton(text="ℹ️ Подробнее о нас", callback_data="about_welcome")],
+        ])
+
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="👤 Мой профиль", web_app=WebAppInfo(url=f"{base_url}/app"), style="success",
+        )],
+        [InlineKeyboardButton(text="🎁 Бонусы за друзей", callback_data="referral")],
+        [InlineKeyboardButton(text="ℹ️ Подробнее о нас", callback_data="about")],
+    ])
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -389,7 +361,7 @@ def bonus_withdraw_cancel_kb() -> InlineKeyboardMarkup:
     )
 
 
-def about_kb() -> InlineKeyboardMarkup:
+def about_kb(*, newcomer: bool = False) -> InlineKeyboardMarkup:
     """Меню с тремя документами."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -416,7 +388,7 @@ def about_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="📢 Канал", url=settings.channel_url),
             ],
             [
-                InlineKeyboardButton(text="◀️ Назад в меню", callback_data="back_main")
+                InlineKeyboardButton(text="◀️ Назад в меню", callback_data="back_welcome" if newcomer else "back_main")
             ],
         ]
     )
