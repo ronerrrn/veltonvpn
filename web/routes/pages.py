@@ -18,6 +18,7 @@ from bot.database import crud
 from bot.services.analytics import sales_summary
 from bot.database.models import Subscription
 from bot.services.marzban import marzban
+from bot.services.referral import FIRST_MONTH_BONUS, MIN_BONUS_WITHDRAWAL, RENEWAL_MONTH_BONUS
 from bot.services.subscription_lookup import (
     build_public_sub_url,
     resolve_subscription_for_query,
@@ -116,6 +117,9 @@ async def miniapp_page(request: Request):
         context={
             "plans": PLANS,
             "plans_payload": build_miniapp_plans_payload(),
+            "first_month_bonus": FIRST_MONTH_BONUS,
+            "renewal_bonus": RENEWAL_MONTH_BONUS,
+            "withdraw_min": MIN_BONUS_WITHDRAWAL,
             "default_plan_rub": int(default_plan["rub"]),
             "support_url": settings.support_chat_url,
             "bot_username": "VelTonVPN_bot",

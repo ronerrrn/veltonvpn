@@ -544,7 +544,12 @@
           }
         }
       } else {
-        refDesc.innerHTML = '<strong>75 бонусов</strong> за первый месяц друга и <strong>35</strong> за каждый следующий. Бонусами можно оплатить всю подписку (1 б. = 1 ₽) или вывести их в боте от 3 000 б.';
+        const minimum = {{ withdraw_min }};
+        const action = state.bonusBalance >= minimum ? 'Вывести бонусы' : 'Как вывести бонусы?';
+        refDesc.innerHTML = '<strong>{{ first_month_bonus }} бонусов</strong> за первый оплаченный месяц друга и <strong>{{ renewal_bonus }}</strong> за каждый следующий. ' +
+          'Бонусами можно оплатить всю подписку (1 б. = 1 ₽).<br><br>' +
+          `Вывод от <strong>${minimum.toLocaleString('ru-RU')} бонусов</strong> на карту или через СБП доступен в боте. ` +
+          `Откройте /start → «Бонусы за друзей» → «${action}».`;
         refEarnings.style.display = 'none';
         refPayouts.style.display = 'none';
         payoutHistory.style.display = 'none';

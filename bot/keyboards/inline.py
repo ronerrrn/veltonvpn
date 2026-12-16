@@ -335,22 +335,14 @@ def advertiser_history_kb() -> InlineKeyboardMarkup:
 
 
 def user_referral_kb(can_withdraw: bool = False) -> InlineKeyboardMarkup:
-    rows = []
-    if can_withdraw:
-        rows.append([
-            InlineKeyboardButton(
-                text="💸 Вывести бонусы",
-                callback_data="bonus_withdraw",
-            )
-        ])
-    rows.append([
-        InlineKeyboardButton(
-            text="📜 История выводов",
-            callback_data="bonus_history",
-        )
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="💸 Вывести бонусы" if can_withdraw else "💡 Как вывести бонусы?",
+            callback_data="bonus_withdraw",
+        )],
+        [InlineKeyboardButton(text="📜 История выводов", callback_data="bonus_history")],
+        [InlineKeyboardButton(text="◀️ Назад", callback_data="back_main")],
     ])
-    rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="back_main")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def bonus_withdraw_cancel_kb() -> InlineKeyboardMarkup:

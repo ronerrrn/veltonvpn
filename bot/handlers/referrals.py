@@ -7,7 +7,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from bot.config import settings
 from bot.database import crud
-from bot.keyboards.inline import advertiser_referral_kb, bonus_withdraw_cancel_kb, user_referral_kb
+from bot.keyboards.inline import advertiser_referral_kb, back_kb, bonus_withdraw_cancel_kb, user_referral_kb
 from bot.services.referral import ADVERTISER_COMMISSION_PERCENT, FIRST_MONTH_BONUS, MIN_BONUS_WITHDRAWAL, RENEWAL_MONTH_BONUS, format_money
 from bot.utils.notify import notify_admins
 
@@ -17,6 +17,25 @@ router = Router(name="referrals")
 class BonusWithdrawState(StatesGroup):
     waiting_amount = State()
     waiting_requisites = State()
+
+
+def _number(value: int) -> str:
+    return f"{value:,}".replace(",", " ")
+
+
+def _withdrawal_hint(balance: int) -> str:
+    remaining = MIN_BONUS_WITHDRAWAL - balance
+    if remaining > 0:
+        return (
+            f"До минимальной суммы не хватает <b>{_number(remaining)} б.</b>\n"
+            "Когда накопишь нужную сумму, здесь появится кнопка «Вывести бонусы»."
+        )
+    return (
+        "Нажми <b>«Вывести бонусы»</b>, введи сумму и отправь номер карты "
+        "или телефон и название банка для СБП. "
+        "Статус заявки смотри в разделе «История выводов»."
+    )
+
 
 @router.callback_query(F.data == "referral")
 async def show_referral(callback: CallbackQuery) -> None:
@@ -90,17 +109,17 @@ async def show_referral(callback: CallbackQuery) -> None:
         return
 
     text = (
-        f"👥 <b>Реферальная программа</b>\n\n"
-        f"Приглашай друзей и получай бонусы (<b>1 бонус = 1 ₽</b>):\n"
-        f"• <b>+{FIRST_MONTH_BONUS} бонусов</b> за первый оплаченный месяц друга\n"
-        f"• <b>+{RENEWAL_MONTH_BONUS} бонусов</b> за каждый следующий оплаченный месяц\n\n"
-        f"Бонусами можно оплатить <b>до 100%</b> подписки или вывести "
-        f"от <b>{MIN_BONUS_WITHDRAWAL} бонусов</b>.\n\n"
-        f"🔗 Твоя реферальная ссылка:\n"
-        f"<code>{ref_link}</code>\n\n"
-        f"👥 Приглашено друзей: <b>{referrals}</b>\n"
-        f"✅ Оформили подписку: <b>{rewarded}</b>\n"
-        f"🎁 Бонусный баланс: <b>{bonus_balance} б.</b> ({bonus_balance} ₽)"
+        "🎁 <b>Бонусы за друзей</b>\n\n"
+        f"Поделись ссылкой с друзьями. За первый оплаченный месяц каждого друга "
+        f"ты получишь <b>{FIRST_MONTH_BONUS} бонусов</b>, за каждый следующий — "
+        f"<b>{RENEWAL_MONTH_BONUS}</b>.\n\n"
+        f"🔗 <code>{ref_link}</code>\n"
+        f"👥 Приглашено: <b>{referrals}</b> · Оплатили: <b>{rewarded}</b>\n\n"
+        f"💰 Баланс: <b>{_number(bonus_balance)} б.</b> ({_number(bonus_balance)} ₽)\n"
+        "1 бонус = 1 ₽. Бонусами можно оплатить до 100% подписки.\n\n"
+        f"💸 <b>Вывод на карту или через СБП</b>\n"
+        f"Минимальная сумма — <b>{_number(MIN_BONUS_WITHDRAWAL)} бонусов</b>.\n"
+        f"{_withdrawal_hint(bonus_balance)}"
     )
 
     await callback.message.edit_text(  # type: ignore[union-attr]
@@ -126,24 +145,33 @@ BONUS_WITHDRAW_STATUS_LABELS = {
 async def bonus_withdraw_start(
     callback: CallbackQuery, state: FSMContext
 ) -> None:
-    """Start bonus withdrawal request for regular users."""
+    """Recheck the balance even if the user tapped an old menu."""
     balance = await crud.get_bonus_balance(callback.from_user.id)
     if balance < MIN_BONUS_WITHDRAWAL:
-        await callback.answer(
-            f"Минимальная сумма вывода — {MIN_BONUS_WITHDRAWAL} бонусов",
-            show_alert=True,
+        await callback.message.edit_text(
+            "💸 <b>Как вывести бонусы?</b>\n\n"
+            f"Твой баланс — <b>{_number(balance)} б.</b>\n"
+            f"Для вывода нужно минимум <b>{_number(MIN_BONUS_WITHDRAWAL)} бонусов</b>.\n"
+            f"{_withdrawal_hint(balance)}\n\n"
+            "1️⃣ В разделе «Бонусы за друзей» нажми <b>«Вывести бонусы»</b>.\n\n"
+            "2️⃣ Отправь боту сумму целым числом. Следующим сообщением укажи "
+            "<b>номер карты</b> или <b>телефон и банк для СБП</b>.\n\n"
+            "3️⃣ Бот создаст заявку и спишет бонусы. Следи за статусом в разделе "
+            "<b>«История выводов»</b>. Если заявку отклонят, бонусы вернутся на баланс.",
+            reply_markup=back_kb("referral"),
+            parse_mode="HTML",
         )
+        await callback.answer()
         return
 
     await state.set_state(BonusWithdrawState.waiting_amount)
-    await state.update_data(balance=balance)
-
     await callback.message.edit_text(  # type: ignore[union-attr]
-        "💸 <b>Вывод бонусов</b>\n\n"
-        f"Доступно: <b>{balance} б.</b> ({balance} ₽)\n"
-        f"Минимум для вывода: <b>{MIN_BONUS_WITHDRAWAL} б.</b>\n\n"
-        "Введи сумму к выводу целым числом (например <code>3000</code>).\n"
-        "Для отмены нажми кнопку ниже или напиши /cancel",
+        "💸 <b>Шаг 1 из 2 · Сумма вывода</b>\n\n"
+        f"На балансе <b>{_number(balance)} б.</b> ({_number(balance)} ₽). "
+        f"Минимум для вывода — <b>{_number(MIN_BONUS_WITHDRAWAL)} б.</b>\n\n"
+        f"Отправь сумму целым числом, например <code>{MIN_BONUS_WITHDRAWAL}</code>. "
+        "На следующем шаге укажи реквизиты карты или СБП.\n\n"
+        "Для отмены нажми кнопку ниже или напиши /cancel.",
         reply_markup=bonus_withdraw_cancel_kb(),
         parse_mode="HTML",
     )
@@ -204,10 +232,15 @@ async def bonus_withdraw_amount(message: Message, state: FSMContext) -> None:
     await state.set_state(BonusWithdrawState.waiting_requisites)
     await state.update_data(amount=amount)
     await message.answer(
-        "💳 <b>Реквизиты для выплаты</b>\n\n"
-        f"Сумма: <b>{amount} б.</b> ({amount} ₽)\n\n"
-        "Отправь номер карты / СБП (телефон + банк) одним сообщением.\n"
-        "Для отмены нажми кнопку ниже или напиши /cancel",
+        "💳 <b>Шаг 2 из 2 · Куда перевести деньги?</b>\n\n"
+        f"Сумма выплаты — <b>{_number(amount)} ₽</b>.\n"
+        "Выбери способ выплаты и отправь реквизиты одним сообщением.\n\n"
+        "• <b>На карту</b> — только номер карты.\n"
+        "• <b>Через СБП</b> — номер телефона и название банка.\n\n"
+        "Не отправляй PIN, CVV или коды из СМС.\n\n"
+        f"После отправки бот создаст заявку и спишет <b>{_number(amount)} б.</b> "
+        "Если заявку отклонят, бонусы вернутся на баланс.\n\n"
+        "Для отмены нажми кнопку ниже или напиши /cancel.",
         reply_markup=bonus_withdraw_cancel_kb(),
         parse_mode="HTML",
     )
@@ -269,7 +302,7 @@ async def bonus_withdraw_requisites(message: Message, state: FSMContext) -> None
         f"Сумма: <b>{amount} ₽</b>\n"
         f"Реквизиты: <code>{html.escape(text)}</code>\n"
         f"Остаток на балансе: <b>{balance} б.</b>\n\n"
-        "Мы уведомим тебя, как только выплата будет выполнена.",
+        "Статус можно проверить в разделе «История выводов». Когда деньги отправят, мы сообщим тебе.",
         reply_markup=user_referral_kb(can_withdraw=balance >= MIN_BONUS_WITHDRAWAL),
         parse_mode="HTML",
     )
@@ -279,7 +312,6 @@ async def bonus_withdraw_requisites(message: Message, state: FSMContext) -> None
 async def bonus_withdraw_history(callback: CallbackQuery) -> None:
     """Show user's bonus withdrawal history."""
     withdrawals = await crud.get_user_bonus_withdrawals(callback.from_user.id, limit=15)
-    balance = await crud.get_bonus_balance(callback.from_user.id)
 
     if not withdrawals:
         text = "📜 <b>История выводов бонусов</b>\n\nЗаявок на вывод пока не было."
@@ -293,7 +325,7 @@ async def bonus_withdraw_history(callback: CallbackQuery) -> None:
 
     await callback.message.edit_text(  # type: ignore[union-attr]
         text,
-        reply_markup=user_referral_kb(can_withdraw=balance >= MIN_BONUS_WITHDRAWAL),
+        reply_markup=back_kb("referral"),
         parse_mode="HTML",
     )
     await callback.answer()
