@@ -158,6 +158,39 @@ class Operations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["text"] for r in rows], ["<test>"])
         msg.bot.send_message.assert_awaited_once()
 
+    async def test_site_one_timeout_then_ok_is_silent(self):
+        bot = AsyncMock()
+        check = AsyncMock(side_effect=[TimeoutError(), "OK"])
+        for _ in range(2):
+            await operations.report(bot, "Сайт", check)
+            bot.send_message.assert_not_awaited()
+
+    async def test_site_four_timeouts_then_two_successes(self):
+        bot = AsyncMock()
+        check = AsyncMock(side_effect=[TimeoutError() for _ in range(4)] + ["OK", "OK"])
+        for expected in [0, 0, 1, 1, 2, 2]:
+            await operations.report(bot, "Сайт", check)
+            self.assertEqual(bot.send_message.await_count, expected)
+        self.assertEqual([c.args[1] for c in bot.send_message.await_args_list], [
+            "Проблема · Сайт\nTimeoutError", "Восстановлено · Сайт\nOK",
+        ])
+
+    async def test_site_recovery_only_for_notified_admins(self):
+        bot = AsyncMock()
+        bot.send_message.side_effect = [None, RuntimeError(), None]
+        check = AsyncMock(side_effect=[TimeoutError(), TimeoutError(), TimeoutError(), "OK"])
+        with patch.object(settings, "admin_ids", [42, 43]):
+            for _ in range(4):
+                await operations.report(bot, "Сайт", check)
+        self.assertEqual([c.args[0] for c in bot.send_message.await_args_list], [42, 43, 42])
+
+    async def test_other_errors_and_checks_still_alert_immediately(self):
+        bot = AsyncMock()
+        for name, error in [("Сайт", ValueError()), ("API", TimeoutError())]:
+            await operations.report(bot, name, AsyncMock(side_effect=error))
+            bot.send_message.assert_awaited_once()
+            bot.reset_mock()
+
     async def test_monitor_transitions(self):
         bot = AsyncMock()
         await crud.create_subscription(123, "missing", "trial", "", 100, None)

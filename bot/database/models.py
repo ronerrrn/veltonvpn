@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -324,3 +325,12 @@ class Health(Base):
     ok = Column(Boolean, nullable=False)
     detail = Column(Text, nullable=False)
     checked_at = Column(DateTime, nullable=False)
+
+
+class SiteIncident(Base):
+    """Keep notification state separate from the latest raw health check."""
+    __tablename__ = "site_incidents"
+    name = Column(String(128), primary_key=True)
+    timeouts = Column(Integer, nullable=False)
+    timeout_alerted = Column(Boolean, nullable=False)
+    recipients = Column(JSON, nullable=False)

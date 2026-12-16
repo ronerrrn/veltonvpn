@@ -12,7 +12,7 @@ from sqlalchemy.engine import make_url
 
 from bot.config import settings
 from bot.database import crud
-from bot.database.models import Health, Payment, Subscription
+from bot.database.models import Health, Payment, SiteIncident, Subscription
 from bot.services.activation import activate_subscription
 from bot.services.marzban import marzban
 from bot.services.payment import cryptobot, invoice_matches_payment
@@ -130,23 +130,48 @@ async def audit_subscriptions():
 
 
 async def report(bot, name, check):
+    timeout = False
     try:
         detail = await check()
         ok = True
     except Exception as exc:
         ok = False
+        timeout = isinstance(exc, asyncio.TimeoutError)
         detail = str(exc) if isinstance(exc, CheckError) else type(exc).__name__
         logger.warning("Check {}: {}", name, detail)
     async with crud.async_session() as db, db.begin():
         prev = await db.get(Health, name)
         alert = (prev.ok != ok or (not ok and prev.detail != detail)) if prev else not ok
+        admins = settings.admin_ids
+        if name == "Сайт":
+            incident = await db.get(SiteIncident, name)
+            if ok and incident:
+                admins = [uid for uid in admins if uid in incident.recipients]
+                await db.delete(incident)
+            elif not ok:
+                if not incident:
+                    incident = SiteIncident(name=name, timeouts=0, timeout_alerted=False, recipients=[])
+                    db.add(incident)
+                incident.timeouts = incident.timeouts + 1 if timeout else 0
+                if timeout:
+                    alert = incident.timeouts == 3 and not incident.timeout_alerted
+                    if alert:
+                        incident.timeout_alerted = True
         await db.merge(Health(name=name, ok=ok, detail=detail, checked_at=datetime.utcnow()))
     if alert:
-        for admin in settings.admin_ids:
+        delivered = []
+        for admin in admins:
             try:
                 await bot.send_message(admin, f"{'Восстановлено' if ok else 'Проблема'} · {name}\n{detail}", parse_mode=None)
+                delivered.append(admin)
             except Exception:
                 logger.warning("Cannot notify administrator about {}", name)
+        if name == "Сайт" and not ok and delivered:
+            # Do not hold a SQLite transaction open during Telegram requests.
+            async with crud.async_session() as db, db.begin():
+                incident = await db.get(SiteIncident, name)
+                if incident:
+                    incident.recipients = sorted(set(incident.recipients).union(delivered))
 
 
 async def site_check(url):
