@@ -98,9 +98,11 @@ async def update_payment_status(
         values: dict = {"status": status, "updated_at": datetime.utcnow()}
         if telegram_charge_id:
             values["telegram_charge_id"] = telegram_charge_id
-        await session.execute(
-            update(Payment).where(Payment.id == payment_id).values(**values)
-        )
+        stmt = update(Payment).where(Payment.id == payment_id)
+        if status == "canceled":
+            # A stale provider response must not supersede a confirmed purchase.
+            stmt = stmt.where(Payment.status == "pending")
+        await session.execute(stmt.values(**values))
         await session.commit()
 
 

@@ -24,7 +24,7 @@
 
   <p style="color: var(--text-secondary); line-height: 1.65; margin-bottom: 28px;">
     {% if success %}
-      Подписка активируется автоматически. Вернись в Telegram — бот пришлёт ссылку на подключение.
+      Заказ обрабатывается автоматически. Вернись в Telegram и проверь профиль.
     {% else %}
       Оплата была отменена или не прошла. Деньги не списаны. Можно вернуться в Telegram и попробовать снова.
     {% endif %}
@@ -42,7 +42,7 @@
   </div>
 
   <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 34px; line-height: 1.6;">
-    Если оплата прошла, но подписка не появилась — напиши в поддержку
+    Если оплата прошла, но заказ не появился в профиле — напиши в поддержку
     <a href="{{ support_url }}" style="color: var(--text-secondary); text-decoration: underline;">{{ support_url }}</a>
     и укажи номер заказа.
   </p>

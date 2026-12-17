@@ -14,7 +14,9 @@ from aiogram.types import (
     PreCheckoutQuery,
 )
 
-from bot.config import DEVICE_LIMIT, PLANS, get_plan_name
+from bot.config import DEVICE_LIMIT, PLANS, TRAFFIC_PACKS, checkout_product, get_plan_name
+from bot.database.models import TrafficOrder
+from bot.database.payments import TrafficUnavailable, traffic_subscription
 from bot.database import crud
 from bot.handlers import referrals
 from bot.keyboards.inline import (
@@ -69,10 +71,35 @@ async def show_plans(callback: CallbackQuery) -> None:
     await callback.answer()
 
 
+@router.callback_query(F.data == "traffic")
+async def show_traffic(callback: CallbackQuery) -> None:
+    async with crud.async_session() as db:
+        sub = await traffic_subscription(db, callback.from_user.id)
+    if not sub:
+        await callback.answer("Нужна действующая подписка с лимитом трафика", show_alert=True)
+        return
+    rows = [[InlineKeyboardButton(
+        text=f"+{pack['traffic_gb']} ГБ · {pack['rub']} ₽", callback_data=f"plan:traffic:{key}",
+    )] for key, pack in TRAFFIC_PACKS.items()]
+    rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data="my_sub")])
+    await callback.message.edit_text(
+        "<b>Докупить трафик</b>\n\nПакет действует до конца текущей подписки.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML",
+    )
+    await callback.answer()
+
+
 @router.callback_query(F.data.startswith("plan:"))
 async def select_plan(callback: CallbackQuery) -> None:
     """User selected a plan → show payment methods."""
     _, action, plan_key = callback.data.split(":")  # type: ignore[union-attr]
+    if plan_key in TRAFFIC_PACKS:
+        await callback.message.edit_text(
+            f"<b>{get_plan_name(plan_key)}</b>\n\nСрок подписки не изменится.",
+            reply_markup=payment_method_kb(plan_key, "traffic"), parse_mode="HTML",
+        )
+        await callback.answer()
+        return
 
     if plan_key not in PLANS:
         await callback.answer("❌ Неизвестный тариф", show_alert=True)
@@ -175,24 +202,29 @@ async def pay_with_stars(callback: CallbackQuery) -> None:
     action = parts[2]
     plan_key = parts[3]
 
-    if plan_key not in PLANS:
+    if plan_key not in PLANS and plan_key not in TRAFFIC_PACKS:
         await callback.answer("❌ Неизвестный тариф", show_alert=True)
         return
 
-    plan = PLANS[plan_key]
+    plan = checkout_product(plan_key)
 
-    payment = await crud.create_payment(
-        telegram_id=callback.from_user.id,
-        plan_key=plan_key,
-        method="stars",
-        amount=plan["stars"],
-        currency="XTR",
-    )
+    try:
+        payment = await crud.create_payment(
+            telegram_id=callback.from_user.id,
+            plan_key=plan_key,
+            method="stars",
+            amount=plan["stars"],
+            currency="XTR",
+        )
+    except TrafficUnavailable as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
 
     await callback.message.answer_invoice(  # type: ignore[union-attr]
         title=f"💎VelTon — {plan['name']}",
         #title=f"VelTon VPN",
         description=(
+            "Дополнительный трафик без продления подписки." if plan_key in TRAFFIC_PACKS else
             f"Подписка VelTon на {plan['name']}.\n"
             f"500 GB/мес, VLESS + VMess + Shadowsocks.\n"
             f"До {DEVICE_LIMIT} устройств."
@@ -207,8 +239,23 @@ async def pay_with_stars(callback: CallbackQuery) -> None:
 
 @router.pre_checkout_query()
 async def process_pre_checkout(pre_checkout_query: PreCheckoutQuery) -> None:
-    """Approve Telegram Stars pre-checkout."""
-    await pre_checkout_query.answer(ok=True)
+    """Match the server invoice before Telegram charges the buyer."""
+    query = pre_checkout_query
+    parts = query.invoice_payload.split(":")
+    payment = None
+    if len(parts) == 3 and parts[0].isascii() and parts[0].isdigit() and len(parts[0]) <= 18:
+        payment = await crud.get_payment_by_id(int(parts[0]))
+    ok = bool(payment and payment.status == "pending" and payment.method == "stars"
+              and payment.telegram_id == query.from_user.id and payment.plan_key == parts[2]
+              and payment.currency == query.currency == "XTR" and payment.amount == query.total_amount)
+    if ok and payment.plan_key.startswith("traffic"):
+        async with crud.async_session() as db:
+            order = await db.get(TrafficOrder, payment.id)
+            ok = bool(order and await traffic_subscription(db, payment.telegram_id, order.subscription_id))
+    if ok:
+        await query.answer(ok=True)
+    else:
+        await query.answer(ok=False, error_message="Счёт недействителен. Открой профиль и создай новый.")
 
 
 @router.message(F.successful_payment)
@@ -241,10 +288,10 @@ async def process_stars_payment(message: Message) -> None:
     if payment.status == "paid":
         logger.bind(payment_id=payment_id).info("already_paid")
         return
-    if payment.plan_key != plan_key or plan_key not in PLANS:
+    if payment.plan_key != plan_key or (plan_key not in PLANS and not plan_key.startswith("traffic")):
         logger.bind(payment_id=payment_id).warning("plan_mismatch")
         return
-    if payment_info.currency != "XTR" or payment_info.total_amount < int(payment.amount):
+    if payment_info.currency != "XTR" or payment_info.total_amount != payment.amount:
         logger.bind(payment_id=payment_id).warning("amount_mismatch")
         return
 
@@ -280,7 +327,7 @@ async def pay_with_crypto(callback: CallbackQuery) -> None:
     action = parts[2]
     plan_key = parts[3]
 
-    if plan_key not in PLANS:
+    if plan_key not in PLANS and plan_key not in TRAFFIC_PACKS:
         await callback.answer("❌ Неизвестный тариф", show_alert=True)
         return
 
@@ -290,10 +337,10 @@ async def pay_with_crypto(callback: CallbackQuery) -> None:
             plan_key=plan_key,
         )
 
-        plan = PLANS[plan_key]
+        plan = checkout_product(plan_key)
         text = (
             f"💰 <b>Оплата через CryptoBot</b>\n\n"
-            f"Тариф: {plan['emoji']} {plan['name']}\n"
+            f"{plan['name']}\n"
             f"Сумма: <b>${plan['usd']} USDT</b>\n\n"
             f"Нажми на кнопку ниже для оплаты.\n"
             f"После оплаты нажми «✅ Проверить оплату»."
@@ -322,6 +369,9 @@ async def pay_with_crypto(callback: CallbackQuery) -> None:
         await callback.message.edit_text(  # type: ignore[union-attr]
             text, reply_markup=kb, parse_mode="HTML"
         )
+    except TrafficUnavailable as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
     except Exception as e:
         logger.error("invoice_failed")
         await callback.answer("❌ Ошибка создания инвойса. Попробуй позже.", show_alert=True)
@@ -356,7 +406,7 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
     if payment.status == "paid":
         await callback.answer("✅ Оплата уже подтверждена", show_alert=True)
         return
-    if payment.plan_key != plan_key or plan_key not in PLANS:
+    if payment.plan_key != plan_key or (plan_key not in PLANS and not plan_key.startswith("traffic")):
         await callback.answer("❌ Платёж не соответствует тарифу", show_alert=True)
         return
     if not payment.external_id or str(payment.external_id) != str(invoice_id):
@@ -414,7 +464,7 @@ async def _start_rub_payment(
     use_bonus: bool = False,
 ) -> None:
     """Create an SBP payment link via Platega (optionally discounted by bonuses)."""
-    if plan_key not in PLANS:
+    if plan_key not in PLANS and plan_key not in TRAFFIC_PACKS:
         await callback.answer("❌ Неизвестный тариф", show_alert=True)
         return
 
@@ -426,7 +476,7 @@ async def _start_rub_payment(
         )
         return
 
-    plan = PLANS[plan_key]
+    plan = checkout_product(plan_key)
     try:
         result = await platega.create_payment(
             telegram_id=callback.from_user.id,
@@ -434,6 +484,9 @@ async def _start_rub_payment(
             tg_username=callback.from_user.username,
             use_bonus=use_bonus,
         )
+    except TrafficUnavailable as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
     except Exception as exc:
         logger.error("create_failed")
         await callback.answer(
@@ -449,13 +502,12 @@ async def _start_rub_payment(
     )
     text = (
         "💳 <b>Оплата через СБП</b>\n\n"
-        f"Тариф: {plan['emoji']} {plan['name']}\n"
+        f"{plan['name']}\n"
         f"{discount_line}"
         f"Сумма к оплате: <b>{result['amount']} ₽</b>\n\n"
         "Нажми «Перейти к оплате» — откроется страница с QR-кодом "
         "или ссылкой для банковского приложения.\n\n"
-        "После оплаты подписка активируется автоматически, "
-        "бот пришлёт ссылку на подключение."
+        "После оплаты бот пришлёт подтверждение."
     )
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[
@@ -525,7 +577,7 @@ async def check_rub_payment(callback: CallbackQuery) -> None:
         return
 
     if payment.status == "paid":
-        await callback.answer("✅ Подписка уже активирована", show_alert=True)
+        await callback.answer("✅ Заказ уже выполнен", show_alert=True)
         return
 
     transaction_id = payment.external_id
@@ -549,7 +601,7 @@ async def check_rub_payment(callback: CallbackQuery) -> None:
             await platega.apply_status(payment.id, status, transaction_id)
             await callback.message.edit_text(  # type: ignore[union-attr]
                 "✅ <b>Оплата получена!</b>\n\n"
-                "Подписка активирована, бот отправил ссылку на подключение.",
+                "Проверь изменения в профиле.",
                 reply_markup=main_menu_kb(),
                 parse_mode="HTML",
             )
@@ -696,7 +748,7 @@ async def show_extend_plans(callback: CallbackQuery) -> None:
 @router.callback_query(F.data == "my_sub")
 async def show_subscription(callback: CallbackQuery) -> None:
     """Show current subscription info."""
-    sub = await crud.get_active_subscription(callback.from_user.id)
+    sub = await crud.get_active_subscription(callback.from_user.id, include_limited=True)
 
     if not sub:
         text = (
@@ -744,7 +796,9 @@ async def show_subscription(callback: CallbackQuery) -> None:
 
     await callback.message.edit_text(  # type: ignore[union-attr]
         text,
-        reply_markup=subscription_kb(sub_url or ""),
+        reply_markup=subscription_kb(
+            sub_url or "", can_top_up=live_status in {"active", "limited"} and bool(sub.traffic_limit_bytes)
+        ),
         parse_mode="HTML",
     )
     await callback.answer()

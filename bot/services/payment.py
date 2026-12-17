@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 import aiohttp
 from loguru import logger
 
-from bot.config import PLANS, settings
+from bot.config import checkout_product, settings
 from bot.database import crud
 from bot.utils.bot_info import get_bot_username
 
@@ -58,7 +58,7 @@ class CryptoBotService:
 
         Returns dict with invoice_id, bot_invoice_url, etc.
         """
-        plan = PLANS[plan_key]
+        plan = checkout_product(plan_key)
         amount = str(plan["usd"])
 
         # Create payment record
@@ -87,22 +87,9 @@ class CryptoBotService:
 
         # Update payment with external ID
         if "invoice_id" in result:
-            await crud.update_payment_status(
-                payment.id,
-                status="pending",
-            )
-            # Store the invoice_id as external_id
-            from bot.database import async_session
-            from bot.database.models import Payment
-            from sqlalchemy import update
-
-            async with async_session() as session:
-                await session.execute(
-                    update(Payment)
-                    .where(Payment.id == payment.id)
-                    .values(external_id=str(result["invoice_id"]))
-                )
-                await session.commit()
+            await crud.update_payment_external_id(payment.id, str(result["invoice_id"]))
+        else:
+            raise RuntimeError("Missing CryptoBot invoice ID")
 
         logger.info("invoice_created")
         return {
@@ -151,6 +138,10 @@ def invoice_matches_payment(payment: Any, invoice: Dict[str, Any]) -> bool:
 
     asset = invoice.get("asset") or invoice.get("paid_asset")
     expected_currency = str(getattr(payment, "currency", "") or "USDT").upper()
+    if payment.plan_key.startswith("traffic") and (
+        not payment.external_id or inv_id is None or payload != expected_payload or not asset
+    ):
+        return False
     if asset and str(asset).upper() != expected_currency:
         return False
 

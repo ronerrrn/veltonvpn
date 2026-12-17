@@ -73,7 +73,7 @@ HELP_TEXT = """
 /feedback — Оставить отзыв
 /help — Помощь и список команд
 /buy — Оформить подписку
-/sub — Моя подписка
+/sub — Моя подписка и покупка трафика
 /profile — Мой профиль
 /promo — Активировать промокод
 /howto — Инструкции по подключению
@@ -244,7 +244,7 @@ async def cmd_sub(message: Message) -> None:
     from bot.services.marzban import marzban
     from bot.utils.helpers import format_bytes, format_remaining_time, resolve_subscription_url
 
-    sub = await crud.get_active_subscription(message.from_user.id)
+    sub = await crud.get_active_subscription(message.from_user.id, include_limited=True)
     if not sub:
         await message.answer(
             "📊 <b>У тебя нет активной подписки</b>\n\nОткрой «Мой профиль» и выбери тариф.",
@@ -283,7 +283,8 @@ async def cmd_sub(message: Message) -> None:
         f"🔗 Ссылка подписки:\n"
         f"<code>{sub_url}</code>"
     )
-    await message.answer(text, reply_markup=subscription_kb(sub_url or ""), parse_mode="HTML")
+    can_top_up = live_status in {"active", "limited"} and bool(sub.traffic_limit_bytes)
+    await message.answer(text, reply_markup=subscription_kb(sub_url or "", can_top_up=can_top_up), parse_mode="HTML")
 
 
 @router.message(Command("profile"))

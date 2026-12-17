@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 from pydantic import BaseModel
 
-from bot.config import DEVICE_LIMIT, PLANS, settings
+from bot.config import DEVICE_LIMIT, PLANS, TRAFFIC_PACKS, checkout_product, settings
+from bot.database.payments import TrafficUnavailable
 from bot.database import crud
 from bot.services.activation import activate_subscription
 from bot.services.payment import cryptobot, invoice_matches_payment
@@ -54,13 +55,25 @@ async def create_miniapp_payment(
     tg_user: Dict[str, Any] = Depends(verify_telegram_init_data),
 ):
     """Создать платёж из Telegram Mini App."""
-    if req.plan_key not in PLANS:
+    try:
+        return await _checkout(req, tg_user)
+    except TrafficUnavailable as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
+
+
+async def _checkout(req, tg_user):
+    traffic = req.plan_key in TRAFFIC_PACKS
+    if not traffic and req.plan_key not in PLANS:
         raise HTTPException(status_code=400, detail="Неизвестный тариф")
 
     tg_id = int(tg_user["id"])
-    plan = PLANS[req.plan_key]
-    existing_sub = await crud.get_active_subscription(tg_id)
-    action = "extend" if existing_sub else "buy"
+    plan = checkout_product(req.plan_key)
+    if traffic:
+        if req.use_bonus or req.method == "bonus":
+            raise HTTPException(400, detail="Бонусами можно оплатить только подписку")
+        action = "traffic"
+    else:
+        action = "extend" if await crud.get_active_subscription(tg_id) else "buy"
 
     # 0. Полная оплата бонусами (100%)
     if req.method == "bonus":
@@ -113,7 +126,10 @@ async def create_miniapp_payment(
         api_url = f"https://api.telegram.org/bot{settings.bot_token}/createInvoiceLink"
         payload = {
             "title": f"VelTon — {plan['name']}",
-            "description": f"Подписка VelTon на {plan['name']}. 500 GB/мес, до {DEVICE_LIMIT} устройств.",
+            "description": (
+                "Дополнительный трафик без продления подписки." if traffic else
+                f"Подписка VelTon на {plan['name']}. 500 GB/мес, до {DEVICE_LIMIT} устройств."
+            ),
             "payload": f"{payment.id}:{action}:{req.plan_key}",
             "provider_token": "",
             "currency": "XTR",
@@ -164,6 +180,8 @@ async def create_miniapp_payment(
                 tg_username=tg_user.get("username"),
                 use_bonus=req.use_bonus,
             )
+        except TrafficUnavailable:
+            raise
         except Exception as exc:
             logger.error("create_failed")
             raise HTTPException(
@@ -205,7 +223,7 @@ async def check_miniapp_crypto_payment(
         raise HTTPException(status_code=400, detail="Неверный способ оплаты")
 
     if payment.status == "paid":
-        return {"paid": True, "message": "Подписка уже активирована"}
+        return {"paid": True, "message": "Заказ уже выполнен"}
 
     if not payment.external_id:
         raise HTTPException(status_code=400, detail="У платежа нет ID счёта")
@@ -239,7 +257,7 @@ async def check_miniapp_crypto_payment(
     if not claimed:
         latest = await crud.get_payment_by_id(payment.id)
         if latest and latest.status == "paid":
-            return {"paid": True, "message": "Подписка уже активирована"}
+            return {"paid": True, "message": "Заказ уже выполнен"}
         return {
             "paid": False,
             "message": "Платёж уже обрабатывается. Подожди несколько секунд.",
@@ -256,11 +274,11 @@ async def check_miniapp_crypto_payment(
         logger.bind(payment_id=payment.id).exception("activation_failed")
         raise HTTPException(
             status_code=500,
-            detail="Ошибка активации подписки. Обратись в поддержку.",
+            detail="Платёж получен. Обработка продолжится автоматически.",
         ) from exc
 
     await crud.update_payment_status(payment.id, status="paid")
-    return {"paid": True, "message": "Оплата подтверждена! Подписка активна."}
+    return {"paid": True, "message": "Заказ выполнен."}
 
 
 @router.post("/check-platega")
@@ -279,7 +297,7 @@ async def check_miniapp_platega_payment(
         raise HTTPException(status_code=400, detail="Неверный способ оплаты")
 
     if payment.status == "paid":
-        return {"paid": True, "message": "Подписка уже активирована"}
+        return {"paid": True, "message": "Заказ уже выполнен"}
 
     transaction_id = payment.external_id
     if not transaction_id:
@@ -303,7 +321,9 @@ async def check_miniapp_platega_payment(
                 detail="Данные платежа не совпадают. Обратись в поддержку.",
             )
         await platega.apply_status(payment.id, status, transaction_id)
-        return {"paid": True, "message": "Оплата подтверждена! Подписка активна."}
+        if (await crud.get_payment_by_id(payment.id)).status != "paid":
+            return {"paid": False, "message": "Заказ обрабатывается."}
+        return {"paid": True, "message": "Заказ выполнен."}
 
     if status in ("CANCELED", "EXPIRED", "FAILED"):
         await crud.update_payment_status(payment.id, status="canceled")

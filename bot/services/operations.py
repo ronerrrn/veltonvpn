@@ -75,7 +75,7 @@ async def reconcile_crypto(bot):
             await activate_subscription(p.telegram_id, p.plan_key, payment_id=p.id)
             await crud.update_payment_status(p.id, "paid")
             try:
-                await bot.send_message(p.telegram_id, "Оплата CryptoBot получена. Подписка активна. Открыть профиль — /start")
+                await bot.send_message(p.telegram_id, "Оплата CryptoBot получена. Заказ выполнен. Открыть профиль — /start")
             except Exception:
                 logger.warning("Payment {} notification failed", p.id)
         except Exception:

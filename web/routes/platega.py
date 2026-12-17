@@ -87,6 +87,13 @@ async def platega_callback(
         logger.bind(payment_id=payment_id).warning("unknown_payment")
         return {"ok": True}
 
+    if payment.plan_key.startswith("traffic"):
+        expected = f"{payment.id}:{payment.telegram_id}:{payment.plan_key}"
+        if (not payment.method.startswith("platega_")
+                or (payment.external_id and payment.external_id != transaction_id)
+                or ((payload or not payment.external_id) and payload != expected)):
+            raise HTTPException(409, "Transaction mismatch")
+
     if not payment.external_id:
         await crud.update_payment_external_id(payment.id, transaction_id)
 
@@ -102,6 +109,8 @@ async def platega_callback(
             currency = str(details.get("currency") or "").upper()
         amount_matches = amount is not None and amount_covers_payment(amount, payment.amount)
 
+        if payment.plan_key.startswith("traffic") and not currency:
+            raise HTTPException(409, "Missing currency")
         if not amount_matches or (currency and currency != payment.currency.upper()):
             logger.bind(payment_id=payment.id).error("amount_mismatch")
             await notify_admins(
@@ -111,7 +120,7 @@ async def platega_callback(
                 f"Ожидалось: {payment.amount:.0f} {payment.currency}\n"
                 f"Пришло: {amount} {currency or '—'}\n"
                 f"Транзакция: <code>{transaction_id}</code>\n\n"
-                "Подписка <b>не активирована</b>. Проверь платёж вручную."
+                "Заказ <b>не выполнен</b>. Проверь платёж вручную."
             )
             return {"ok": True}
 
