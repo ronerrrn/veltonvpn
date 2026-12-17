@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     web_admin_username: str = "admin"
     web_admin_password: str = ""
     web_secret_key: str = ""
+    web_admin_state_dir: str = ".velton-admin"
     site_domain: str = "https://veltonvpn.win"  # Later when domain is purchased, e.g. "https://veltonvpn.com"
     use_site_subscription: bool = True  # False until domain is connected
 
