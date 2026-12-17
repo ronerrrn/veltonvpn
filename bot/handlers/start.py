@@ -77,6 +77,7 @@ HELP_TEXT = """
 /profile — Мой профиль
 /promo — Активировать промокод
 /howto — Инструкции по подключению
+/yo - Йоу
 /paysupport — Поддержка по оплате
 
 👨‍💻 <b>Поддержка:</b>
@@ -326,7 +327,11 @@ async def cmd_howto(message: Message) -> None:
         "📱 <b>Как подключить VelTon?</b>\n\nВыбери свою платформу 👇",
         reply_markup=howto_kb(), parse_mode="HTML",
     )
-
+@router.message(Command("yo"))
+async def cmd_yo(message: Message) -> None:
+    await message.answer(
+        "йоу 🤙"
+    )
 
 @router.callback_query(F.data == "back_main")
 async def back_to_main(callback: CallbackQuery) -> None:
