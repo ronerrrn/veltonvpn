@@ -25,13 +25,15 @@ if __name__ == "__main__":
     print(" 🌐 VelTon VPN Website & Admin Panel")
     print(f" URL: http://{host}:{port}")
     print(f" Admin Panel: http://{host}:{port}/admin-panel")
-    print(f" Admin Login: {settings.web_admin_username}")
     print("=" * 60)
 
     uvicorn.run(
         "web.app:app",
         host=host,
         port=port,
+        access_log=False,
+        proxy_headers=True,
+        forwarded_allow_ips="127.0.0.1,::1",
         # Auto-reload is a dev-only feature; enable explicitly with WEB_RELOAD=1
         reload=os.getenv("WEB_RELOAD", "0") == "1",
     )

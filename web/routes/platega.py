@@ -56,10 +56,7 @@ async def platega_callback(
         raise HTTPException(status_code=503, detail="Platega is not configured")
 
     if not _verify_headers(x_merchant_id, x_secret):
-        logger.warning(
-            "Platega callback with invalid credentials "
-            f"(merchant={x_merchant_id[:8]}...)"
-        )
+        logger.warning("invalid_credentials")
         raise HTTPException(status_code=403, detail="Invalid credentials")
 
     try:
@@ -75,22 +72,19 @@ async def platega_callback(
     payload = str(data.get("payload") or "")
 
     if not transaction_id or not status:
-        logger.warning(f"Platega callback without id/status: {data}")
+        logger.warning("invalid_payload")
         return {"ok": True}
 
     payment = await crud.get_payment_by_external_id(transaction_id)
     payment_id = payment.id if payment else parse_payment_id(payload)
 
     if not payment_id:
-        logger.warning(
-            f"Platega callback for unknown transaction {transaction_id} "
-            f"(payload={payload!r})"
-        )
+        logger.warning("unknown_transaction")
         return {"ok": True}
 
     payment = await crud.get_payment_by_id(payment_id)
     if not payment:
-        logger.warning(f"Platega callback for missing payment #{payment_id}")
+        logger.bind(payment_id=payment_id).warning("unknown_payment")
         return {"ok": True}
 
     if not payment.external_id:
@@ -109,10 +103,7 @@ async def platega_callback(
         amount_matches = amount is not None and amount_covers_payment(amount, payment.amount)
 
         if not amount_matches or (currency and currency != payment.currency.upper()):
-            logger.error(
-                f"Platega amount/currency mismatch for payment #{payment.id}: "
-                f"callback {amount} {currency}, expected {payment.amount} {payment.currency}"
-            )
+            logger.bind(payment_id=payment.id).error("amount_mismatch")
             await notify_admins(
                 "⚠️ <b>Platega: недоплата по платежу</b>\n\n"
                 f"Платёж: <code>#{payment.id}</code>\n"
@@ -127,11 +118,11 @@ async def platega_callback(
     try:
         await platega.apply_status(payment.id, status, transaction_id)
     except PlategaError as exc:
-        logger.error(f"Platega callback processing failed for payment #{payment.id}: {exc}")
+        logger.bind(payment_id=payment.id).error("activation_failed")
         # Let Platega retry: the payment is paid, activation must not be lost.
         raise HTTPException(status_code=500, detail="Activation failed")
     except Exception as exc:
-        logger.exception(f"Platega callback error for payment #{payment.id}: {exc}")
+        logger.bind(payment_id=payment.id).exception("callback_failed")
         raise HTTPException(status_code=500, detail="Processing failed")
 
     return {"ok": True}

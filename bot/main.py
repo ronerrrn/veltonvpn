@@ -25,13 +25,13 @@ logger.remove()
 logger.add(
     sys.stdout,
     format="<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | {message}",
-    level="INFO",
+    level="INFO", diagnose=False, backtrace=False,
 )
 logger.add(
     "logs/velton_{time:YYYY-MM-DD}.log",
     rotation="1 day",
     retention="30 days",
-    level="DEBUG",
+    level="DEBUG", diagnose=False, backtrace=False,
 )
 
 

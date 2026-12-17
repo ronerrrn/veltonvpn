@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime, timedelta
+import secrets
 import hashlib
 import hmac
 import json
@@ -28,7 +29,7 @@ from bot.utils.status_messages import (
     consume_startup_message,
     pick_shutdown_message,
 )
-from web import auth as web_auth
+from web import auth as web_auth, admin_security
 from web.app import app
 
 
@@ -97,11 +98,9 @@ class SecurityFixesTests(unittest.IsolatedAsyncioTestCase):
         settings.bot_token = "123456:TEST_BOT_TOKEN_FOR_UNIT_TESTS"
         settings.web_admin_username = "admin"
         settings.web_admin_password = "StrongTestPassword123!"
-        settings.web_secret_key = "test-secret-key-for-hmac-signing"
-        web_auth._login_failures.clear()
+        settings.web_secret_key = secrets.token_hex(32)
 
     async def asyncTearDown(self):
-        web_auth._login_failures.clear()
         settings.bot_token = self._orig_bot_token
         settings.web_admin_username = self._orig_admin_user
         settings.web_admin_password = self._orig_admin_pass
@@ -327,9 +326,13 @@ class SecurityFixesTests(unittest.IsolatedAsyncioTestCase):
                     app.dependency_overrides.clear()
 
     async def test_admin_login_rate_limit_secure_cookie_and_no_store(self):
-        with TestClient(app) as client:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "web_admin_state_dir", tmp), \
+                TestClient(app, base_url="https://testserver") as client:
+            salt = secrets.token_bytes(32)
+            code = admin_security.totp(admin_security._seed(salt), int(time.time()) // 30)
+            recovery = admin_security.enroll(salt, code)
             headers = {"X-Real-IP": "198.51.100.77"}
-            for _ in range(web_auth.LOGIN_MAX_ATTEMPTS):
+            for _ in range(admin_security.IP_LIMIT):
                 resp = client.post(
                     "/admin-panel/login",
                     data={"username": "admin", "password": "wrong"},
@@ -340,7 +343,7 @@ class SecurityFixesTests(unittest.IsolatedAsyncioTestCase):
 
             blocked = client.post(
                 "/admin-panel/login",
-                data={"username": "admin", "password": "StrongTestPassword123!"},
+                data={"username": "admin", "password": settings.web_admin_password, "code": recovery[0]},
                 headers=headers,
             )
             self.assertEqual(blocked.status_code, 429)
@@ -348,7 +351,7 @@ class SecurityFixesTests(unittest.IsolatedAsyncioTestCase):
             # Different IP over HTTPS gets Secure cookie
             ok = client.post(
                 "/admin-panel/login",
-                data={"username": "admin", "password": "StrongTestPassword123!"},
+                data={"username": "admin", "password": settings.web_admin_password, "code": recovery[0]},
                 headers={"X-Real-IP": "198.51.100.88", "X-Forwarded-Proto": "https"},
                 follow_redirects=False,
             )
@@ -356,6 +359,46 @@ class SecurityFixesTests(unittest.IsolatedAsyncioTestCase):
             set_cookie = ok.headers.get("set-cookie", "")
             self.assertIn("HttpOnly", set_cookie)
             self.assertIn("Secure", set_cookie)
+            self.assertIn("SameSite=strict", set_cookie)
+            self.assertEqual(client.get("/api/admin/server-requests").status_code, 200)
+
+    async def test_admin_requires_two_factors_and_live_server_session(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(settings, "web_admin_state_dir", tmp):
+            form = {"username": "admin", "password": settings.web_admin_password}
+            with TestClient(app) as plain:
+                self.assertEqual(plain.post("/admin/login", data=form,
+                                            headers={"X-Forwarded-Proto": "https"}).status_code, 403)
+            with TestClient(app, base_url="https://testserver", follow_redirects=False) as client:
+                self.assertEqual(client.post("/admin/login", data=form).status_code, 503)
+                salt = secrets.token_bytes(32)
+                step = int(time.time()) // 30
+                seed = admin_security._seed(salt)
+                recovery = admin_security.enroll(salt, admin_security.totp(seed, step))
+                self.assertIn('name="code"', client.get("/admin/login").text)
+                for data in (form, dict(form, code="invalid"), dict(form, password="wrong", code=recovery[0])):
+                    response = client.post("/admin-panel/login", data=data)
+                    self.assertEqual(response.status_code, 401)
+                    self.assertNotIn("set-cookie", response.headers)
+                api = "/api/admin/server-requests"
+                self.assertEqual(client.get(api).status_code, 401)
+                self.assertEqual(client.get("/api/subscription/lookup?q=demo").status_code, 401)
+                self.assertEqual(client.delete("/api/admin/subscription/1").status_code, 401)
+                self.assertEqual(client.post("/api/admin/reset-traffic/1").status_code, 401)
+                self.assertEqual(client.get("/admin-panel").status_code, 302)
+                self.assertEqual(client.get(api, headers={"Authorization": "Bearer old.signature"}).status_code, 401)
+                data = dict(form, code=admin_security.totp(seed, step + 1))
+                self.assertEqual(client.post("/admin/login", data=data).status_code, 302)
+                self.assertEqual(client.get(api).status_code, 200)
+                token = client.cookies[web_auth.COOKIE_NAME]
+                client.cookies.clear()
+                self.assertEqual(client.post("/admin-panel/login", data=data).status_code, 401)
+                headers = {"Authorization": "Bearer " + token}
+                self.assertEqual(client.get(api, headers=headers).status_code, 200)
+                self.assertEqual(client.post("/admin/logout", headers=headers).status_code, 303)
+                self.assertEqual(client.get(api, headers=headers).status_code, 401)
+                self.assertEqual(client.post("/admin/login", data=dict(form, code=recovery[0])).status_code, 302)
+                admin_security.revoke()
+                self.assertEqual(client.get(api).status_code, 401)
 
     async def test_atomic_promo_claim_prevents_double_use(self):
         with tempfile.TemporaryDirectory() as tmpdir:

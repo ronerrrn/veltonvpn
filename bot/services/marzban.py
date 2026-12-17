@@ -14,6 +14,7 @@ import aiohttp
 from loguru import logger
 
 from bot.config import settings
+from bot.services.transport import checked_url, marzban_tls
 from bot.utils.helpers import decode_marzban_token, is_public_site_url
 
 
@@ -21,7 +22,8 @@ class MarzbanAPI:
     """Async client for Marzban panel API."""
 
     def __init__(self) -> None:
-        self.base_url = settings.marzban_base_url.rstrip("/")
+        self.base_url = checked_url(settings.marzban_base_url.rstrip("/"))
+        self.tls = marzban_tls(settings.marzban_ca_file)
         self.username = settings.marzban_username
         self.password = settings.marzban_password
         self._token: Optional[str] = None
@@ -47,6 +49,7 @@ class MarzbanAPI:
         """Yield a pooled ClientSession when enabled, otherwise a short-lived one."""
         if not self._pooled:
             async with aiohttp.ClientSession(
+                connector=aiohttp.TCPConnector(ssl=self.tls),
                 timeout=aiohttp.ClientTimeout(total=timeout_seconds)
             ) as session:
                 yield session
@@ -63,7 +66,7 @@ class MarzbanAPI:
                     await self._session.close()
                 except Exception:
                     pass
-            connector = aiohttp.TCPConnector(limit=32, ttl_dns_cache=300, ssl=False)
+            connector = aiohttp.TCPConnector(limit=32, ttl_dns_cache=300, ssl=self.tls)
             self._session = aiohttp.ClientSession(
                 connector=connector,
                 timeout=aiohttp.ClientTimeout(total=timeout_seconds),
@@ -86,8 +89,10 @@ class MarzbanAPI:
                     "username": self.username,
                     "password": self.password,
                 },
-                ssl=False,
+                allow_redirects=False,
             ) as resp:
+                if 300 <= resp.status < 400:
+                    raise RuntimeError("Marzban authentication redirect refused")
                 resp.raise_for_status()
                 data = await resp.json()
                 self._token = data["access_token"]
@@ -122,7 +127,7 @@ class MarzbanAPI:
                 headers=headers,
                 json=json_data,
                 params=params,
-                ssl=False,
+                allow_redirects=False,
             ) as resp:
                 if resp.status == 401 and _retry_auth:
                     self._token = None
@@ -134,10 +139,11 @@ class MarzbanAPI:
                         params=params,
                         _retry_auth=False,
                     )
-                if resp.status >= 400:
-                    text = await resp.text()
-                    logger.error(f"Marzban API error {resp.status}: {text}")
-                    raise Exception(f"Marzban API error {resp.status}: {text}")
+                if resp.status >= 300:
+                    logger.bind(http_status=resp.status).error("Marzban API error")
+                    # Retain the compatibility retry without propagating the body.
+                    inbound = " Inbound" if "Inbound" in await resp.text() else ""
+                    raise RuntimeError(f"Marzban API error {resp.status}{inbound}")
                 if resp.content_type == "application/json":
                     return await resp.json()
                 return await resp.text()
@@ -165,7 +171,7 @@ class MarzbanAPI:
                     logger.info(f"Discovered Marzban inbounds: {inbounds}")
                     return proxies, inbounds
         except Exception as e:
-            logger.warning(f"Could not auto-fetch inbounds from Marzban: {e}")
+            logger.warning("Could not auto-fetch Marzban inbounds")
 
         # Fallback to exact inbounds from Marzban panel
         return (
@@ -219,7 +225,7 @@ class MarzbanAPI:
         except Exception as e:
             err_str = str(e)
             if "Inbound" in err_str or "422" in err_str:
-                logger.warning(f"Retrying user creation with empty inbounds due to: {err_str}")
+                logger.warning("Retrying with empty inbounds")
                 # Some Marzban versions allow empty inbounds or auto assignment
                 payload["inbounds"] = {}
                 result = await self._request("POST", "/user", json_data=payload)
@@ -344,7 +350,7 @@ class MarzbanAPI:
                 async with session.get(
                     url,
                     headers={"Accept": "application/json"},
-                    ssl=False,
+                    allow_redirects=False,
                 ) as resp:
                     if resp.status != 200:
                         return None
@@ -372,7 +378,7 @@ class MarzbanAPI:
                     {"Accept": "text/html"},
                     {"User-Agent": "v2rayNG/1.8.0"},
                 ):
-                    async with session.get(url, headers=headers, ssl=False) as resp:
+                    async with session.get(url, headers=headers, allow_redirects=False) as resp:
                         if resp.status == 200:
                             return True
                         if resp.status in (400, 401, 404, 422):
@@ -461,7 +467,7 @@ class MarzbanAPI:
             await self._get_token()
             return True
         except Exception as e:
-            logger.error(f"Marzban health check failed: {e}")
+            logger.error("Marzban health check failed")
             return False
 
 
