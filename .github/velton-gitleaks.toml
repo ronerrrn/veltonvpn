@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "velton-subscription"
+description = "Subscription path or VPN credential"
+regex = '(?i)(?:/sub/|(?:vless|vmess|trojan|ss)://)[a-z0-9_+=%-]{30,}'
+
+[[rules]]
+id = "velton-telegram"
+description = "Telegram bot credential or signed web data"
+regex = '(?:[0-9]{7,12}:[A-Za-z0-9_-]{35}|(?:^|[?&])hash=[a-f0-9]{64})'
