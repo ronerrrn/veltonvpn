@@ -843,18 +843,19 @@ async def create_subscription(
         return sub
 
 
-def active_subscription_filter():
-    return (Subscription.status == "active") & or_(
+def active_subscription_filter(include_limited=False):
+    statuses = ("active", "limited") if include_limited else ("active",)
+    return Subscription.status.in_(statuses) & or_(
         Subscription.expires_at.is_(None), Subscription.expires_at > datetime.utcnow()
     )
 
 
-async def get_active_subscription(telegram_id: int) -> Optional[Subscription]:
+async def get_active_subscription(telegram_id: int, *, include_limited: bool = False) -> Optional[Subscription]:
     async with async_session() as session:
         result = await session.execute(
             select(Subscription).where(
                 Subscription.telegram_id == telegram_id,
-                active_subscription_filter(),
+                active_subscription_filter(include_limited),
             ).order_by(Subscription.id.desc()).limit(1)
         )
         return result.scalar_one_or_none()
@@ -1361,6 +1362,14 @@ async def get_all_server_requests(limit: int = 100) -> List[ServerRequest]:
 
 
 
-async def sync_subscription(sub_id: int, changes: dict) -> None:
+async def sync_subscription(sub_id: int, changes: dict, *, observed=None) -> bool:
     async with async_session() as db, db.begin():
-        await db.execute(update(Subscription).where(Subscription.id == sub_id).values(**changes))
+        stmt = update(Subscription).where(Subscription.id == sub_id)
+        if observed is not None:
+            # Do not let a stale panel snapshot roll back a concurrent purchase.
+            stmt = stmt.where(
+                Subscription.traffic_limit_bytes == observed.traffic_limit_bytes,
+                Subscription.status == observed.status,
+                Subscription.expires_at == observed.expires_at,
+            )
+        return (await db.execute(stmt.values(**changes))).rowcount == 1

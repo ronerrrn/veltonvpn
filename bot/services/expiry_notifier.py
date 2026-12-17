@@ -79,6 +79,7 @@ def _pick_notification(sub: Subscription, now: datetime) -> Optional[tuple[str, 
 
 async def sync_subscriptions_from_marzban() -> None:
     """Sync local active subscriptions with Marzban so manual panel edits take effect."""
+    active_subs = await crud.get_all_active_subscriptions()
     try:
         users = await marzban.get_users()
     except Exception as exc:
@@ -96,7 +97,6 @@ async def sync_subscriptions_from_marzban() -> None:
     if not by_username:
         return
 
-    active_subs = await crud.get_all_active_subscriptions()
     from bot.services.traffic import record_usage
     try:
         await record_usage(active_subs, by_username)

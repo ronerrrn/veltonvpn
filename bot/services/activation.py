@@ -7,7 +7,7 @@ from typing import Optional
 
 from bot.config import PLANS, get_total_traffic_bytes
 from bot.database import crud
-from bot.services.fulfillment import fulfill
+from bot.services.fulfillment import fulfill, fulfill_traffic
 from bot.services.marzban import marzban
 from bot.services.referral import reward_referral_for_payment
 from bot.utils.helpers import format_bytes, generate_vpn_username
@@ -39,6 +39,19 @@ async def activate_subscription(
     This is the single activation path used by all payment providers so a
     successful payment always behaves the same regardless of where it was made.
     """
+    if plan_key.startswith("traffic"):
+        if payment_id is None:
+            raise ValueError("A confirmed traffic payment is required")
+        job, order = await fulfill_traffic(payment_id, telegram_id, plan_key)
+        await reward_referral_for_payment(
+            telegram_id, payment_id, plan_key, traffic_bonus=order.referral_bonus
+        )
+        return ActivationResult(
+            created=False, plan_key=plan_key, plan_name=f"Трафик +{order.traffic_bytes // 1024**3} ГБ",
+            days=0, traffic_bytes=order.traffic_bytes,
+            expires_at=datetime.fromtimestamp(job.expiry, timezone.utc).replace(tzinfo=None),
+            subscription_url="", marzban_username=job.username,
+        )
     plan = PLANS[plan_key]
     total_traffic = get_total_traffic_bytes(plan_key)
     if payment_id is not None:
@@ -92,6 +105,8 @@ async def activate_subscription(
 
 def format_activation_message(result: ActivationResult) -> str:
     """Human-readable Telegram message after a successful payment."""
+    if result.plan_key.startswith("traffic"):
+        return f"✅ <b>{result.plan_name}</b>\nСрок подписки не изменился."
     title = "🎉 <b>Velton подключён!</b>" if result.created else "✅ <b>Подписка продлена!</b>"
     lines = [
         title,

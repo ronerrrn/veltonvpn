@@ -1,5 +1,6 @@
 """Recover a paid subscription after a timeout without adding days twice."""
 
+import asyncio
 import secrets
 import time
 from datetime import datetime, timezone
@@ -8,8 +9,12 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from bot.database import crud
-from bot.database.models import Activation, Payment, Subscription
+from bot.database.models import Activation, Payment, Subscription, TrafficOrder, User
 from bot.services.marzban import marzban
+
+
+class PurchaseBusy(RuntimeError):
+    pass
 
 
 async def reserve(payment_id, telegram_id, plan_key):
@@ -25,7 +30,7 @@ async def reserve(payment_id, telegram_id, plan_key):
                 ).values(owner=telegram_id)
             )
         except IntegrityError as exc:
-            raise RuntimeError("Another purchase awaits reconciliation") from exc
+            raise PurchaseBusy("Another purchase awaits reconciliation") from exc
         job = await db.get(Activation, payment_id)
         if job is None or payment.status not in {"processing", "paid"}:
             raise ValueError("Payment has not been confirmed")
@@ -99,3 +104,74 @@ async def fulfill(payment_id, telegram_id, plan_key, days, traffic):
         })
     url = await marzban.get_subscription_url(job.username)
     return await finish(job, plan_key, url)
+
+
+async def fulfill_traffic(payment_id, telegram_id, plan_key):
+    """Reuse the durable owner lock shared with subscription renewals."""
+    for attempt in range(6):
+        try:
+            job = await reserve(payment_id, telegram_id, plan_key)
+            break
+        except PurchaseBusy:
+            if attempt == 5:
+                raise  # The confirmed payment stays in the recovery queue.
+            await asyncio.sleep(0.1 * (attempt + 1))
+
+    async with crud.async_session() as db:
+        order = await db.get(TrafficOrder, payment_id)
+        if not order:
+            raise ValueError("Missing traffic order")
+        if job.owner is None:
+            return job, order
+        sub = await db.get(Subscription, order.subscription_id)
+        if sub is None or sub.telegram_id != telegram_id:
+            raise ValueError("Traffic subscription mismatch")
+        blocked = await db.scalar(select(User.is_blocked).where(User.telegram_id == telegram_id))
+
+    name = sub.marzban_username
+    remote = await marzban.get_user(name)
+    if not remote or not remote.get("data_limit") or not remote.get("status"):
+        raise RuntimeError("Cannot determine current Marzban limits")
+    current = int(remote["data_limit"])
+    if job.traffic is None:
+        # Persist an absolute target BEFORE the network write. A timeout can
+        # mean the panel applied the change and only the response was lost.
+        async with crud.async_session() as db, db.begin():
+            await db.execute(update(Activation).where(
+                Activation.payment_id == payment_id, Activation.owner == telegram_id,
+                Activation.traffic.is_(None),
+            ).values(username=name, created=False, expiry=remote.get("expire") or 0,
+                     traffic=current + order.traffic_bytes))
+            job = await db.get(Activation, payment_id)
+    if job.username != name or current not in (job.traffic, job.traffic - order.traffic_bytes):
+        raise RuntimeError("Traffic target changed externally, reconciliation required")
+
+    changes = {}
+    if current != job.traffic:
+        changes["data_limit"] = job.traffic
+    # Late payments still credit the original account. Never change its expiry,
+    # credentials, traffic counters or an administrative suspension.
+    valid = (blocked is False and sub.status in {"active", "limited"}
+             and (not sub.expires_at or sub.expires_at > datetime.utcnow())
+             and "expire" in remote and (not remote["expire"] or remote["expire"] > time.time()))
+    if remote["status"] == "limited" and remote.get("used_traffic", 0) < job.traffic:
+        if not valid:
+            raise RuntimeError("Cannot safely lift traffic restriction")
+        changes["status"] = "active"
+    if changes:
+        remote = await marzban.modify_user(name, changes)
+    if not remote or remote.get("data_limit") != job.traffic or not remote.get("status"):
+        raise RuntimeError("Unconfirmed traffic update")
+    if changes.get("status") and remote["status"] == "limited":
+        raise RuntimeError("Traffic restriction still in place")
+
+    async with crud.async_session() as db, db.begin():
+        saved = await db.get(Subscription, order.subscription_id)
+        target = await db.get(Activation, payment_id)
+        if target.owner is not None:
+            saved.traffic_limit_bytes = job.traffic
+            if saved.status in {"active", "limited"}:
+                if remote["status"] in {"disabled", "expired"} or valid:
+                    saved.status = remote["status"]
+            target.owner = None
+        return target, order

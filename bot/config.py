@@ -155,8 +155,24 @@ PLANS = {
 }
 
 
+# Keep top-ups out of the duration catalog, grants, trials and promo codes.
+TRAFFIC_PACKS = {
+    "traffic250": dict(traffic_gb=250, rub=79, stars=67, usd=Decimal("0.99"), bonus=10),
+    "traffic500": dict(traffic_gb=500, rub=119, stars=101, usd=Decimal("1.49"), bonus=15),
+}
+
+
+def checkout_product(key: str) -> dict:
+    if key in TRAFFIC_PACKS:
+        pack = TRAFFIC_PACKS[key]
+        return {**pack, "name": f"Трафик +{pack['traffic_gb']} ГБ"}
+    return PLANS[key]
+
+
 def get_plan_name(plan_key: str) -> str:
     """Include grants in labels without adding them to the purchase catalog."""
+    if plan_key in TRAFFIC_PACKS:
+        return checkout_product(plan_key)["name"]
     if plan_key == "trial":
         return "Пробный"
     if plan_key == "promo":

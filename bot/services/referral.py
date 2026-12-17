@@ -83,7 +83,7 @@ async def _credit_advertiser_commission(
     await send_message(
         advertiser_id,
         "💼 <b>Партнёрская комиссия 50%</b>\n\n"
-        f"Приглашённый пользователь оплатил подписку.\n"
+        f"Приглашённый пользователь совершил покупку.\n"
         f"Начислено: <b>{format_money(commission, payment.currency)}</b>\n\n"
         f"Всего заработано:\n{totals_text}",
     )
@@ -99,13 +99,14 @@ async def reward_referral_for_payment(
     invited_telegram_id: int,
     payment_id: Optional[int],
     plan_key: str,
+    *, traffic_bonus: Optional[int] = None,
 ) -> Optional[int]:
     """Credit the referrer after an invited user's paid activation.
 
     Payments covered 100% by bonuses do not generate referral rewards.
     Advertisers receive 50% of the payment in money; regular referrers get
     75 bonuses for the first month and 35 bonuses for each additional month.
-    Never raises.
+    Traffic rewards retry via fulfillment on storage errors.
     """
     try:
         if payment_id:
@@ -124,7 +125,7 @@ async def reward_referral_for_payment(
             )
 
         months = _plan_months(plan_key)
-        if not invited.referral_bonus_awarded:
+        if traffic_bonus is None and not invited.referral_bonus_awarded:
             bonus_amount = calculate_referral_bonus(is_first=True, months=months)
             referrer_id = await crud.claim_referral_bonus_amount(
                 invited_telegram_id, bonus_amount, payment_id=payment_id
@@ -136,7 +137,8 @@ async def reward_referral_for_payment(
             # Repeat payments require an id to be credited exactly once.
             if not payment_id:
                 return None
-            bonus_amount = calculate_referral_bonus(is_first=False, months=months)
+            bonus_amount = (traffic_bonus if traffic_bonus is not None
+                            else calculate_referral_bonus(is_first=False, months=months))
             credited = await crud.claim_payment_referral_bonus_amount(
                 payment_id=payment_id,
                 invited_telegram_id=invited_telegram_id,
@@ -150,7 +152,9 @@ async def reward_referral_for_payment(
 
         balance = await crud.get_bonus_balance(referrer_id)
 
-        if is_first:
+        if traffic_bonus is not None:
+            headline = f"Твой друг докупил трафик — тебе начислено <b>+{bonus_amount} бонусов</b>."
+        elif is_first:
             headline = (
                 f"Твой друг оформил подписку — тебе начислено "
                 f"<b>+{bonus_amount} бонусов</b>."
@@ -177,6 +181,8 @@ async def reward_referral_for_payment(
         )
         return referrer_id
     except Exception as exc:
+        if traffic_bonus is not None:
+            raise
         logger.error(
             f"Referral bonus award failed for invited user "
             f"{invited_telegram_id}: {exc}"
