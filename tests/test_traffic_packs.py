@@ -209,3 +209,23 @@ class TrafficPacks(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TrafficUnavailable):
             await self.order()
         self.assertEqual(await crud.get_payments(11), [])
+
+    async def test_profile_history_and_sales(self):
+        from bot.services.analytics import sales_summary
+        from web.routes import mini_profile
+
+        with (patch.object(mini_profile, "get_bot_username", return_value="example"),
+              patch.object(mini_profile, "_panel_user", side_effect=lambda sub: (self.remote, "mock"))):
+            profile = await mini_profile.get_miniapp_profile({"id": 11})
+            self.assertFalse(profile["subscription"]["isActive"])
+            self.assertTrue(profile["subscription"]["canTopUp"])
+            p = await self.order()
+            await self.settle(p)
+            await crud.update_payment_status(p.id, "paid")
+            profile = await mini_profile.get_miniapp_profile({"id": 11})
+        self.assertTrue(profile["subscription"]["isActive"])
+        self.assertEqual(profile["subscription"]["devicesLimit"], 5)
+        self.assertEqual(profile["subscription"]["limitGb"], 300)
+        self.assertEqual(profile["payments"][0]["title"], "Трафик +250 ГБ")
+        summary = (await sales_summary())["currencies"]["XTR"]
+        self.assertEqual((summary["packs"], summary["traffic_gb"], summary["pack_revenue"]), (1, 250, 67))

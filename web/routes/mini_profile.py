@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Response
 
-from bot.config import DEVICE_LIMIT, PLANS, build_miniapp_plans_payload, get_plan_name, settings
+from bot.config import DEVICE_LIMIT, TRAFFIC_PACKS, build_miniapp_plans_payload, get_plan_name, settings
 from bot.database import crud
 from bot.services.marzban import marzban
 from bot.services.traffic import usage_history
@@ -157,7 +157,7 @@ async def get_miniapp_profile(
     bot_username = await get_bot_username(background=True)
     bonus_balance = int(user.bonus_balance or 0)
     is_advertiser = bool(user.is_advertiser)
-    sub = await crud.get_active_subscription(tg_id)
+    sub = await crud.get_active_subscription(tg_id, include_limited=True)
 
     async def panel_lookup():
         started = monotonic()
@@ -216,6 +216,11 @@ async def get_miniapp_profile(
 
         sub_payload = {
             "isActive": is_active,
+            "canTopUp": bool(
+                live_status in {"active", "limited"} and not user.is_blocked
+                and (expires_at is None or expires_at > now)
+                and sub.traffic_limit_bytes and (not marzban_user or marzban_user.get("data_limit"))
+            ),
             "daysLeft": days_left,
             "expiresAt": expires_at.strftime("%d.%m.%Y") if expires_at else "Бессрочно",
             "planName": get_plan_name(sub.plan_key),
@@ -231,10 +236,11 @@ async def get_miniapp_profile(
 
     payments_payload: List[Dict[str, str]] = []
     for p in raw_payments:
-        plan_name = PLANS.get(p.plan_key, {}).get("name", p.plan_key)
+        plan_name = get_plan_name(p.plan_key)
+        title = plan_name if p.plan_key in TRAFFIC_PACKS else f"Тариф «{plan_name}»"
         payments_payload.append(
             {
-                "title": "Активация промокода" if p.plan_key == "promo" else f"Тариф «{plan_name}»",
+                "title": "Активация промокода" if p.plan_key == "promo" else title,
                 "date": p.created_at.strftime("%d.%m.%Y") if p.created_at else "—",
                 "method": METHOD_LABELS.get(p.method, p.method),
                 "amount": "Бесплатно" if p.method == "promo" else _format_amount(p.amount, p.currency),

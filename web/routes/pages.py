@@ -11,6 +11,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from bot.config import (
     DEVICE_LIMIT,
     PLANS,
+    TRAFFIC_PACKS,
+    get_plan_name,
     build_miniapp_plans_payload,
     get_plan_discounts,
     settings,
@@ -127,6 +129,11 @@ async def miniapp_page(request: Request):
             "device_limit": DEVICE_LIMIT,
             "plans": PLANS,
             "plans_payload": build_miniapp_plans_payload(),
+            "traffic_packs": [
+                dict(key=key, name=f"+{pack['traffic_gb']} ГБ", rub=pack["rub"], stars=pack["stars"],
+                     usd=float(pack["usd"]), bonus=pack["bonus"])
+                for key, pack in TRAFFIC_PACKS.items()
+            ],
             "channel_enabled": settings.required_channel_enabled,
             "join_url": settings.join_url,
             "first_month_bonus": FIRST_MONTH_BONUS,
@@ -377,6 +384,7 @@ async def admin_dashboard(request: Request):
             "users": users,
             "promo_codes": promo_codes,
             "payments": payments,
+            "get_plan_name": get_plan_name,
             "server_requests": server_requests,
             "marzban_online": marzban_online,
             "marzban_stats": marzban_stats,
