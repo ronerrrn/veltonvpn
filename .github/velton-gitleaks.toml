@@ -6,6 +6,11 @@ id = "velton-subscription"
 description = "Subscription path or VPN credential"
 regex = '(?i)(?:/sub/|(?:vless|vmess|trojan|ss)://)[a-z0-9_+=%-]{30,}'
 
+# Inactive subscription placeholder, never a working VLESS credential.
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['^vless://00000000-0000-0000-0000-000000000000$']
+
 [[rules]]
 id = "velton-telegram"
 description = "Telegram bot credential or signed web data"

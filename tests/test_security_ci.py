@@ -23,3 +23,12 @@ class SecurityCI(unittest.TestCase):
         self.assertTrue(cfg["extend"]["useDefault"])
         for prefix, length in (("/sub/", 36), ("vless://", 36), ("?hash=", 64)):
             self.assertTrue(any(re.search(r["regex"], prefix + "a" * length) for r in cfg["rules"]))
+
+    def test_only_nil_vless_placeholder_is_excluded(self):
+        cfg = tomllib.loads(Path(".github/velton-gitleaks.toml").read_text(encoding="utf-8"))
+        rule = cfg["rules"][0]
+        placeholder = "vless://" + "-".join("0" * n for n in (8, 4, 4, 4, 12))
+        for value, excluded in ((placeholder, True), (placeholder[:-1] + "1", False)):
+            self.assertTrue(re.fullmatch(rule["regex"], value))
+            self.assertEqual(any(re.search(regex, value) for entry in rule["allowlists"]
+                                 for regex in entry["regexes"]), excluded)
