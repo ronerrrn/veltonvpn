@@ -14,7 +14,7 @@ from aiogram.types import (
     PreCheckoutQuery,
 )
 
-from bot.config import PLANS, get_plan_name
+from bot.config import DEVICE_LIMIT, PLANS, get_plan_name
 from bot.database import crud
 from bot.handlers import referrals
 from bot.keyboards.inline import (
@@ -60,7 +60,7 @@ async def show_plans(callback: CallbackQuery) -> None:
         "Каждый тариф включает:\n"
         "• 500 GB трафика в месяц\n"
         "• VLESS + VMess + Shadowsocks\n"
-        "• До 3 устройств\n"
+        f"• До {DEVICE_LIMIT} устройств\n"
         "• Поддержка 24/7\n"
     )
     await callback.message.edit_text(  # type: ignore[union-attr]
@@ -195,7 +195,7 @@ async def pay_with_stars(callback: CallbackQuery) -> None:
         description=(
             f"Подписка VelTon на {plan['name']}.\n"
             f"500 GB/мес, VLESS + VMess + Shadowsocks.\n"
-            f"До 3 устройств."
+            f"До {DEVICE_LIMIT} устройств."
         ),
         payload=f"{payment.id}:{action}:{plan_key}",
         currency="XTR",

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
 from pydantic import BaseModel
 
-from bot.config import PLANS, settings
+from bot.config import DEVICE_LIMIT, PLANS, settings
 from bot.database import crud
 from bot.services.activation import activate_subscription
 from bot.services.payment import cryptobot, invoice_matches_payment
@@ -113,7 +113,7 @@ async def create_miniapp_payment(
         api_url = f"https://api.telegram.org/bot{settings.bot_token}/createInvoiceLink"
         payload = {
             "title": f"VelTon — {plan['name']}",
-            "description": f"Подписка VelTon на {plan['name']}. 500 GB/мес, до 3 устройств.",
+            "description": f"Подписка VelTon на {plan['name']}. 500 GB/мес, до {DEVICE_LIMIT} устройств.",
             "payload": f"{payment.id}:{action}:{req.plan_key}",
             "provider_token": "",
             "currency": "XTR",

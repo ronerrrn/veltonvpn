@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Response
 
-from bot.config import PLANS, build_miniapp_plans_payload, get_plan_name, settings
+from bot.config import DEVICE_LIMIT, PLANS, build_miniapp_plans_payload, get_plan_name, settings
 from bot.database import crud
 from bot.services.marzban import marzban
 from bot.services.traffic import usage_history
@@ -184,7 +184,7 @@ async def get_miniapp_profile(
         "daysLeft": 0,
         "expiresAt": "",
         "planName": "Нет тарифа",
-        "devicesLimit": 3,
+        "devicesLimit": DEVICE_LIMIT,
         "usedGb": 0,
         "limitGb": settings.default_traffic_limit_gb,
         "subUrl": "",
@@ -219,7 +219,7 @@ async def get_miniapp_profile(
             "daysLeft": days_left,
             "expiresAt": expires_at.strftime("%d.%m.%Y") if expires_at else "Бессрочно",
             "planName": get_plan_name(sub.plan_key),
-            "devicesLimit": 3,
+            "devicesLimit": DEVICE_LIMIT,
             "usedGb": round(used_bytes / (1024**3), 2),
             "limitGb": max(1, round(limit_bytes / (1024**3))),
             "subUrl": sub_url,

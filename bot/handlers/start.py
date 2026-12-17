@@ -10,7 +10,7 @@ from loguru import logger
 
 from bot.database import crud
 from bot.keyboards.inline import main_menu_kb, about_kb
-from bot.config import PLANS, get_plan_name, settings
+from bot.config import DEVICE_LIMIT, PLANS, get_plan_name, settings
 from bot.services.trial import TRIAL_DAYS, TRIAL_GB, activate_trial
 
 router = Router(name="start")
@@ -57,7 +57,7 @@ def trial_text(sub) -> str:
         "✅ Поддержка VLESS, VMess и Shadowsocks\n"
         "🚀 Высокая скорость соединения\n"
         f"📦 {PLANS['1month']['traffic_gb']} ГБ в месяц на платных тарифах\n"
-        "📱 До 3 устройств одновременно\n"
+        f"📱 До {DEVICE_LIMIT} устройств одновременно\n"
         "🌍 Серверы в разных странах\n\n"
         "Любимые сервисы всегда под рукой 🤍\n\n"
         f"{site_link()}\n\n"
@@ -229,7 +229,7 @@ async def cmd_buy(message: Message) -> None:
         "Каждый тариф включает:\n"
         "• 500 GB трафика в месяц\n"
         "• VLESS + VMess + Shadowsocks\n"
-        "• До 3 устройств\n"
+        f"• До {DEVICE_LIMIT} устройств\n"
         "• Поддержка 24/7\n"
     )
     await message.answer(text, reply_markup=plans_kb("buy"), parse_mode="HTML")

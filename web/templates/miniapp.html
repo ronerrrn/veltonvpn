@@ -162,7 +162,7 @@
         <h1>Выбор тарифа</h1>
         <button class="promo-btn" aria-haspopup="dialog">{{ icon(ticket) }}Промокод</button>
       </div>
-      <p>{{ plans_payload[0].trafficGb }} ГБ в месяц · До 3 устройств</p>
+      <p>{{ plans_payload[0].trafficGb }} ГБ в месяц · До {{ device_limit }} устройств</p>
       <div id="tariff-grid" role="group" aria-label="Срок подписки"></div>
 
       <h2>Способ оплаты</h2>
@@ -313,7 +313,7 @@
         daysLeft: 24,
         get expiresAt() { return previewDate(24); },
         planName: '1 месяц',
-        devicesLimit: 3,
+        devicesLimit: {{ device_limit }},
         usedGb: 92.6,
         limitGb: 500,
         subUrl: 'https://veltonvpn.win/sub/demo'
@@ -640,7 +640,7 @@
       } else {
         badge.textContent = 'Нет подписки';
         title.textContent = 'VelTon VPN';
-        expiry.textContent = `${state.plans[0].trafficGb} ГБ в месяц · До 3 устройств`;
+        expiry.textContent = `${state.plans[0].trafficGb} ГБ в месяц · До {{ device_limit }} устройств`;
       }
 
       const paymentsEl = document.getElementById('payments-list');

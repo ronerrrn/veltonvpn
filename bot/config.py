@@ -93,6 +93,8 @@ settings = Settings()  # type: ignore[call-arg]
 
 # ── Tariff Plans (Single Source of Truth) ─────────────────────────────
 
+DEVICE_LIMIT = 5  # Advertised allowance only. HWID tracks subscription refreshes.
+
 PLANS = {
     "1month": {
         "name": "1 месяц",

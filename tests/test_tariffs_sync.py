@@ -53,6 +53,9 @@ class TariffSyncTests(unittest.TestCase):
 
                 miniapp = client.get("/app")
                 self.assertEqual(miniapp.status_code, 200)
+                for page in (home, miniapp):
+                    self.assertIn("До 5 устройств", page.text)
+                self.assertIn("devicesLimit: 5", miniapp.text)
                 self.assertIn('"stars": 115', miniapp.text)
                 self.assertIn('"stars": 915', miniapp.text)
                 self.assertNotIn('"stars": 85', miniapp.text)

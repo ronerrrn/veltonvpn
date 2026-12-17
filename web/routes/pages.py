@@ -9,6 +9,7 @@ from fastapi import APIRouter, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from bot.config import (
+    DEVICE_LIMIT,
     PLANS,
     build_miniapp_plans_payload,
     get_plan_discounts,
@@ -82,6 +83,7 @@ async def home_page(request: Request):
         plan_discounts = {key: get_plan_discounts(key) for key in PLANS}
         html_body = template.render(
             request=request,
+            device_limit=DEVICE_LIMIT,
             plans=PLANS,
             plan_discounts=plan_discounts,
             channel_url=settings.channel_url,
@@ -122,6 +124,7 @@ async def miniapp_page(request: Request):
         headers={"Cache-Control": "no-cache"},
         context={
             "assets": _MINI_ASSETS,
+            "device_limit": DEVICE_LIMIT,
             "plans": PLANS,
             "plans_payload": build_miniapp_plans_payload(),
             "channel_enabled": settings.required_channel_enabled,

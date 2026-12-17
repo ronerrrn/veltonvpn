@@ -96,6 +96,8 @@ Make the bot an administrator of the public channel. Set `REQUIRED_CHANNEL_ENABL
 Membership events update access for all users, including admins. If an event is missed, the next action after cache expiry checks Telegram again (10 minutes for members by default, up to 30 seconds for non-members). Manual checks are limited to one every 3 seconds. Temporary outages allow up to 5 extra minutes for previously verified members. Referral attribution survives onboarding. Leaving the channel blocks the bot menu and Mini App actions while preserving existing VPN keys, support and payment settlement.
 
 ## Pricing Plans
+
+One subscription covers 5 devices (`DEVICE_LIMIT` in `bot/config.py`). HWID tracks subscription refreshes. The server does not enforce a concurrent connection cap.
 - **1 month**: 135 ₽ · 115 ⭐ · $1.69 USD
 - **3 months**: 339 ₽ · 285 ⭐ · $4.19 USD
 - **6 months**: 609 ₽ · 510 ⭐ · $7.49 USD
