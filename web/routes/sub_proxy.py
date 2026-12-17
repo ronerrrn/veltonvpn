@@ -464,7 +464,7 @@ async def serve_subscription(
             headers["Cache-Control"] = "private, no-store"
             return Response(content=content, status_code=resp_status, headers=headers)
         except Exception as e:
-            logger.error(f"Subscription proxy error for {sub.marzban_username}: {e}")
+            logger.error("proxy_failed")
             return PlainTextResponse(
                 "# VelTon VPN Subscription temporarily unavailable",
                 status_code=502,

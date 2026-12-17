@@ -140,9 +140,10 @@ class MarzbanAPI:
                         _retry_auth=False,
                     )
                 if resp.status >= 300:
-                    text = await resp.text()
-                    logger.error(f"Marzban API error {resp.status}: {text}")
-                    raise Exception(f"Marzban API error {resp.status}: {text}")
+                    logger.bind(http_status=resp.status).error("Marzban API error")
+                    # Retain the compatibility retry without propagating the body.
+                    inbound = " Inbound" if "Inbound" in await resp.text() else ""
+                    raise RuntimeError(f"Marzban API error {resp.status}{inbound}")
                 if resp.content_type == "application/json":
                     return await resp.json()
                 return await resp.text()
@@ -170,7 +171,7 @@ class MarzbanAPI:
                     logger.info(f"Discovered Marzban inbounds: {inbounds}")
                     return proxies, inbounds
         except Exception as e:
-            logger.warning(f"Could not auto-fetch inbounds from Marzban: {e}")
+            logger.warning("Could not auto-fetch Marzban inbounds")
 
         # Fallback to exact inbounds from Marzban panel
         return (
@@ -224,7 +225,7 @@ class MarzbanAPI:
         except Exception as e:
             err_str = str(e)
             if "Inbound" in err_str or "422" in err_str:
-                logger.warning(f"Retrying user creation with empty inbounds due to: {err_str}")
+                logger.warning("Retrying with empty inbounds")
                 # Some Marzban versions allow empty inbounds or auto assignment
                 payload["inbounds"] = {}
                 result = await self._request("POST", "/user", json_data=payload)
@@ -466,7 +467,7 @@ class MarzbanAPI:
             await self._get_token()
             return True
         except Exception as e:
-            logger.error(f"Marzban health check failed: {e}")
+            logger.error("Marzban health check failed")
             return False
 
 

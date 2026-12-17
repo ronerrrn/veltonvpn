@@ -34,14 +34,11 @@ async def send_message(
             async with session.post(url, json=payload, allow_redirects=False) as resp:
                 data = await resp.json(content_type=None)
                 if resp.status != 200 or not data.get("ok"):
-                    logger.error(
-                        f"Telegram sendMessage failed for {chat_id}: "
-                        f"HTTP {resp.status}, {data}"
-                    )
+                    logger.bind(http_status=resp.status).error("request_failed")
                     return False
                 return True
     except Exception as exc:
-        logger.error(f"Telegram sendMessage error for {chat_id}: {exc}")
+        logger.error("request_failed")
         return False
 
 

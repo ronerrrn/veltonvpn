@@ -139,7 +139,7 @@ async def report(bot, name, check):
         ok = False
         timeout = isinstance(exc, asyncio.TimeoutError)
         detail = str(exc) if isinstance(exc, CheckError) else type(exc).__name__
-        logger.warning("Check {}: {}", name, detail)
+        logger.warning("check_failed")
     async with crud.async_session() as db, db.begin():
         prev = await db.get(Health, name)
         alert = (prev.ok != ok or (not ok and prev.detail != detail)) if prev else not ok

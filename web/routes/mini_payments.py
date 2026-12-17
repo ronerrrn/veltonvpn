@@ -89,7 +89,7 @@ async def create_miniapp_payment(
             )
             await crud.update_payment_status(payment.id, status="paid")
         except Exception as exc:
-            logger.exception(f"Miniapp bonus activation failed for user {tg_id}: {exc}")
+            logger.exception("bonus_failed")
             raise HTTPException(
                 status_code=500,
                 detail="Активация задерживается. Повторная попытка пройдёт автоматически.",
@@ -124,7 +124,7 @@ async def create_miniapp_payment(
             async with session.post(api_url, json=payload, allow_redirects=False) as resp:
                 data = await resp.json()
                 if not data.get("ok"):
-                    logger.error(f"Telegram Stars invoice error: {data.get('description')}")
+                    logger.error("invoice_failed")
                     raise HTTPException(
                         status_code=502,
                         detail="Не удалось создать счёт Telegram Stars. Попробуй позже.",
@@ -165,7 +165,7 @@ async def create_miniapp_payment(
                 use_bonus=req.use_bonus,
             )
         except Exception as exc:
-            logger.error(f"Miniapp Platega create_payment error for user {tg_id}: {exc}")
+            logger.error("create_failed")
             raise HTTPException(
                 status_code=502,
                 detail="Не удалось создать платёж СБП. Попробуй позже.",
@@ -219,7 +219,7 @@ async def check_miniapp_crypto_payment(
     try:
         invoice = await cryptobot.check_invoice(str(payment.external_id))
     except Exception as exc:
-        logger.error(f"Miniapp CryptoBot check_invoice error for payment {payment.id}: {exc}")
+        logger.bind(payment_id=payment.id).error("check_failed")
         raise HTTPException(
             status_code=502,
             detail="Не удалось проверить платёж. Попробуй позже.",
@@ -229,9 +229,7 @@ async def check_miniapp_crypto_payment(
         return {"paid": False, "message": "Оплата ещё не поступила. Попробуй через несколько секунд."}
 
     if not invoice_matches_payment(payment, invoice):
-        logger.error(
-            f"Miniapp CryptoBot invoice {payment.external_id} mismatch for payment #{payment.id}"
-        )
+        logger.bind(payment_id=payment.id).error("invoice_mismatch")
         raise HTTPException(
             status_code=409,
             detail="Данные платежа не совпадают. Обратись в поддержку.",
@@ -255,7 +253,7 @@ async def check_miniapp_crypto_payment(
             payment_id=payment.id,
         )
     except Exception as exc:
-        logger.exception(f"Miniapp CryptoBot activation failed for payment {payment.id}: {exc}")
+        logger.bind(payment_id=payment.id).exception("activation_failed")
         raise HTTPException(
             status_code=500,
             detail="Ошибка активации подписки. Обратись в поддержку.",
@@ -290,7 +288,7 @@ async def check_miniapp_platega_payment(
     try:
         data = await platega.get_transaction(transaction_id)
     except Exception as exc:
-        logger.error(f"Miniapp Platega get_transaction error for payment {payment.id}: {exc}")
+        logger.bind(payment_id=payment.id).error("check_failed")
         raise HTTPException(
             status_code=502,
             detail="Не удалось проверить платёж. Попробуй позже.",

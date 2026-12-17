@@ -180,7 +180,7 @@ async def reset_traffic(
         await record_admin(admin_user, "Сброс трафика", f"#{sub_id}")
         return {"success": True, "message": "Трафик успешно сброшен"}
     except Exception as e:
-        return {"success": False, "message": f"Ошибка сброса: {str(e)}"}
+        return {"success": False, "message": "Ошибка сброса трафика"}
 
 
 @router.post("/admin/toggle-subscription")

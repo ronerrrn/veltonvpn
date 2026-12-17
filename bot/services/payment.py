@@ -45,8 +45,8 @@ class CryptoBotService:
                     raise RuntimeError("CryptoBot redirect refused")
                 data = await resp.json()
                 if not data.get("ok"):
-                    logger.error(f"CryptoBot error: {data}")
-                    raise Exception(f"CryptoBot API error: {data.get('error')}")
+                    logger.bind(http_status=resp.status).error("CryptoBot error")
+                    raise RuntimeError(f"CryptoBot API error (HTTP {resp.status})")
                 return data.get("result", {})
 
     async def create_invoice(
@@ -104,10 +104,7 @@ class CryptoBotService:
                 )
                 await session.commit()
 
-        logger.info(
-            f"Created CryptoBot invoice {result.get('invoice_id')} "
-            f"for user {telegram_id}, plan {plan_key}"
-        )
+        logger.info("invoice_created")
         return {
             "payment_id": payment.id,
             "invoice_id": result.get("invoice_id"),

@@ -65,24 +65,14 @@ class PlategaService:
                 json=json_data,
                 allow_redirects=False,
             ) as resp:
-                raw = await resp.text()
                 try:
                     data = await resp.json(content_type=None)
                 except Exception:
                     data = {}
 
                 if resp.status >= 300:
-                    trace_id = (data or {}).get("traceId") if isinstance(data, dict) else None
-                    logger.error(
-                        f"Platega API error {resp.status} on {method} {endpoint}: "
-                        f"{raw[:500]} (traceId={trace_id})"
-                    )
-                    message = ""
-                    if isinstance(data, dict):
-                        message = data.get("message") or data.get("code") or ""
-                    raise PlategaError(
-                        f"Platega API {resp.status}: {message or raw[:200]}"
-                    )
+                    logger.bind(http_status=resp.status).error("Platega API error")
+                    raise PlategaError(f"Platega API {resp.status}")
 
                 if not isinstance(data, dict):
                     raise PlategaError("Platega вернула неожиданный ответ")
@@ -161,11 +151,7 @@ class PlategaService:
 
         await crud.update_payment_external_id(payment.id, str(transaction_id))
 
-        logger.info(
-            f"Created Platega payment {payment.id} (tx {transaction_id}) "
-            f"for user {telegram_id}, plan {plan_key}, {final_rub} RUB "
-            f"(bonus_spent={bonus_to_spend})"
-        )
+        logger.bind(payment_id=payment.id).info("created")
         return {
             "payment_id": payment.id,
             "transaction_id": str(transaction_id),
@@ -204,7 +190,7 @@ class PlategaService:
                         status="paid",
                         telegram_charge_id=transaction_id or payment.external_id,
                     )
-                logger.info(f"Platega payment {payment_id} already processed")
+                logger.bind(payment_id=payment_id).info("already_paid")
                 return None
 
             claimed = await crud.claim_payment_for_activation(
@@ -221,12 +207,10 @@ class PlategaService:
                             status="paid",
                             telegram_charge_id=transaction_id or payment.external_id,
                         )
-                    logger.info(f"Platega payment {payment_id} already processed")
+                    logger.bind(payment_id=payment_id).info("already_paid")
                     return None
                 if payment.status == "processing":
-                    logger.info(
-                        f"Platega payment {payment_id} is being activated by another worker"
-                    )
+                    logger.bind(payment_id=payment_id).info("already_claimed")
                     return None
                 raise PlategaError(
                     f"Платёж #{payment_id} нельзя активировать в статусе {payment.status}"
@@ -242,14 +226,14 @@ class PlategaService:
                     payment_id=payment.id,
                 )
             except Exception as exc:
-                logger.exception(f"Platega activation failed for payment {payment_id}: {exc}")
+                logger.bind(payment_id=payment_id).exception("activation_failed")
                 await notify_admins(
                     "⚠️ <b>Platega: ошибка активации</b>\n\n"
                     f"Платёж: <code>#{payment_id}</code>\n"
                     f"Telegram ID: <code>{payment.telegram_id}</code>\n"
                     f"Тариф: {payment.plan_key}\n"
                     f"Сумма: {payment.amount:.0f} ₽\n\n"
-                    f"Ошибка: <code>{str(exc)[:300]}</code>\n\n"
+                    f"Ошибка: <code>{type(exc).__name__}</code>\n\n"
                     "Оплата прошла, но подписку нужно выдать вручную."
                 )
                 raise
@@ -260,11 +244,7 @@ class PlategaService:
                 telegram_charge_id=transaction_id or payment.external_id,
             )
             await self._notify_user(payment.telegram_id, result)
-            logger.info(
-                f"Platega payment {payment_id} confirmed: "
-                f"{'created' if result.created else 'extended'} "
-                f"for user {payment.telegram_id}"
-            )
+            logger.bind(payment_id=payment_id).info("confirmed")
             return result
 
     async def apply_status(
@@ -277,7 +257,7 @@ class PlategaService:
         status = (status or "").upper()
         payment = await crud.get_payment_by_id(payment_id)
         if not payment:
-            logger.warning(f"Platega status {status}: payment #{payment_id} not found")
+            logger.bind(payment_id=payment_id).warning("unknown_payment")
             return
 
         if status == "CONFIRMED":
@@ -286,7 +266,7 @@ class PlategaService:
 
         if status == "CANCELED":
             if payment.status in FULFILLED_STATUSES or payment.status == "processing":
-                logger.warning(f"Platega payment {payment_id} already paid, ignoring CANCELED")
+                logger.bind(payment_id=payment_id).warning("already_paid")
                 return
             await crud.update_payment_status(payment_id, status="canceled")
             await crud.refund_payment_bonus(payment_id)
@@ -327,7 +307,7 @@ class PlategaService:
             )
             return
 
-        logger.info(f"Platega payment {payment_id}: unhandled status {status}")
+        logger.bind(payment_id=payment_id).info("unknown_status")
 
     async def _notify_user(self, telegram_id: int, result: ActivationResult) -> None:
         base_url = settings.site_domain.rstrip("/")
