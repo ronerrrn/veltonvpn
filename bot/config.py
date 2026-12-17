@@ -11,6 +11,18 @@ class Settings(BaseSettings):
     bot_token: str = ""
     bot_username: str = "VelTonVPN_bot"  # fallback if Bot API is unreachable
     admin_ids: List[int] = Field(default_factory=list)
+    required_channel_enabled: bool = False
+    required_channel_username: str = Field("veltonww", pattern=r"^@?[A-Za-z0-9_]{5,32}$")
+    required_channel_url: str = ""
+    channel_check_cache_ttl: int = Field(600, ge=1)
+
+    @property
+    def channel_handle(self) -> str:
+        return self.required_channel_username.lstrip("@").lower()
+
+    @property
+    def join_url(self) -> str:
+        return self.required_channel_url or f"https://t.me/{self.channel_handle}"
 
     # Web & Admin Panel
     web_host: str = "0.0.0.0"

@@ -132,6 +132,8 @@ async def miniapp_page(request: Request):
             "assets": _MINI_ASSETS,
             "plans": PLANS,
             "plans_payload": build_miniapp_plans_payload(),
+            "channel_enabled": settings.required_channel_enabled,
+            "join_url": settings.join_url,
             "first_month_bonus": FIRST_MONTH_BONUS,
             "renewal_bonus": RENEWAL_MONTH_BONUS,
             "withdraw_min": MIN_BONUS_WITHDRAWAL,

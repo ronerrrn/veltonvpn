@@ -38,6 +38,15 @@
     <div id="user-avatar" aria-hidden="true"></div>
   </header>
 
+  <dialog id="channel-gate" aria-labelledby="channel-title">
+    <div class="brand"><span>V</span>VELTON</div>
+    <h2 id="channel-title">Подпишись на канал</h2>
+    <p>В канале VelTon публикуем новости сервиса и промокоды.</p>
+    <button id="channel-join" class="primary">Перейти в канал {{ icon(arrow) }}</button>
+    <button id="channel-check" class="secondary">Проверить подписку</button>
+    <p id="channel-status" role="status"></p>
+    <a href="{{ support_url }}">Написать в поддержку</a>
+  </dialog>
   {% include "mini_admin.html" %}
   <main>
     <section id="view-profile" class="view active" aria-label="Профиль" aria-busy="true">
@@ -796,6 +805,7 @@
         });
 
         const data = await res.json();
+        if (showChannelGate(data)) return;
         if (!res.ok) {
           throw new Error(data.detail || 'Ошибка создания платежа');
         }
@@ -978,9 +988,34 @@
       retry.hidden = false;
     }
 
-    async function loadProfile() {
+    const channelGate = document.getElementById('channel-gate');
+    const channelCheck = document.getElementById('channel-check');
+    const channelStatus = document.getElementById('channel-status');
+    channelGate.oncancel = event => event.preventDefault();
+    document.getElementById('channel-join').onclick = () => tg.openTelegramLink({{ join_url | tojson }});
+    channelCheck.onclick = async () => {
+      channelCheck.disabled = true;
+      channelStatus.textContent = 'Проверяем подписку…';
+      try { await loadProfile(true); }
+      finally { setTimeout(() => { channelCheck.disabled = false; }, 3000); }
+    };
+
+    function showChannelGate(data) {
+      if (!data.detail?.channel) return false;
+      document.getElementById('channel-title').textContent =
+        data.detail.channel === 'REQUIRED' ? 'Подпишись на канал' : 'Проверка подписки';
+      channelStatus.textContent = data.detail.message;
+      if (!channelGate.open) channelGate.showModal();
+      return true;
+    }
+
+    async function loadProfile(checkChannel = false) {
       if (!tg?.initData) {
+        {% if channel_enabled %}
+        profileError('Открой приложение в Telegram');
+        {% else %}
         renderApp(FALLBACK_DATA);
+        {% endif %}
         return;
       }
 
@@ -989,13 +1024,14 @@
       profileRequest = controller;
       const timer = setTimeout(() => controller.abort(), 8000);
       try {
-        const res = await fetch('/api/miniapp/me', {
+        const res = await fetch('/api/miniapp/me' + (checkChannel ? '?check_channel=1' : ''), {
           headers: { 'X-Telegram-Init-Data': tg.initData },
           signal: controller.signal, cache: 'no-store'
         });
-        if (!res.ok) throw new Error('API error');
         const data = await res.json();
-        if (controller !== profileRequest) return;
+        if (controller !== profileRequest || showChannelGate(data)) return;
+        if (!res.ok) throw new Error('API error');
+        channelGate.close();
         renderApp(data);
         adminButton.hidden = !data.user?.isAdmin;
         performance.mark('velton-profile');
@@ -1006,7 +1042,9 @@
         connectOnLoad = false;
       } catch {
         if (controller !== profileRequest) return;
-        if (profileView.getAttribute('aria-busy') === 'false') {
+        if (channelGate.open) {
+          channelStatus.textContent = 'Не удалось загрузить профиль. Попробуй ещё раз.';
+        } else if (profileView.getAttribute('aria-busy') === 'false') {
           showToast('Не удалось обновить профиль');
         } else {
           profileError('Проверьте соединение или откройте приложение заново');
@@ -1024,6 +1062,19 @@
       document.getElementById('hero-subtext').textContent = 'Проверяем подписку';
       void loadProfile();
     };
+
+    {% if channel_enabled %}
+    // Refresh on return from Telegram without adding a request to initial startup.
+    let wasHidden = false;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        wasHidden = true;
+      } else if (wasHidden) {
+        wasHidden = false;
+        if (tg?.initData && !profileRequest && !channelCheck.disabled) void loadProfile();
+      }
+    });
+    {% endif %}
 
     // Deferred SDK executes after parsing. Do not wait for tools, fonts or the API.
     document.getElementById('telegram-sdk').addEventListener('load', () => {

@@ -21,6 +21,20 @@ class Base(DeclarativeBase):
     pass
 
 
+class ChannelMembership(Base):
+    """Shared by the polling bot and the web process."""
+
+    __tablename__ = "channel_memberships"
+
+    channel = Column(String(32), primary_key=True)
+    telegram_id = Column(BigInteger, primary_key=True)
+    subscribed = Column(Boolean, nullable=True)
+    checked_at = Column(Float, nullable=False, default=0)
+    attempted_at = Column(Float, nullable=False, default=0)
+    temporary_failure = Column(Boolean, nullable=False, default=False)
+    prompt_id = Column(BigInteger, nullable=True)
+
+
 class User(Base):
     """Telegram user who interacted with the bot."""
 

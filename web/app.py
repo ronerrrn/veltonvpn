@@ -7,6 +7,7 @@ from time import perf_counter
 from urllib.parse import parse_qs
 
 import aiohttp
+from aiogram import Bot
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
@@ -44,6 +45,7 @@ class CachedStaticFiles(StaticFiles):
 async def lifespan(app: FastAPI):
     # Ensure database tables exist and initialize shared HTTP pools
     await init_db()
+    app.state.channel_bot = Bot(settings.bot_token) if settings.required_channel_enabled else None
     marzban.set_pooled(True)
     app.state.http_client = aiohttp.ClientSession(
         connector=aiohttp.TCPConnector(limit=64, ttl_dns_cache=300, ssl=False),
@@ -52,6 +54,8 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        if app.state.channel_bot:
+            await app.state.channel_bot.session.close()
         await close_profile_cache()
         await stop_username_refresh()
         http_client = getattr(app.state, "http_client", None)

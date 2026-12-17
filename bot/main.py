@@ -11,7 +11,7 @@ from loguru import logger
 
 from bot.config import settings
 from bot.database import init_db
-from bot.handlers import start, subscription, advertiser, admin, feedback
+from bot.handlers import channel_gate, start, subscription, advertiser, admin, feedback
 from bot.services.expiry_notifier import expiry_notification_loop
 from bot.services.operations import operations_loop
 from bot.utils.status_messages import consume_startup_message, pick_shutdown_message
@@ -104,6 +104,13 @@ async def main() -> None:
     # Register startup/shutdown hooks
     dp.startup.register(on_startup)
     dp.shutdown.register(on_shutdown)
+
+    if settings.required_channel_enabled:
+        gate = channel_gate.ChannelGate()
+        dp.message.middleware(gate)
+        dp.callback_query.middleware(gate)
+        dp.pre_checkout_query.middleware(gate)
+        dp.include_router(channel_gate.router)
 
     # Register routers
     dp.include_router(feedback.router)

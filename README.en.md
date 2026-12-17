@@ -87,6 +87,12 @@ The service is built on a modular architecture: user interfaces (the Telegram bo
 
 ---
 
+## Required channel membership
+
+Make the bot an administrator of the public channel. Set `REQUIRED_CHANNEL_ENABLED=true` in the local environment for both services and configure the username, join URL and cache TTL as shown in `.env.example`. Restart both processes with the same SQLite database. The shared cache table is created automatically. Set the flag to `false` and restart both services to disable the check.
+
+Membership events update access for all users, including admins. If an event is missed, the next action after cache expiry checks Telegram again (10 minutes for members by default, up to 30 seconds for non-members). Manual checks are limited to one every 3 seconds. Temporary outages allow up to 5 extra minutes for previously verified members. Referral attribution survives onboarding. Leaving the channel blocks the bot menu and Mini App actions while preserving existing VPN keys, support and payment settlement.
+
 ## Pricing Plans
 - **1 month**: 135 ₽ · 115 ⭐ · $1.69 USD
 - **3 months**: 339 ₽ · 285 ⭐ · $4.19 USD

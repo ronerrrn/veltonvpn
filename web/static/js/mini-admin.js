@@ -12,6 +12,7 @@
       body: body && JSON.stringify(body)
     });
     const data = await response.json();
+    if (showChannelGate(data)) throw Error(data.detail.message);
     if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Проверьте заполненные поля');
     return data;
   }

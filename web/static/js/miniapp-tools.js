@@ -42,6 +42,7 @@
       body: JSON.stringify(body)
     });
     const data = await res.json();
+    if (showChannelGate(data)) throw Error(data.detail.message);
     if (!res.ok) {
       throw new Error(typeof data.detail === 'string' ? data.detail : 'Проверьте введённые данные.');
     }

@@ -611,3 +611,21 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+#channel-gate::backdrop { background: #000; }
+#channel-gate {
+  margin: auto;
+  width: min(390px, 92vw);
+  padding: clamp(20px, 6vw, 32px);
+  border: 1px solid #303030;
+  border-radius: 24px;
+  background: radial-gradient(ellipse at top, #202020, #0d0d0d 72%);
+  color: #fff;
+  text-align: center;
+}
+#channel-gate .brand { justify-content: center; margin-bottom: 28px; }
+#channel-gate h2 { font: 700 25px/1.15 var(--display); }
+#channel-gate p { margin: 12px 0 22px; color: #bdbdbd; }
+#channel-gate button { width: 100%; margin-top: 10px; min-height: 48px; }
+#channel-gate a { color: #fff; text-underline-offset: 4px; }
+#channel-gate #channel-status { font-size: 13px; min-height: 2.9em; margin: 16px 0; }

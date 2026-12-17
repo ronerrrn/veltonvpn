@@ -102,6 +102,13 @@ async def cmd_start(message: Message) -> None:
     if not message.from_user:
         return
 
+    user = await register_start(message)
+    text, keyboard = await start_menu(user)
+    await message.answer(text, reply_markup=keyboard, parse_mode="HTML", link_preview_options=NO_PREVIEW)
+
+
+async def register_start(message: Message):
+    """Preserve referral attribution even when onboarding pauses for a channel join."""
     # Check for referral deep link
     referred_by = None
     if message.text and len(message.text.split()) > 1:
@@ -135,8 +142,12 @@ async def cmd_start(message: Message) -> None:
             if not any(p.status == "paid" for p in payments):
                 await crud.attach_referrer(message.from_user.id, referred_by)
 
+    return user
+
+
+async def start_menu(user):
     text, keyboard = welcome_text(), main_menu_kb()
-    if user.pending_trial_username:
+    if user and user.pending_trial_username:
         try:
             sub = await activate_trial(user.telegram_id)
         except Exception:
@@ -146,7 +157,7 @@ async def cmd_start(message: Message) -> None:
             if sub:
                 text, keyboard = trial_text(sub), main_menu_kb(newcomer=True)
 
-    await message.answer(text, reply_markup=keyboard, parse_mode="HTML", link_preview_options=NO_PREVIEW)
+    return text, keyboard
 
 
 @router.callback_query(F.data.in_({"back_welcome", "retry_trial"}))
