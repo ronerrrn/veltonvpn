@@ -24,17 +24,10 @@ from bot.services.subscription_lookup import (
     resolve_subscription_for_query,
 )
 from bot.utils.helpers import format_bytes, format_remaining_time
+from web import admin_security
 from web.auth import (
-    clear_admin_cookie,
-    clear_login_failures,
-    extract_client_ip,
-    get_current_admin,
-    is_https_request,
-    is_login_rate_limited,
-    record_failed_login,
-    require_admin,
-    set_admin_cookie,
-    verify_credentials,
+    COOKIE_NAME, STATE_ERRORS, extract_client_ip, get_current_admin,
+    require_https, session_token, set_admin_cookie,
 )
 
 router = APIRouter(tags=["pages"])
@@ -94,7 +87,6 @@ async def home_page(request: Request):
             channel_url=settings.channel_url,
             support_url=settings.support_chat_url,
             bot_username="VelTonVPN_bot",
-            is_admin=bool(get_current_admin(request)),
         )
         etag = f'"{hashlib.sha256(html_body.encode("utf-8")).hexdigest()[:16]}"'
         _HOME_CACHE = (cache_key, html_body, etag)
@@ -267,7 +259,6 @@ async def subscription_page(request: Request, q: Optional[str] = None):
             "error_msg": error_msg,
             "channel_url": settings.channel_url,
             "support_url": settings.support_chat_url,
-            "is_admin": bool(get_current_admin(request)),
         },
     )
 
@@ -278,8 +269,8 @@ async def subscription_page(request: Request, q: Optional[str] = None):
 
 @router.get("/admin-panel/login", response_class=HTMLResponse)
 @router.get("/admin/login", response_class=HTMLResponse)
-async def admin_login_page(request: Request):
-    """Admin login page."""
+def admin_login_page(request: Request):
+    require_https(request)
     if get_current_admin(request):
         return RedirectResponse(url="/admin-panel", status_code=status.HTTP_302_FOUND)
 
@@ -293,50 +284,46 @@ async def admin_login_page(request: Request):
 
 @router.post("/admin-panel/login", response_class=HTMLResponse)
 @router.post("/admin/login", response_class=HTMLResponse)
-async def admin_login_submit(
+def admin_login_submit(
     request: Request,
-    response: Response,
-    username: str = Form(...),
-    password: str = Form(...),
+    username: str = Form(""),
+    password: str = Form(""),
+    code: str = Form(""),
 ):
-    """Handle admin login form submission."""
-    client_ip = extract_client_ip(request)
-    templates = request.app.state.templates
+    require_https(request)
+    try:
+        result, token = admin_security.authenticate(extract_client_ip(request), username, password, code)
+    except STATE_ERRORS:
+        result, token = 503, None
+    if token:
+        response = RedirectResponse("/admin-panel", status_code=302)
+        set_admin_cookie(response, token)
+        return response
 
-    if is_login_rate_limited(client_ip):
-        return templates.TemplateResponse(
-            request=request,
-            name="admin/login.html",
-            context={"error": "Слишком много попыток входа. Попробуйте через 15 минут."},
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        )
-
-    if verify_credentials(username, password):
-        clear_login_failures(client_ip)
-        resp = RedirectResponse(url="/admin-panel", status_code=status.HTTP_302_FOUND)
-        set_admin_cookie(
-            resp,
-            settings.web_admin_username.strip(),
-            secure=is_https_request(request),
-        )
-        return resp
-
-    record_failed_login(client_ip)
-    return templates.TemplateResponse(
-        request=request,
-        name="admin/login.html",
-        context={"error": "Неверный логин или пароль"},
-        status_code=status.HTTP_401_UNAUTHORIZED,
+    errors = {
+        401: "Проверьте логин, пароль и одноразовый код.",
+        429: "Слишком много попыток. Попробуйте через 15 минут.",
+        503: "Вход временно недоступен. Проверьте настройку 2FA на сервере.",
+    }
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="admin/login.html",
+        context={"error": errors[result]}, status_code=result,
     )
 
 
-@router.get("/admin-panel/logout")
-@router.get("/admin/logout")
-async def admin_logout():
-    """Logout admin and redirect to login page."""
-    resp = RedirectResponse(url="/admin-panel/login", status_code=status.HTTP_302_FOUND)
-    clear_admin_cookie(resp)
-    return resp
+@router.post("/admin-panel/logout")
+@router.post("/admin/logout")
+def admin_logout(request: Request):
+    require_https(request)
+    token = session_token(request)
+    if token:
+        try:
+            admin_security.revoke(token)
+        except STATE_ERRORS:
+            raise HTTPException(503, "Не удалось отозвать сессию") from None
+    response = RedirectResponse("/admin-panel/login", status_code=303)
+    response.delete_cookie(COOKIE_NAME, secure=True, httponly=True, samesite="strict")
+    return response
 
 
 @router.get("/admin-panel", response_class=HTMLResponse)

@@ -83,7 +83,7 @@ async def add_security_headers(request: Request, call_next):
     path = request.url.path
     if path in {"/app", "/api/miniapp/me"}:
         response.headers.append("Server-Timing", f"app;dur={(perf_counter() - started) * 1000:.1f}")
-    if path.startswith(("/admin", "/api/admin", "/api/miniapp/")):
+    if path.startswith(("/admin", "/api/admin", "/api/miniapp/", "/api/subscription/lookup")):
         response.headers["Cache-Control"] = "no-store"
     return response
 

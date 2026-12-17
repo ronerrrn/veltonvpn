@@ -32,6 +32,8 @@ if __name__ == "__main__":
         host=host,
         port=port,
         access_log=False,
+        proxy_headers=True,
+        forwarded_allow_ips="127.0.0.1,::1",
         # Auto-reload is a dev-only feature; enable explicitly with WEB_RELOAD=1
         reload=os.getenv("WEB_RELOAD", "0") == "1",
     )
