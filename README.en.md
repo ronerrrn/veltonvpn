@@ -186,7 +186,7 @@ veltonvpn/
 │   └── __init__.py
 ├── .env.example                   # Environment variables template
 ├── .gitignore
-├── deploy.py                      # Deployment automation script (Paramiko)
+├── deploy.py                      # Deployment automation script ([OpenSSH](docs/operations.md))
 ├── deploy_to_server.bat           # Quick Windows deployment launcher
 ├── happ_descriptions.json         # Server descriptions for Happ client
 ├── happ_meta.json                 # Subscription metadata for Happ client

@@ -1,12 +1,22 @@
-﻿# ═══════════════════════════════════════════════════════════════
-#  VelTon VPN — Windows Deploy Script (PowerShell)
-# ═══════════════════════════════════════════════════════════════
 param(
-    [string]$Server = $(if ($env:DEPLOY_SERVER) { $env:DEPLOY_SERVER } else { "user@your-server-ip" }),
-    [string]$Port = $(if ($env:DEPLOY_PORT) { $env:DEPLOY_PORT } else { "22" })
+    [string]$Server,
+    [string]$Port,
+    [string]$Jump,
+    [string]$Key,
+    [string]$JumpKey,
+    [string]$JumpPort,
+    [switch]$Check
 )
 
-$ProjectDir = Split-Path -Parent $PSScriptRoot
-Set-Location $ProjectDir
-
-python "$ProjectDir\deploy.py" $Server $Port
+& {
+    $options = @()
+    if ($Server) { $options += $Server }
+    if ($Port) { $options += '--port', $Port }
+    if ($Jump) { $options += '--jump', $Jump }
+    if ($Key) { $options += '--key', $Key }
+    if ($JumpKey) { $options += '--jump-key', $JumpKey }
+    if ($JumpPort) { $options += '--jump-port', $JumpPort }
+    if ($Check) { $options += '--check' }
+    python "$PSScriptRoot\..\deploy.py" @options
+}
+exit $LASTEXITCODE
