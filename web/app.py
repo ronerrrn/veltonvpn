@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI):
     app.state.channel_bot = Bot(settings.bot_token) if settings.required_channel_enabled else None
     marzban.set_pooled(True)
     app.state.http_client = aiohttp.ClientSession(
-        connector=aiohttp.TCPConnector(limit=64, ttl_dns_cache=300, ssl=False),
+        connector=aiohttp.TCPConnector(limit=64, ttl_dns_cache=300, ssl=marzban.tls),
         timeout=aiohttp.ClientTimeout(total=10),
     )
     try:

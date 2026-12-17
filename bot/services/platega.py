@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 import aiohttp
 from loguru import logger
 
+from bot.services.transport import checked_url
 from bot.config import PLANS, settings
 from bot.database import crud
 from bot.services.activation import (
@@ -32,7 +33,7 @@ class PlategaService:
     def __init__(self) -> None:
         self.merchant_id = settings.platega_merchant_id.strip()
         self.secret = settings.platega_secret.strip()
-        self.base_url = settings.platega_base_url.rstrip("/")
+        self.base_url = checked_url(settings.platega_base_url.rstrip("/"))
 
     @property
     def enabled(self) -> bool:
@@ -62,6 +63,7 @@ class PlategaService:
                 url,
                 headers=self._headers(),
                 json=json_data,
+                allow_redirects=False,
             ) as resp:
                 raw = await resp.text()
                 try:
@@ -69,7 +71,7 @@ class PlategaService:
                 except Exception:
                     data = {}
 
-                if resp.status >= 400:
+                if resp.status >= 300:
                     trace_id = (data or {}).get("traceId") if isinstance(data, dict) else None
                     logger.error(
                         f"Platega API error {resp.status} on {method} {endpoint}: "

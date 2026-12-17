@@ -36,7 +36,7 @@ async def get_bot_username(*, background: bool = False) -> str:
             url = f"https://api.telegram.org/bot{settings.bot_token}/getMe"
             timeout = aiohttp.ClientTimeout(total=3)
             async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(url) as resp:
+                async with session.get(url, allow_redirects=False) as resp:
                     data = await resp.json(content_type=None)
             if resp.status == 200 and data.get("ok"):
                 username = (data.get("result") or {}).get("username")

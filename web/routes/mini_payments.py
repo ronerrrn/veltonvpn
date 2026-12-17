@@ -121,7 +121,7 @@ async def create_miniapp_payment(
         }
         timeout = aiohttp.ClientTimeout(total=15)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(api_url, json=payload) as resp:
+            async with session.post(api_url, json=payload, allow_redirects=False) as resp:
                 data = await resp.json()
                 if not data.get("ok"):
                     logger.error(f"Telegram Stars invoice error: {data.get('description')}")

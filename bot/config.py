@@ -35,6 +35,7 @@ class Settings(BaseSettings):
 
     # Marzban
     marzban_base_url: str = "https://localhost:8443/api"
+    marzban_ca_file: str = ""
     marzban_username: str = "admin"
     marzban_password: str = ""
 

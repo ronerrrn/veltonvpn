@@ -39,8 +39,10 @@ class CryptoBotService:
         timeout = aiohttp.ClientTimeout(total=15)
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.request(
-                method, url, headers=headers, json=params
+                method, url, headers=headers, json=params, allow_redirects=False
             ) as resp:
+                if 300 <= resp.status < 400:
+                    raise RuntimeError("CryptoBot redirect refused")
                 data = await resp.json()
                 if not data.get("ok"):
                     logger.error(f"CryptoBot error: {data}")

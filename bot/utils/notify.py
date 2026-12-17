@@ -31,7 +31,7 @@ async def send_message(
     try:
         timeout = aiohttp.ClientTimeout(total=15)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(url, json=payload) as resp:
+            async with session.post(url, json=payload, allow_redirects=False) as resp:
                 data = await resp.json(content_type=None)
                 if resp.status != 200 or not data.get("ok"):
                     logger.error(
