@@ -24,7 +24,7 @@
         <label class="form-label" for="username">Логин</label>
         <input 
           type="text" 
-          id="username" 
+          id="username" autocomplete="username"
           name="username" 
           class="input-field" 
           style="width: 100%;" 
@@ -38,13 +38,23 @@
         <label class="form-label" for="password">Пароль</label>
         <input 
           type="password" 
-          id="password" 
+          id="password" autocomplete="current-password"
           name="password" 
           class="input-field" 
           style="width: 100%;" 
           placeholder="••••••••" 
           required
         >
+      </div>
+
+      <div class="form-group" style="margin-bottom: 24px;">
+        <label class="form-label" for="code">Код из приложения или резервный код</label>
+        <input type="password" id="code" name="code" class="input-field" style="width: 100%;"
+               autocomplete="one-time-code" autocapitalize="off" spellcheck="false"
+               minlength="6" maxlength="32" required aria-describedby="code-hint">
+        <p id="code-hint" style="margin-top: 8px; color: var(--text-secondary); font-size: .85rem;">
+          Введите 6 цифр из приложения для аутентификации или одноразовый резервный код.
+        </p>
       </div>
 
       <button type="submit" class="btn btn-primary btn-block">

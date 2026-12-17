@@ -24,3 +24,6 @@ venv/
 logs/
 /velton_deploy.tar.gz
 /backups/
+/.velton-admin/
+*.sqlite3-journal
+*.bundle

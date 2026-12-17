@@ -5,6 +5,8 @@ from pydantic import Field
 from typing import List
 from decimal import Decimal
 
+from bot.safe_logging import configure_logging
+
 
 class Settings(BaseSettings):
     # Telegram
@@ -30,11 +32,13 @@ class Settings(BaseSettings):
     web_admin_username: str = "admin"
     web_admin_password: str = ""
     web_secret_key: str = ""
+    web_admin_state_dir: str = ".velton-admin"
     site_domain: str = "https://veltonvpn.win"  # Later when domain is purchased, e.g. "https://veltonvpn.com"
     use_site_subscription: bool = True  # False until domain is connected
 
     # Marzban
     marzban_base_url: str = "https://localhost:8443/api"
+    marzban_ca_file: str = ""
     marzban_username: str = "admin"
     marzban_password: str = ""
 
@@ -79,9 +83,11 @@ class Settings(BaseSettings):
         "env_file": ".env",
         "env_file_encoding": "utf-8",
         "extra": "ignore",
+        "hide_input_in_errors": True,
     }
 
 
+configure_logging()
 settings = Settings()  # type: ignore[call-arg]
 
 

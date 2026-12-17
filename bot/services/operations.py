@@ -10,6 +10,7 @@ from loguru import logger
 from sqlalchemy import select, update
 from sqlalchemy.engine import make_url
 
+from bot.services.transport import checked_url
 from bot.config import settings
 from bot.database import crud
 from bot.database.models import Health, Payment, SiteIncident, Subscription
@@ -138,7 +139,7 @@ async def report(bot, name, check):
         ok = False
         timeout = isinstance(exc, asyncio.TimeoutError)
         detail = str(exc) if isinstance(exc, CheckError) else type(exc).__name__
-        logger.warning("Check {}: {}", name, detail)
+        logger.warning("check_failed")
     async with crud.async_session() as db, db.begin():
         prev = await db.get(Health, name)
         alert = (prev.ok != ok or (not ok and prev.detail != detail)) if prev else not ok
@@ -176,7 +177,9 @@ async def report(bot, name, check):
 
 async def site_check(url):
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as session:
-        async with session.get(url) as response:
+        async with session.get(checked_url(url), allow_redirects=False) as response:
+            if 300 <= response.status < 400:
+                raise CheckError("HTTP redirect")
             response.raise_for_status()
             if url.endswith("/healthz") and (await response.json()).get("ok") is not True:
                 raise CheckError("Ошибка проверки БД")

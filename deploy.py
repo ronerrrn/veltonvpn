@@ -90,7 +90,7 @@ def connect(host, port, user, password, sock=None, attempts=4, label=""):
             return client
         except Exception as exc:
             last = exc
-            print(f"   … {label or host}: попытка {attempt}/{attempts} — {type(exc).__name__}: {exc}")
+            print(f"   … {label or host}: попытка {attempt}/{attempts} — {type(exc).__name__}")
             if attempt < attempts:
                 time.sleep(2)
     raise RuntimeError(f"не удалось подключиться к {label or host}: {last}")
@@ -105,7 +105,7 @@ def open_jump_channel(jump_client, host, port):
             )
         except Exception as exc:
             last = exc
-            print(f"   … туннель к {host}:{port}: попытка {attempt}/4 — {type(exc).__name__}: {exc}")
+            print(f"   … туннель к {host}:{port}: попытка {attempt}/4 — {type(exc).__name__}")
             time.sleep(2)
     raise RuntimeError(f"не удалось открыть SSH-туннель к {host}:{port}: {last}")
 
@@ -119,12 +119,11 @@ def stream_command(client, command, timeout=600):
             break
         text = line.decode("utf-8", "replace") if isinstance(line, (bytes, bytearray)) else line
         out_chunks.append(text)
-        print(text, end="", flush=True)
     err = stderr.read()
     if isinstance(err, (bytes, bytearray)):
         err = err.decode("utf-8", "replace")
     if err.strip():
-        print(err, end="", flush=True)
+        print("Сервер вернул диагностический вывод. Проверьте статус релиза.")
     code = stdout.channel.recv_exit_status()
     return code, "".join(out_chunks) + err
 
@@ -283,7 +282,7 @@ def main():
             print(f"\n⚠️ Скрипт на сервере завершился с кодом {code}.")
             raise RuntimeError("Релиз не выполнен, проверьте журнал отката")
     except Exception as exc:
-        print(f"\n❌ Ошибка деплоя: {type(exc).__name__}: {exc}")
+        print(f"\n❌ Ошибка деплоя: {type(exc).__name__}")
         print("   Проверьте, что jump-хост (если используется) и сервер доступны, а пароли верны.")
         print("   Быстрая проверка: python deploy.py user@server-ip 22 user@jump-ip --check")
         raise SystemExit(1) from exc

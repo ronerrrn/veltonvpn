@@ -150,7 +150,7 @@ async def pay_with_bonus(callback: CallbackQuery) -> None:
         )
         await crud.update_payment_status(payment.id, status="paid")
     except Exception as exc:
-        logger.exception(f"Bonus activation failed for user {tg_id}: {exc}")
+        logger.exception("bonus_failed")
         await callback.answer(
             "Активация задерживается. Повторная попытка пройдёт автоматически.", show_alert=True
         )
@@ -221,40 +221,37 @@ async def process_stars_payment(message: Message) -> None:
     payload = payment_info.invoice_payload
     parts = payload.split(":")
     if len(parts) < 3:
-        logger.warning(f"Stars payment invalid payload: {payload!r}")
+        logger.warning("invalid_payload")
         return
     try:
         payment_id = int(parts[0])
     except ValueError:
-        logger.warning(f"Stars payment invalid payment_id in payload: {payload!r}")
+        logger.warning("invalid_id")
         return
     plan_key = parts[2]
 
     # Idempotency: never activate the same payment twice
     payment = await crud.get_payment_by_id(payment_id)
     if not payment or payment.telegram_id != message.from_user.id:
-        logger.warning(f"Stars payment {payment_id}: not found or wrong user")
+        logger.bind(payment_id=payment_id).warning("unknown_payment")
         return
     if payment.method != "stars":
-        logger.warning(f"Stars payment {payment_id}: wrong method {payment.method}")
+        logger.bind(payment_id=payment_id).warning("wrong_method")
         return
     if payment.status == "paid":
-        logger.info(f"Stars payment {payment_id} already processed")
+        logger.bind(payment_id=payment_id).info("already_paid")
         return
     if payment.plan_key != plan_key or plan_key not in PLANS:
-        logger.warning(f"Stars payment {payment_id}: plan mismatch")
+        logger.bind(payment_id=payment_id).warning("plan_mismatch")
         return
     if payment_info.currency != "XTR" or payment_info.total_amount < int(payment.amount):
-        logger.warning(
-            f"Stars payment {payment_id}: amount/currency mismatch "
-            f"({payment_info.total_amount} {payment_info.currency} vs {payment.amount} XTR)"
-        )
+        logger.bind(payment_id=payment_id).warning("amount_mismatch")
         return
 
     if not await crud.claim_payment_for_activation(
         payment_id, charge_id=payment_info.telegram_payment_charge_id
     ):
-        logger.info(f"Stars payment {payment_id} already claimed or processed")
+        logger.bind(payment_id=payment_id).info("already_claimed")
         return
 
     await _activate_vpn(
@@ -326,7 +323,7 @@ async def pay_with_crypto(callback: CallbackQuery) -> None:
             text, reply_markup=kb, parse_mode="HTML"
         )
     except Exception as e:
-        logger.error(f"CryptoBot invoice error: {e}")
+        logger.error("invoice_failed")
         await callback.answer("❌ Ошибка создания инвойса. Попробуй позже.", show_alert=True)
 
     await callback.answer()
@@ -376,9 +373,7 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
             return
 
         if not invoice_matches_payment(payment, invoice):
-            logger.error(
-                f"CryptoBot invoice {payment.external_id} mismatch for payment #{payment.id}"
-            )
+            logger.bind(payment_id=payment.id).error("invoice_mismatch")
             await callback.answer(
                 "❌ Данные платежа не совпадают. Обратись в поддержку.",
                 show_alert=True,
@@ -404,7 +399,7 @@ async def check_crypto_payment(callback: CallbackQuery) -> None:
         await crud.update_payment_status(payment_id, status="paid")
         await callback.answer("✅ Оплата подтверждена!", show_alert=True)
     except Exception as e:
-        logger.error(f"CryptoBot check error: {e}")
+        logger.error("check_failed")
         await callback.answer("❌ Ошибка проверки. Попробуй позже.", show_alert=True)
 
 
@@ -440,7 +435,7 @@ async def _start_rub_payment(
             use_bonus=use_bonus,
         )
     except Exception as exc:
-        logger.error(f"Platega payment creation error: {exc}")
+        logger.error("create_failed")
         await callback.answer(
             "❌ Не удалось создать платёж. Попробуй позже или выбери Stars / CryptoBot.",
             show_alert=True,
@@ -544,9 +539,7 @@ async def check_rub_payment(callback: CallbackQuery) -> None:
 
         if status == "CONFIRMED":
             if not transaction_matches_payment(payment, data):
-                logger.error(
-                    f"Platega transaction {transaction_id} does not match payment #{payment.id}"
-                )
+                logger.bind(payment_id=payment.id).error("transaction_mismatch")
                 await callback.answer(
                     "❌ Данные платежа не совпадают. Обратись в поддержку.",
                     show_alert=True,
@@ -576,7 +569,7 @@ async def check_rub_payment(callback: CallbackQuery) -> None:
             show_alert=True,
         )
     except Exception as exc:
-        logger.error(f"Platega status check error: {exc}")
+        logger.error("check_failed")
         await callback.answer(
             "❌ Не удалось проверить платёж. Попробуй позже.",
             show_alert=True,
@@ -632,7 +625,7 @@ async def promo_activate_code(message: Message, state: FSMContext) -> None:
         await message.answer(f"❌ {exc}", reply_markup=main_menu_kb())
         return
     except Exception:
-        logger.exception("Promo activation failed for {}", message.from_user.id)
+        logger.exception("promo_failed")
         await message.answer(
             "❌ Не удалось активировать промокод. Обратитесь в поддержку @sidneyvpn.",
             reply_markup=main_menu_kb(),

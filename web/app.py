@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI):
     app.state.channel_bot = Bot(settings.bot_token) if settings.required_channel_enabled else None
     marzban.set_pooled(True)
     app.state.http_client = aiohttp.ClientSession(
-        connector=aiohttp.TCPConnector(limit=64, ttl_dns_cache=300, ssl=False),
+        connector=aiohttp.TCPConnector(limit=64, ttl_dns_cache=300, ssl=marzban.tls),
         timeout=aiohttp.ClientTimeout(total=10),
     )
     try:
@@ -83,7 +83,7 @@ async def add_security_headers(request: Request, call_next):
     path = request.url.path
     if path in {"/app", "/api/miniapp/me"}:
         response.headers.append("Server-Timing", f"app;dur={(perf_counter() - started) * 1000:.1f}")
-    if path.startswith(("/admin", "/api/admin", "/api/miniapp/")):
+    if path.startswith(("/admin", "/api/admin", "/api/miniapp/", "/api/subscription/lookup")):
         response.headers["Cache-Control"] = "no-store"
     return response
 

@@ -24,6 +24,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from loguru import logger
 
+from bot.services.transport import checked_url
 from bot.config import settings
 from bot.services import devices
 from bot.services.marzban import marzban
@@ -411,7 +412,8 @@ async def serve_subscription(
             sub_path = "/" + sub_path
         marzban_sub_url = f"{marzban.subscription_base_url()}{sub_path}"
     elif sub.subscription_url and not is_public_site_url(sub.subscription_url):
-        marzban_sub_url = sub.subscription_url
+        stored_path = urlparse(sub.subscription_url).path
+        marzban_sub_url = f"{marzban.subscription_base_url()}/{stored_path.lstrip('/')}"
 
     # If this is a VPN client requesting configs
     if is_vpn_client:
@@ -433,11 +435,14 @@ async def serve_subscription(
             session_cm = nullcontext(pooled_client) if use_pooled else aiohttp.ClientSession()
             async with session_cm as session:
                 async with session.get(
-                    marzban_sub_url,
+                    checked_url(marzban_sub_url),
                     headers={"User-Agent": user_agent or "VelTonVPN/1.0"},
-                    ssl=False,
+                    ssl=marzban.tls,
+                    allow_redirects=False,
                     timeout=aiohttp.ClientTimeout(total=10),
                 ) as resp:
+                    if 300 <= resp.status < 400:
+                        raise RuntimeError("Subscription redirect refused")
                     content = await resp.read()
                     resp_status = resp.status
                     resp_headers = resp.headers
@@ -459,7 +464,7 @@ async def serve_subscription(
             headers["Cache-Control"] = "private, no-store"
             return Response(content=content, status_code=resp_status, headers=headers)
         except Exception as e:
-            logger.error(f"Subscription proxy error for {sub.marzban_username}: {e}")
+            logger.error("proxy_failed")
             return PlainTextResponse(
                 "# VelTon VPN Subscription temporarily unavailable",
                 status_code=502,
