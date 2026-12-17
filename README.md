@@ -199,7 +199,7 @@ veltonvpn/
 │   └── __init__.py
 ├── .env.example                   # Шаблон переменных окружения
 ├── .gitignore
-├── deploy.py                      # Скрипт автоматизации деплоя (Paramiko)
+├── deploy.py                      # Скрипт автоматизации деплоя ([OpenSSH](docs/operations.md))
 ├── deploy_to_server.bat           # Быстрый запуск деплоя из Windows
 ├── happ_descriptions.json         # Описания серверов для клиента Happ
 ├── happ_meta.json                 # Метаданные подписки для клиента Happ
