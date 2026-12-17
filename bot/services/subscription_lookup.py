@@ -39,8 +39,7 @@ async def sync_sub_from_marzban_data(
             changes["expires_at"] = live_expires
             if not sub.expires_at or abs((live_expires - sub.expires_at).total_seconds()) > 60:
                 changes.update(notified_24h=False, notified_10h=False, notified_1h=False)
-    if changes:
-        await crud.sync_subscription(sub.id, changes)
+    if changes and await crud.sync_subscription(sub.id, changes, observed=sub):
         for key, value in changes.items():
             setattr(sub, key, value)
 

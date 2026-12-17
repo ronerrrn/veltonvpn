@@ -96,10 +96,26 @@ Make the bot an administrator of the public channel. Set `REQUIRED_CHANNEL_ENABL
 Membership events update access for all users, including admins. If an event is missed, the next action after cache expiry checks Telegram again (10 minutes for members by default, up to 30 seconds for non-members). Manual checks are limited to one every 3 seconds. Temporary outages allow up to 5 extra minutes for previously verified members. Referral attribution survives onboarding. Leaving the channel blocks the bot menu and Mini App actions while preserving existing VPN keys, support and payment settlement.
 
 ## Pricing Plans
+
+One subscription covers 5 devices (`DEVICE_LIMIT` in `bot/config.py`). HWID tracks subscription refreshes. The server does not enforce a concurrent connection cap.
+
 - **1 month**: 135 ₽ · 115 ⭐ · $1.69 USD
 - **3 months**: 339 ₽ · 285 ⭐ · $4.19 USD
 - **6 months**: 609 ₽ · 510 ⭐ · $7.49 USD
 - **12 months**: 1079 ₽ · 915 ⭐ · $13.49 USD
+
+### Extra traffic
+
+Choose /sub → «Докупить трафик» in the bot or «Оплата» → «Трафик» in the Mini App. A valid subscription with a finite quota qualifies, including trials and accounts that have exhausted their allowance. Packages stack without changing the key, expiry or usage counter.
+
+| Pack | SBP | Telegram Stars | CryptoBot | Referrer bonus |
+| --- | ---: | ---: | ---: | ---: |
+| 250 GB | 79 ₽ | 67 | 0.99 USDT | 10 |
+| 500 GB | 119 ₽ | 101 | 1.49 USDT | 15 |
+
+Configure sizes, prices and rewards in `TRAFFIC_PACKS` in `bot/config.py`. Each paid pack earns the listed bonus for a regular referrer or the existing 50% commission for an advertiser. The first paid month still qualifies for its own bonus. Bonus spending is limited to subscriptions.
+
+Back up SQLite and update the bot and web service together. Startup creates the `traffic_orders` table. See the [operations guide](docs/operations.md).
 
 ---
 

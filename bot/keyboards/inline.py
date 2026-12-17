@@ -2,7 +2,7 @@
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
-from bot.config import PLANS, settings
+from bot.config import PLANS, TRAFFIC_PACKS, checkout_product, settings
 
 # ═══════════════════════════════════════════════════════════════
 #  MAIN MENU
@@ -74,7 +74,9 @@ def payment_method_kb(
     action: str = "buy",
     bonus_balance: int = 0,
 ) -> InlineKeyboardMarkup:
-    plan = PLANS[plan_key]
+    plan = checkout_product(plan_key)
+    if plan_key in TRAFFIC_PACKS:
+        bonus_balance = 0
     plan_rub = int(plan["rub"])
     rows = []
 
@@ -123,7 +125,7 @@ def payment_method_kb(
 #  SUBSCRIPTION INFO
 # ═══════════════════════════════════════════════════════════════
 
-def subscription_kb(sub_url: str) -> InlineKeyboardMarkup:
+def subscription_kb(sub_url: str, *, can_top_up: bool = False) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -143,6 +145,7 @@ def subscription_kb(sub_url: str) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(text="📊 Использование трафика", callback_data="usage"),
             ],
+            *([[InlineKeyboardButton(text="Докупить трафик", callback_data="traffic")]] if can_top_up else []),
             [InlineKeyboardButton(text="◀️ Главное меню", callback_data="back_main")],
         ]
     )

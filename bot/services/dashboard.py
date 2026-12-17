@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from bot.database import crud
-from bot.database.models import User, Subscription, TrialGrant, Payment, Activation
+from bot.database.models import User, Subscription, TrialGrant, Payment, Activation, TrafficOrder
 
 MOSCOW = timedelta(hours=3)
 
@@ -23,11 +23,16 @@ async def dashboard():
         active = dict((await db.execute(select(Subscription.telegram_id, Subscription.plan_key)
                                        .where(crud.active_subscription_filter()).order_by(Subscription.id))).all())
         trials = dict((await db.execute(select(TrialGrant.telegram_id, TrialGrant.started_at))).all())
-        payments = (await db.execute(select(Payment.telegram_id, Payment.updated_at, Payment.currency, Payment.amount)
-                                     .where(Payment.status == "paid", Payment.amount > 0))).all()
+        payments = (await db.execute(
+            select(Payment.telegram_id, Payment.updated_at, Payment.currency, Payment.amount,
+                   TrafficOrder.traffic_bytes)
+            .outerjoin(TrafficOrder, TrafficOrder.payment_id == Payment.id)
+            .where(Payment.status == "paid", Payment.amount > 0)
+        )).all()
         extensions = set(await db.scalars(
             select(Payment.telegram_id).join(Activation, Activation.payment_id == Payment.id)
-            .where(Payment.status == "paid", Payment.amount > 0, Activation.created.is_(False))
+            .where(Payment.status == "paid", Payment.amount > 0, Activation.created.is_(False),
+                   ~Payment.id.in_(select(TrafficOrder.payment_id)))
         ))
     for created in users:
         day = (created + MOSCOW).date()
@@ -35,7 +40,8 @@ async def dashboard():
             days[day]["signups"] += 1
     buyers = Counter()
     converted = set()
-    for uid, paid, currency, amount in payments:
+    packs, traffic_gb = 0, 0
+    for uid, paid, currency, amount, traffic in payments:
         buyers[uid] += 1
         if uid in trials and trials[uid] <= paid:
             converted.add(uid)
@@ -46,9 +52,13 @@ async def dashboard():
             gross["today"][currency] += Decimal(str(amount))
         if day.replace(day=1) == today.replace(day=1):
             gross["month"][currency] += Decimal(str(amount))
+            if traffic:
+                packs += 1
+                traffic_gb += traffic // 1024**3
     return dict(users=len(users), active=len(active), paid=sum(uid in buyers for uid in active),
                 trial=sum(plan == "trial" for plan in active.values()), trials=len(trials),
                 converted=len(converted), renewed=len(extensions), buyers=len(buyers), repeat=sum(n > 1 for n in buyers.values()),
+                packs=packs, trafficGb=traffic_gb,
                 revenue={k: {c: str(v.quantize(Decimal("0.01"))) for c, v in values.items()}
                          for k, values in gross.items()},
                 series=[dict(date=day.strftime("%d.%m"), **values) for day, values in days.items()])

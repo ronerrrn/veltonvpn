@@ -282,6 +282,17 @@ class ServerRequest(Base):
 
 
 
+class TrafficOrder(Base):
+    """Immutable purchase terms, bound to the subscription at checkout."""
+
+    __tablename__ = "traffic_orders"
+
+    payment_id = Column(Integer, primary_key=True, autoincrement=False)
+    subscription_id = Column(Integer, nullable=False)
+    traffic_bytes = Column(BigInteger, nullable=False)
+    referral_bonus = Column(Integer, nullable=False)
+
+
 class Activation(Base):
     """Durable Marzban target. A nullable unique owner serializes open purchases."""
 

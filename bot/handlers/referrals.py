@@ -5,7 +5,7 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
-from bot.config import settings
+from bot.config import TRAFFIC_PACKS, settings
 from bot.database import crud
 from bot.keyboards.inline import advertiser_referral_kb, back_kb, bonus_withdraw_cancel_kb, user_referral_kb
 from bot.services.referral import ADVERTISER_COMMISSION_PERCENT, FIRST_MONTH_BONUS, MIN_BONUS_WITHDRAWAL, RENEWAL_MONTH_BONUS, format_money
@@ -108,11 +108,15 @@ async def show_referral(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
+    pack_rewards = ", ".join(
+        f"{p['bonus']} за {p['traffic_gb']} ГБ" for p in TRAFFIC_PACKS.values()
+    )
     text = (
         "🎁 <b>Бонусы за друзей</b>\n\n"
         f"Поделись ссылкой с друзьями. За первый оплаченный месяц каждого друга "
         f"ты получишь <b>{FIRST_MONTH_BONUS} бонусов</b>, за каждый следующий — "
-        f"<b>{RENEWAL_MONTH_BONUS}</b>.\n\n"
+        f"<b>{RENEWAL_MONTH_BONUS}</b>.\n"
+        f"Бонусы за покупку трафика — {pack_rewards}.\n\n"
         f"🔗 <code>{ref_link}</code>\n"
         f"👥 Приглашено: <b>{referrals}</b> · Оплатили: <b>{rewarded}</b>\n\n"
         f"💰 Баланс: <b>{_number(bonus_balance)} б.</b> ({_number(bonus_balance)} ₽)\n"

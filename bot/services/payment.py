@@ -5,10 +5,14 @@ Handles Telegram Stars and CryptoBot payments.
 
 from typing import Any, Dict, Optional
 
+import time
+
 import aiohttp
 from loguru import logger
 
-from bot.config import PLANS, settings
+from bot.config import TRAFFIC_PACKS, checkout_product, settings
+from bot.database.payments import TrafficUnavailable, traffic_subscription
+from bot.services.marzban import marzban
 from bot.database import crud
 from bot.utils.bot_info import get_bot_username
 
@@ -16,6 +20,23 @@ from bot.utils.bot_info import get_bot_username
 # ═══════════════════════════════════════════════════════════════
 #  CRYPTOBOT PAYMENT SERVICE
 # ═══════════════════════════════════════════════════════════════
+
+async def create_checkout_payment(*, telegram_id: int, plan_key: str, **kwargs):
+    """Check traffic eligibility at checkout, never on the Mini App startup path."""
+    if plan_key in TRAFFIC_PACKS:
+        async with crud.async_session() as db:
+            sub = await traffic_subscription(db, telegram_id)
+        if not sub:
+            raise TrafficUnavailable("Нужна действующая подписка с лимитом трафика")
+        remote = await marzban.get_user(sub.marzban_username)
+        if not remote or "expire" not in remote:
+            raise TrafficUnavailable("Не удалось проверить подписку. Попробуй позже.")
+        if (remote.get("status") not in {"active", "limited"} or not remote.get("data_limit")
+                or (remote["expire"] and remote["expire"] <= time.time())):
+            raise TrafficUnavailable("Для этой подписки покупка трафика недоступна")
+        kwargs["traffic_subscription_id"] = sub.id
+    return await crud.create_payment(telegram_id=telegram_id, plan_key=plan_key, **kwargs)
+
 
 class CryptoBotService:
     """Client for CryptoBot payment API (@CryptoBot / @CryptoTestnetBot)."""
@@ -58,11 +79,11 @@ class CryptoBotService:
 
         Returns dict with invoice_id, bot_invoice_url, etc.
         """
-        plan = PLANS[plan_key]
+        plan = checkout_product(plan_key)
         amount = str(plan["usd"])
 
         # Create payment record
-        payment = await crud.create_payment(
+        payment = await create_checkout_payment(
             telegram_id=telegram_id,
             plan_key=plan_key,
             method="cryptobot",
@@ -87,22 +108,9 @@ class CryptoBotService:
 
         # Update payment with external ID
         if "invoice_id" in result:
-            await crud.update_payment_status(
-                payment.id,
-                status="pending",
-            )
-            # Store the invoice_id as external_id
-            from bot.database import async_session
-            from bot.database.models import Payment
-            from sqlalchemy import update
-
-            async with async_session() as session:
-                await session.execute(
-                    update(Payment)
-                    .where(Payment.id == payment.id)
-                    .values(external_id=str(result["invoice_id"]))
-                )
-                await session.commit()
+            await crud.update_payment_external_id(payment.id, str(result["invoice_id"]))
+        else:
+            raise RuntimeError("Missing CryptoBot invoice ID")
 
         logger.info("invoice_created")
         return {
@@ -151,6 +159,10 @@ def invoice_matches_payment(payment: Any, invoice: Dict[str, Any]) -> bool:
 
     asset = invoice.get("asset") or invoice.get("paid_asset")
     expected_currency = str(getattr(payment, "currency", "") or "USDT").upper()
+    if payment.plan_key.startswith("traffic") and (
+        not payment.external_id or inv_id is None or payload != expected_payload or not asset
+    ):
+        return False
     if asset and str(asset).upper() != expected_currency:
         return False
 

@@ -409,6 +409,16 @@ li + li { margin-top: 8px; }
 .pay-heading .promo-btn { font-size: 13px; gap: 5px; }
 .pay-heading .icon { width: 17px; }
 #view-pay p { margin-top: 5px; }
+#top-up { width: 100%; margin: 3px 0 10px; min-height: 42px; font-size: 14px; }
+#purchase-kind {
+  display: flex;
+  padding: 4px;
+  margin-top: 16px;
+  background: #141414;
+  border-radius: 14px;
+}
+#purchase-kind button { flex: 1; min-height: 38px; font-size: 14px; color: var(--secondary); }
+#purchase-kind [aria-pressed="true"] { background: #303030; color: white; border-radius: 11px; }
 #tariff-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

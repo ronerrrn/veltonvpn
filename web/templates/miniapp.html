@@ -100,6 +100,9 @@
             <p id="usage-estimate"></p>
           </div>
         </div>
+        <button id="top-up" class="secondary" onclick="switchTab('pay', true)" hidden>
+          Докупить трафик {{ icon(arrow) }}
+        </button>
       </div>
 
       <div class="card" id="setup-card" hidden>
@@ -162,7 +165,11 @@
         <h1>Выбор тарифа</h1>
         <button class="promo-btn" aria-haspopup="dialog">{{ icon(ticket) }}Промокод</button>
       </div>
-      <p>{{ plans_payload[0].trafficGb }} ГБ в месяц · До 3 устройств</p>
+      <p id="purchase-caption">{{ plans_payload[0].trafficGb }} ГБ в месяц · До {{ device_limit }} устройств</p>
+      <div id="purchase-kind" role="group" aria-label="Что оплатить" hidden>
+        <button aria-pressed="true" onclick="selectKind(false)">Подписка</button>
+        <button aria-pressed="false" onclick="selectKind(true)">Трафик</button>
+      </div>
       <div id="tariff-grid" role="group" aria-label="Срок подписки"></div>
 
       <h2>Способ оплаты</h2>
@@ -310,10 +317,11 @@
       },
       subscription: {
         isActive: true,
+        canTopUp: true,
         daysLeft: 24,
         get expiresAt() { return previewDate(24); },
         planName: '1 месяц',
-        devicesLimit: 3,
+        devicesLimit: {{ device_limit }},
         usedGb: 92.6,
         limitGb: 500,
         subUrl: 'https://veltonvpn.win/sub/demo'
@@ -334,6 +342,10 @@
 
     let state = {
       plans: FALLBACK_DATA.plans,
+      packs: {{ traffic_packs | tojson }},
+      canTopUp: false,
+      topUp: false,
+      get products() { return this.topUp ? this.packs : this.plans; },
       selectedPlanKey: '1month',
       selectedMethod: 'sbp',
       bonusBalance: 0,
@@ -436,7 +448,27 @@
       return `${Math.round(plan.rub / months)} ₽ / мес`;
     }
 
+    function selectKind(topUp) {
+      if (state.topUp !== topUp) {
+        haptic('selection');
+        clearPendingPayments();
+        state.topUp = topUp;
+        state.selectedPlanKey = state.products[0].key;
+      }
+      renderTariffs();
+    }
+
     function renderTariffs() {
+      const topUp = state.topUp;
+      document.querySelector('.pay-heading h1').textContent = topUp ? 'Докупить трафик' : 'Выбор тарифа';
+      document.querySelector('.pay-heading .promo-btn').hidden = topUp;
+      document.getElementById('purchase-caption').textContent = topUp
+        ? 'До конца текущей подписки · Без продления'
+        : `${state.plans[0].trafficGb} ГБ в месяц · До {{ device_limit }} устройств`;
+      document.querySelectorAll('#purchase-kind button').forEach((el, i) => {
+        el.setAttribute('aria-pressed', topUp === (i === 1));
+      });
+      if (topUp && state.selectedMethod === 'bonus') state.selectedMethod = 'sbp';
       if (state.selectedMethod === 'bonus' && state.bonusBalance <= 0) {
         state.selectedMethod = 'sbp';
       }
@@ -444,7 +476,8 @@
         button.setAttribute('aria-pressed', button.dataset.method === state.selectedMethod);
       });
       const grid = document.getElementById('tariff-grid');
-      grid.innerHTML = state.plans.map(plan => {
+      grid.setAttribute('aria-label', topUp ? 'Пакет трафика' : 'Срок подписки');
+      grid.innerHTML = state.products.map(plan => {
         const isSelected = plan.key === state.selectedPlanKey;
         const badgeText = getPlanBadgeText(plan, state.selectedMethod);
         const badge = badgeText ? `<span class="tariff-badge">${badgeText}</span>` : '';
@@ -452,7 +485,7 @@
           <button class="tariff-card" aria-pressed="${isSelected}" onclick="selectTariff('${plan.key}')">
             <span class="tariff-period">${plan.name}${badge}</span>
             <strong>${formatPlanPrice(plan, state.selectedMethod)}</strong>
-            <small>${formatMonthlySub(plan, state.selectedMethod)}</small>
+            ${topUp ? '' : `<small>${formatMonthlySub(plan, state.selectedMethod)}</small>`}
           </button>
         `;
       }).join('');
@@ -465,7 +498,7 @@
     }
 
     function updatePayCta() {
-      const plan = state.plans.find(p => p.key === state.selectedPlanKey) || state.plans[0];
+      const plan = state.products.find(p => p.key === state.selectedPlanKey) || state.products[0];
       const box = document.getElementById('bonus-pay-box');
       const sub = document.getElementById('bonus-pay-sub');
       const methodBonus = document.getElementById('method-bonus');
@@ -474,7 +507,7 @@
       const planRub = Number(plan.rub);
 
       if (methodBonus) {
-        methodBonus.hidden = state.bonusBalance <= 0;
+        methodBonus.hidden = state.topUp || state.bonusBalance <= 0;
         if (methodBonusSub && state.bonusBalance > 0) {
           methodBonusSub.textContent = state.bonusBalance >= planRub
             ? `Доступно: ${state.bonusBalance} б. • Оплата 100%`
@@ -495,7 +528,7 @@
       }
 
       cta.disabled = false;
-      const canUseBonus = state.selectedMethod === 'sbp' && state.bonusBalance > 0;
+      const canUseBonus = !state.topUp && state.selectedMethod === 'sbp' && state.bonusBalance > 0;
 
       box.hidden = !canUseBonus;
 
@@ -597,6 +630,7 @@
         const minimum = {{ withdraw_min }};
         const action = state.bonusBalance >= minimum ? 'Вывести бонусы' : 'Как вывести бонусы?';
         refDesc.innerHTML = '<strong>{{ first_month_bonus }} бонусов</strong> за первый оплаченный месяц друга и <strong>{{ renewal_bonus }}</strong> за каждый следующий. ' +
+          state.packs.map(p => `За ${p.name} — <strong>${p.bonus} бонусов</strong>. `).join('') +
           'Бонусами можно оплатить всю подписку (1 б. = 1 ₽).<br><br>' +
           `Вывод от <strong>${minimum.toLocaleString('ru-RU')} бонусов</strong> на карту или через СБП доступен в боте. ` +
           `Откройте /start → «Бонусы за друзей» → «${action}».`;
@@ -604,6 +638,10 @@
         refPayouts.style.display = 'none';
         payoutHistory.style.display = 'none';
       }
+      state.canTopUp = Boolean(subscription.canTopUp && state.packs.length);
+      document.getElementById('purchase-kind').hidden = !state.canTopUp;
+      if (state.topUp && !state.canTopUp) selectKind(false);
+      const limited = state.canTopUp && !subscription.isActive;
       const profile = document.getElementById('view-profile');
       profile.setAttribute('aria-busy', 'false');
       profile.classList.toggle('subscribed', subscription.isActive);
@@ -613,6 +651,8 @@
       for (const id of ['active-actions', 'setup-actions', 'traffic-card', 'devices-btn']) {
         document.getElementById(id).hidden = !subscription.isActive;
       }
+      document.getElementById('traffic-card').hidden = !subscription.isActive && !limited;
+      document.getElementById('top-up').hidden = !state.canTopUp || limited;
       state.currentSubUrl = subscription.isActive ? subscription.subUrl || '' : '';
       renderGuide();
       document.getElementById('sub-link').textContent = state.currentSubUrl;
@@ -622,7 +662,10 @@
       document.querySelector('#setup-actions .secondary').disabled = !state.currentSubUrl;
       document.querySelector('#shortcuts .promo-btn span').textContent =
         subscription.isActive ? 'Промокод' : 'Активировать промокод';
-      document.getElementById('inactive-actions').hidden = subscription.isActive;
+      const inactive = document.getElementById('inactive-actions');
+      inactive.hidden = subscription.isActive;
+      inactive.firstChild.textContent = limited ? 'Докупить трафик ' : 'Оформить подписку ';
+      inactive.onclick = () => switchTab('pay', limited);
       const title = document.getElementById('status-title');
       const expiry = document.getElementById('expire-date');
       const badge = document.getElementById('hero-subtext');
@@ -637,10 +680,16 @@
         document.getElementById('meta-plan').textContent = subscription.planName;
         document.getElementById('meta-devices').textContent = `До ${subscription.devicesLimit}`;
         renderUsage(subscription);
+      } else if (limited) {
+        badge.textContent = 'Трафик закончился';
+        title.classList.add('compact');
+        title.textContent = subscription.planName;
+        expiry.textContent = `Подписка до ${subscription.expiresAt}`;
+        renderUsage(subscription);
       } else {
         badge.textContent = 'Нет подписки';
         title.textContent = 'VelTon VPN';
-        expiry.textContent = `${state.plans[0].trafficGb} ГБ в месяц · До 3 устройств`;
+        expiry.textContent = `${state.plans[0].trafficGb} ГБ в месяц · До {{ device_limit }} устройств`;
       }
 
       const paymentsEl = document.getElementById('payments-list');
@@ -694,8 +743,8 @@
         ' Даты по UTC. Прочерк — нет данных.';
     }
 
-    function switchTab(tab) {
-      if (tab === 'pay') renderTariffs();
+    function switchTab(tab, topUp = false) {
+      if (tab === 'pay') selectKind(topUp && state.canTopUp);
       haptic('selection');
       document.querySelector('nav [aria-current]')?.removeAttribute('aria-current');
       document.getElementById(`tab-${tab}`).setAttribute('aria-current', 'page');
@@ -708,7 +757,7 @@
       state.selectedPlanKey = planKey;
       clearPendingPayments();
       document.querySelectorAll('.tariff-card').forEach((el, i) => {
-        el.setAttribute('aria-pressed', state.plans[i].key === planKey);
+        el.setAttribute('aria-pressed', state.products[i].key === planKey);
       });
       updatePayCta();
     }
@@ -767,7 +816,7 @@
     async function processPayment() {
       haptic('medium');
       const initData = tg?.initData || '';
-      const activePlan = state.plans.find(p => p.key === state.selectedPlanKey) || state.plans[0];
+      const activePlan = state.products.find(p => p.key === state.selectedPlanKey) || state.products[0];
       const btn = document.getElementById('pay-cta');
 
       if (!initData) {
@@ -824,7 +873,7 @@
           tg.openInvoice(data.url, (status) => {
             if (status === 'paid') {
               haptic('success');
-              showToast('Оплата прошла! Обновляем подписку...');
+              showToast('Оплата прошла! Обновляем профиль…');
               setTimeout(() => {
                 loadProfile();
                 switchTab('profile');

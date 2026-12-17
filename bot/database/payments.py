@@ -5,7 +5,8 @@ from typing import List, Optional
 
 from sqlalchemy import and_, func, or_, select, update
 
-from bot.database.models import Activation, Payment, User
+from bot.config import TRAFFIC_PACKS
+from bot.database.models import Activation, Payment, Subscription, TrafficOrder, User
 from sqlalchemy.dialects.sqlite import insert
 
 
@@ -19,6 +20,22 @@ class InsufficientBonus(ValueError):
     pass
 
 
+class TrafficUnavailable(ValueError):
+    pass
+
+
+async def traffic_subscription(db, telegram_id, subscription_id=None):
+    from bot.database.crud import active_subscription_filter
+
+    query = select(Subscription).join(User, User.telegram_id == Subscription.telegram_id).where(
+        Subscription.telegram_id == telegram_id, active_subscription_filter(include_limited=True),
+        Subscription.traffic_limit_bytes > 0, User.is_blocked.is_(False),
+    )
+    if subscription_id is not None:
+        query = query.where(Subscription.id == subscription_id)
+    return await db.scalar(query.order_by(Subscription.id.desc()).limit(1))
+
+
 async def create_payment(
     telegram_id: int,
     plan_key: str,
@@ -28,8 +45,15 @@ async def create_payment(
     external_id: Optional[str] = None,
     bonus_spent: int = 0,
     status: str = "pending",
+    *, traffic_subscription_id: int | None = None,
 ) -> Payment:
     async with async_session() as session:
+        pack = TRAFFIC_PACKS.get(plan_key)
+        if pack:
+            price = {"XTR": "stars", "RUB": "rub", "USDT": "usd"}.get(currency)
+            if (not price or float(pack[price]) != amount or bonus_spent or status != "pending"
+                    or method == "bonus"):
+                raise ValueError("Invalid traffic order")
         if bonus_spent < 0:
             raise ValueError("Negative bonus reservation")
         if bonus_spent:
@@ -52,6 +76,14 @@ async def create_payment(
         )
         session.add(payment)
         await session.flush()
+        if pack:
+            sub = await traffic_subscription(session, telegram_id, traffic_subscription_id)
+            if not sub:
+                raise TrafficUnavailable("Нужна действующая подписка с лимитом трафика")
+            session.add(TrafficOrder(
+                payment_id=payment.id, subscription_id=sub.id,
+                traffic_bytes=pack["traffic_gb"] * 1024**3, referral_bonus=pack["bonus"],
+            ))
         if status == "processing" and method == "bonus":
             session.add(Activation(payment_id=payment.id))
         await session.commit()
@@ -67,9 +99,11 @@ async def update_payment_status(
         values: dict = {"status": status, "updated_at": datetime.utcnow()}
         if telegram_charge_id:
             values["telegram_charge_id"] = telegram_charge_id
-        await session.execute(
-            update(Payment).where(Payment.id == payment_id).values(**values)
-        )
+        stmt = update(Payment).where(Payment.id == payment_id)
+        if status == "canceled":
+            # A stale provider response must not supersede a confirmed purchase.
+            stmt = stmt.where(Payment.status == "pending")
+        await session.execute(stmt.values(**values))
         await session.commit()
 
 

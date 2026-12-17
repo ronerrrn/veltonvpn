@@ -94,6 +94,7 @@
     add(report,'h3','Выручка · МСК');
     entry(report,'Сегодня',money(data.revenue.today));
     entry(report,'С начала месяца',money(data.revenue.month));
+    if (data.packs) entry(report,'Пакеты трафика за месяц',data.trafficGb + ' ГБ',data.packs + ' шт.');
     add(report,'h3','Последние 14 дней');
     chart(report,data.series,'sales','Оплаты');
     chart(report,data.series,'signups','Регистрации');

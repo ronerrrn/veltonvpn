@@ -7,8 +7,9 @@ import aiohttp
 from loguru import logger
 
 from bot.services.transport import checked_url
-from bot.config import PLANS, settings
+from bot.config import PLANS, TRAFFIC_PACKS, checkout_product, settings
 from bot.database import crud
+from bot.services.payment import create_checkout_payment
 from bot.services.activation import (
     ActivationResult,
     activate_subscription,
@@ -87,10 +88,10 @@ class PlategaService:
         use_bonus: bool = False,
     ) -> Dict[str, Any]:
         """Create a Platega payment and return its payment URL."""
-        if plan_key not in PLANS:
+        if plan_key not in PLANS and (plan_key not in TRAFFIC_PACKS or use_bonus):
             raise PlategaError("Неизвестный тариф")
 
-        plan = PLANS[plan_key]
+        plan = checkout_product(plan_key)
         plan_rub = int(plan["rub"])
         bonus_to_spend = 0
         if use_bonus:
@@ -104,7 +105,7 @@ class PlategaService:
         method_name = "platega_sbp" if method_code == 2 else f"platega_{method_code}"
 
         try:
-            payment = await crud.create_payment(
+            payment = await create_checkout_payment(
                 telegram_id=telegram_id,
                 plan_key=plan_key,
                 method=method_name,
@@ -234,7 +235,7 @@ class PlategaService:
                     f"Тариф: {payment.plan_key}\n"
                     f"Сумма: {payment.amount:.0f} ₽\n\n"
                     f"Ошибка: <code>{type(exc).__name__}</code>\n\n"
-                    "Оплата прошла, но подписку нужно выдать вручную."
+                    "Оплата прошла. Проверь автоматическую повторную обработку заказа."
                 )
                 raise
 
@@ -396,6 +397,8 @@ def transaction_matches_payment(payment: Any, data: Dict[str, Any]) -> bool:
     if amount is None:
         amount = data.get("paidAmount")
 
+    if payment.plan_key.startswith("traffic") and (amount is None or not currency):
+        return False
     if amount is not None:
         if not amount_covers_payment(amount, payment.amount):
             return False

@@ -129,11 +129,23 @@ async def get_user_by_referral(code: str) -> Optional[User]:
         return result.scalar_one_or_none()
 
 
+def rewarded_referral_filter(telegram_id):
+    # A traffic purchase counts as a paying referral, but must not consume
+    # the separate first-month reward flag.
+    return or_(
+        User.referral_bonus_awarded.is_(True),
+        User.telegram_id.in_(select(ReferralBonus.invited_telegram_id).where(
+            ReferralBonus.referrer_telegram_id == telegram_id,
+            ReferralBonus.bonus_amount > 0,
+        )),
+    )
+
+
 async def referral_counts(telegram_id: int) -> tuple[int, int]:
     """Invited and rewarded users in one indexed scan."""
     async with async_session() as session:
         result = await session.execute(
-            select(func.count(), func.count().filter(User.referral_bonus_awarded.is_(True)))
+            select(func.count(), func.count().filter(rewarded_referral_filter(telegram_id)))
             .select_from(User).where(User.referred_by == telegram_id)
         )
         total, rewarded = result.one()
@@ -158,7 +170,7 @@ async def count_rewarded_referrals(telegram_id: int) -> int:
             .select_from(User)
             .where(
                 User.referred_by == telegram_id,
-                User.referral_bonus_awarded.is_(True),
+                rewarded_referral_filter(telegram_id),
             )
         )
         return int(result.scalar_one() or 0)
@@ -843,18 +855,19 @@ async def create_subscription(
         return sub
 
 
-def active_subscription_filter():
-    return (Subscription.status == "active") & or_(
+def active_subscription_filter(include_limited=False):
+    statuses = ("active", "limited") if include_limited else ("active",)
+    return Subscription.status.in_(statuses) & or_(
         Subscription.expires_at.is_(None), Subscription.expires_at > datetime.utcnow()
     )
 
 
-async def get_active_subscription(telegram_id: int) -> Optional[Subscription]:
+async def get_active_subscription(telegram_id: int, *, include_limited: bool = False) -> Optional[Subscription]:
     async with async_session() as session:
         result = await session.execute(
             select(Subscription).where(
                 Subscription.telegram_id == telegram_id,
-                active_subscription_filter(),
+                active_subscription_filter(include_limited),
             ).order_by(Subscription.id.desc()).limit(1)
         )
         return result.scalar_one_or_none()
@@ -1361,6 +1374,14 @@ async def get_all_server_requests(limit: int = 100) -> List[ServerRequest]:
 
 
 
-async def sync_subscription(sub_id: int, changes: dict) -> None:
+async def sync_subscription(sub_id: int, changes: dict, *, observed=None) -> bool:
     async with async_session() as db, db.begin():
-        await db.execute(update(Subscription).where(Subscription.id == sub_id).values(**changes))
+        stmt = update(Subscription).where(Subscription.id == sub_id)
+        if observed is not None:
+            # Do not let a stale panel snapshot roll back a concurrent purchase.
+            stmt = stmt.where(
+                Subscription.traffic_limit_bytes == observed.traffic_limit_bytes,
+                Subscription.status == observed.status,
+                Subscription.expires_at == observed.expires_at,
+            )
+        return (await db.execute(stmt.values(**changes))).rowcount == 1

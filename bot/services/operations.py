@@ -13,7 +13,7 @@ from sqlalchemy.engine import make_url
 from bot.services.transport import checked_url
 from bot.config import settings
 from bot.database import crud
-from bot.database.models import Health, Payment, SiteIncident, Subscription
+from bot.database.models import Activation, Health, Payment, SiteIncident, Subscription, TrafficOrder
 from bot.services.activation import activate_subscription
 from bot.services.marzban import marzban
 from bot.services.payment import cryptobot, invoice_matches_payment
@@ -75,7 +75,7 @@ async def reconcile_crypto(bot):
             await activate_subscription(p.telegram_id, p.plan_key, payment_id=p.id)
             await crud.update_payment_status(p.id, "paid")
             try:
-                await bot.send_message(p.telegram_id, "Оплата CryptoBot получена. Подписка активна. Открыть профиль — /start")
+                await bot.send_message(p.telegram_id, "Оплата CryptoBot получена. Заказ выполнен. Открыть профиль — /start")
             except Exception:
                 logger.warning("Payment {} notification failed", p.id)
         except Exception:
@@ -97,9 +97,19 @@ class CheckError(Exception):
 
 
 async def audit_subscriptions():
-    remote = {u["username"]: u for u in await marzban.get_users()}
     async with crud.async_session() as db:
         subs = list(await db.scalars(select(Subscription)))
+    remote = {u["username"]: u for u in await marzban.get_users()}
+    async with crud.async_session() as db:
+        # Only tolerate the exact recorded target during a panel write.
+        updating = dict((await db.execute(
+            select(TrafficOrder.subscription_id, Activation.traffic)
+            .join(Activation, Activation.payment_id == TrafficOrder.payment_id)
+            .where(Activation.owner.is_not(None), Activation.traffic.is_not(None))
+        )).all())
+        latest = dict((await db.execute(
+            select(Subscription.id, Subscription.traffic_limit_bytes)
+        )).all())
         stuck = list(await db.scalars(select(Payment.id).where(
             Payment.status == "processing",
             Payment.created_at < datetime.utcnow() - timedelta(minutes=20))))
@@ -113,12 +123,17 @@ async def audit_subscriptions():
                 issues.append(f"#{sub.id} отсутствует в панели")
             continue
         differences = []
-        if user.get("status") != sub.status:
+        limit = user.get("data_limit") or 0
+        applying = limit != sub.traffic_limit_bytes and limit in (
+            updating.get(sub.id), latest.get(sub.id)
+        )
+        restored = applying and sub.status == "limited" and user.get("status") == "active"
+        if user.get("status") != sub.status and not restored:
             differences.append("статус")
         expiry = int(sub.expires_at.replace(tzinfo=timezone.utc).timestamp()) if sub.expires_at else 0
         if abs((user.get("expire") or 0) - expiry) > 60:
             differences.append("срок")
-        if (user.get("data_limit") or 0) != (sub.traffic_limit_bytes or 0):
+        if not applying and limit != (sub.traffic_limit_bytes or 0):
             differences.append("лимит")
         if differences:
             issues.append(f"#{sub.id} " + ", ".join(differences))

@@ -10,7 +10,7 @@ from loguru import logger
 
 from bot.database import crud
 from bot.keyboards.inline import main_menu_kb, about_kb
-from bot.config import PLANS, get_plan_name, settings
+from bot.config import DEVICE_LIMIT, PLANS, get_plan_name, settings
 from bot.services.trial import TRIAL_DAYS, TRIAL_GB, activate_trial
 
 router = Router(name="start")
@@ -57,7 +57,7 @@ def trial_text(sub) -> str:
         "✅ Поддержка VLESS, VMess и Shadowsocks\n"
         "🚀 Высокая скорость соединения\n"
         f"📦 {PLANS['1month']['traffic_gb']} ГБ в месяц на платных тарифах\n"
-        "📱 До 3 устройств одновременно\n"
+        f"📱 До {DEVICE_LIMIT} устройств одновременно\n"
         "🌍 Серверы в разных странах\n\n"
         "Любимые сервисы всегда под рукой 🤍\n\n"
         f"{site_link()}\n\n"
@@ -73,7 +73,7 @@ HELP_TEXT = """
 /feedback — Оставить отзыв
 /help — Помощь и список команд
 /buy — Оформить подписку
-/sub — Моя подписка
+/sub — Моя подписка и покупка трафика
 /profile — Мой профиль
 /promo — Активировать промокод
 /howto — Инструкции по подключению
@@ -229,7 +229,7 @@ async def cmd_buy(message: Message) -> None:
         "Каждый тариф включает:\n"
         "• 500 GB трафика в месяц\n"
         "• VLESS + VMess + Shadowsocks\n"
-        "• До 3 устройств\n"
+        f"• До {DEVICE_LIMIT} устройств\n"
         "• Поддержка 24/7\n"
     )
     await message.answer(text, reply_markup=plans_kb("buy"), parse_mode="HTML")
@@ -244,7 +244,7 @@ async def cmd_sub(message: Message) -> None:
     from bot.services.marzban import marzban
     from bot.utils.helpers import format_bytes, format_remaining_time, resolve_subscription_url
 
-    sub = await crud.get_active_subscription(message.from_user.id)
+    sub = await crud.get_active_subscription(message.from_user.id, include_limited=True)
     if not sub:
         await message.answer(
             "📊 <b>У тебя нет активной подписки</b>\n\nОткрой «Мой профиль» и выбери тариф.",
@@ -283,7 +283,8 @@ async def cmd_sub(message: Message) -> None:
         f"🔗 Ссылка подписки:\n"
         f"<code>{sub_url}</code>"
     )
-    await message.answer(text, reply_markup=subscription_kb(sub_url or ""), parse_mode="HTML")
+    can_top_up = live_status in {"active", "limited"} and bool(sub.traffic_limit_bytes)
+    await message.answer(text, reply_markup=subscription_kb(sub_url or "", can_top_up=can_top_up), parse_mode="HTML")
 
 
 @router.message(Command("profile"))
