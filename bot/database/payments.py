@@ -45,6 +45,7 @@ async def create_payment(
     external_id: Optional[str] = None,
     bonus_spent: int = 0,
     status: str = "pending",
+    *, traffic_subscription_id: int | None = None,
 ) -> Payment:
     async with async_session() as session:
         pack = TRAFFIC_PACKS.get(plan_key)
@@ -76,7 +77,7 @@ async def create_payment(
         session.add(payment)
         await session.flush()
         if pack:
-            sub = await traffic_subscription(session, telegram_id)
+            sub = await traffic_subscription(session, telegram_id, traffic_subscription_id)
             if not sub:
                 raise TrafficUnavailable("Нужна действующая подписка с лимитом трафика")
             session.add(TrafficOrder(

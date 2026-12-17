@@ -33,6 +33,7 @@ class TrafficPacks(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("bot.services.referral.send_message", new=AsyncMock()))
         self.panel = self.enterContext(patch.object(fulfillment, "marzban", AsyncMock()))
         self.enterContext(patch.object(operations, "marzban", self.panel))
+        self.enterContext(patch("bot.services.payment.marzban", self.panel))
         await crud.get_or_create_user(10)
         await crud.get_or_create_user(11, referred_by=10)
         self.end = datetime.utcnow() + timedelta(days=3)
@@ -234,3 +235,24 @@ class TrafficPacks(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await crud.count_rewarded_referrals(10), 1)
         summary = (await sales_summary())["currencies"]["XTR"]
         self.assertEqual((summary["packs"], summary["traffic_gb"], summary["pack_revenue"]), (1, 250, 67))
+
+    async def test_panel_vetoes_checkout_before_local_sync(self):
+        req = api.CreatePaymentRequest(plan_key="traffic250", method="cryptobot")
+        with patch.object(api.cryptobot, "_request") as invoice:
+            for changes in ({"status": "disabled"}, {"status": "active", "expire": 1},
+                            {"status": "limited", "expire": None, "data_limit": 0}):
+                self.remote.update(changes)
+                with self.assertRaises(HTTPException) as error:
+                    await api.create_miniapp_payment(req, {"id": 11})
+                self.assertEqual(error.exception.status_code, 409)
+            invoice.assert_not_awaited()
+        self.assertEqual(await crud.get_payments(11), [])
+
+    async def test_recovery_after_referrer_changed_program(self):
+        p = await self.order()
+        await self.settle(p)
+        async with self.sessions() as db, db.begin():
+            (await db.get(User, 1)).is_advertiser = True
+        await self.settle(p)
+        self.assertEqual(await crud.get_bonus_balance(10), 10)
+        self.assertEqual(await crud.get_advertiser_totals(10), {})

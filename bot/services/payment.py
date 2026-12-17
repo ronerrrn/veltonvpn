@@ -5,10 +5,14 @@ Handles Telegram Stars and CryptoBot payments.
 
 from typing import Any, Dict, Optional
 
+import time
+
 import aiohttp
 from loguru import logger
 
-from bot.config import checkout_product, settings
+from bot.config import TRAFFIC_PACKS, checkout_product, settings
+from bot.database.payments import TrafficUnavailable, traffic_subscription
+from bot.services.marzban import marzban
 from bot.database import crud
 from bot.utils.bot_info import get_bot_username
 
@@ -16,6 +20,23 @@ from bot.utils.bot_info import get_bot_username
 # ═══════════════════════════════════════════════════════════════
 #  CRYPTOBOT PAYMENT SERVICE
 # ═══════════════════════════════════════════════════════════════
+
+async def create_checkout_payment(*, telegram_id: int, plan_key: str, **kwargs):
+    """Check traffic eligibility at checkout, never on the Mini App startup path."""
+    if plan_key in TRAFFIC_PACKS:
+        async with crud.async_session() as db:
+            sub = await traffic_subscription(db, telegram_id)
+        if not sub:
+            raise TrafficUnavailable("Нужна действующая подписка с лимитом трафика")
+        remote = await marzban.get_user(sub.marzban_username)
+        if not remote or "expire" not in remote:
+            raise TrafficUnavailable("Не удалось проверить подписку. Попробуй позже.")
+        if (remote.get("status") not in {"active", "limited"} or not remote.get("data_limit")
+                or (remote["expire"] and remote["expire"] <= time.time())):
+            raise TrafficUnavailable("Для этой подписки покупка трафика недоступна")
+        kwargs["traffic_subscription_id"] = sub.id
+    return await crud.create_payment(telegram_id=telegram_id, plan_key=plan_key, **kwargs)
+
 
 class CryptoBotService:
     """Client for CryptoBot payment API (@CryptoBot / @CryptoTestnetBot)."""
@@ -62,7 +83,7 @@ class CryptoBotService:
         amount = str(plan["usd"])
 
         # Create payment record
-        payment = await crud.create_payment(
+        payment = await create_checkout_payment(
             telegram_id=telegram_id,
             plan_key=plan_key,
             method="cryptobot",

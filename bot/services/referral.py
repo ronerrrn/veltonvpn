@@ -114,6 +114,19 @@ async def reward_referral_for_payment(
             if payment and (payment.method == "bonus" or payment.amount <= 0):
                 return None
 
+        if traffic_bonus is not None:
+            # Recovery may run after a referrer switched to or from RevShare.
+            # A settled order must never be rewarded via both ledgers.
+            from bot.database.models import AdvertiserEarning, ReferralBonus
+            from sqlalchemy import select
+            async with crud.async_session() as db:
+                if await db.scalar(
+                    select(ReferralBonus.id).where(ReferralBonus.payment_id == payment_id).union_all(
+                        select(AdvertiserEarning.id).where(AdvertiserEarning.payment_id == payment_id)
+                    )
+                ):
+                    return None
+
         invited = await crud.get_user(invited_telegram_id)
         if not invited or not invited.referred_by:
             return None

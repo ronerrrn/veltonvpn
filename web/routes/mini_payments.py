@@ -10,7 +10,7 @@ from bot.config import DEVICE_LIMIT, PLANS, TRAFFIC_PACKS, checkout_product, set
 from bot.database.payments import TrafficUnavailable
 from bot.database import crud
 from bot.services.activation import activate_subscription
-from bot.services.payment import cryptobot, invoice_matches_payment
+from bot.services.payment import create_checkout_payment, cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
 
 from .mini_auth import verify_telegram_init_data
@@ -116,7 +116,7 @@ async def _checkout(req, tg_user):
 
     # 1. Telegram Stars (открывается прямо поверх Mini App)
     if req.method == "stars":
-        payment = await crud.create_payment(
+        payment = await create_checkout_payment(
             telegram_id=tg_id,
             plan_key=req.plan_key,
             method="stars",

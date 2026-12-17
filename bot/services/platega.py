@@ -9,6 +9,7 @@ from loguru import logger
 from bot.services.transport import checked_url
 from bot.config import PLANS, TRAFFIC_PACKS, checkout_product, settings
 from bot.database import crud
+from bot.services.payment import create_checkout_payment
 from bot.services.activation import (
     ActivationResult,
     activate_subscription,
@@ -104,7 +105,7 @@ class PlategaService:
         method_name = "platega_sbp" if method_code == 2 else f"platega_{method_code}"
 
         try:
-            payment = await crud.create_payment(
+            payment = await create_checkout_payment(
                 telegram_id=telegram_id,
                 plan_key=plan_key,
                 method=method_name,

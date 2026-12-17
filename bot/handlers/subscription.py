@@ -30,7 +30,7 @@ from bot.keyboards.inline import (
 from bot.services.activation import activate_subscription, format_activation_message
 from bot.services.promos import PromoError, redeem_promo
 from bot.services.marzban import marzban
-from bot.services.payment import cryptobot, invoice_matches_payment
+from bot.services.payment import create_checkout_payment, cryptobot, invoice_matches_payment
 from bot.services.platega import platega, transaction_matches_payment
 from bot.utils.helpers import (
     format_bytes,
@@ -209,7 +209,7 @@ async def pay_with_stars(callback: CallbackQuery) -> None:
     plan = checkout_product(plan_key)
 
     try:
-        payment = await crud.create_payment(
+        payment = await create_checkout_payment(
             telegram_id=callback.from_user.id,
             plan_key=plan_key,
             method="stars",
