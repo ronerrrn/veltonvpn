@@ -88,7 +88,7 @@ class PlategaService:
         use_bonus: bool = False,
     ) -> Dict[str, Any]:
         """Create a Platega payment and return its payment URL."""
-        if plan_key not in PLANS and (plan_key not in TRAFFIC_PACKS or use_bonus):
+        if plan_key not in PLANS and plan_key not in TRAFFIC_PACKS:
             raise PlategaError("Неизвестный тариф")
 
         plan = checkout_product(plan_key)

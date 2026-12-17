@@ -182,7 +182,7 @@ async def reward_referral_for_payment(
         action = "💸 Вывести бонусы" if balance >= MIN_BONUS_WITHDRAWAL else "💡 Как вывести бонусы?"
         tail = (
             f"Текущий баланс: <b>{balance} бонусов</b> (1 бонус = 1 ₽).\n"
-            f"Бонусами можно оплатить подписку. Для вывода от {MIN_BONUS_WITHDRAWAL} б. "
+            f"Бонусами можно оплатить подписку или трафик. Для вывода от {MIN_BONUS_WITHDRAWAL} б. "
             f"открой /start → «🎁 Бонусы за друзей» → «{action}»."
         )
 

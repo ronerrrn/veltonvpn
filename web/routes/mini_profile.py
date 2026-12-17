@@ -238,12 +238,15 @@ async def get_miniapp_profile(
     for p in raw_payments:
         plan_name = get_plan_name(p.plan_key)
         title = plan_name if p.plan_key in TRAFFIC_PACKS else f"Тариф «{plan_name}»"
+        amount = "Бесплатно" if p.method == "promo" else _format_amount(p.amount, p.currency)
+        if p.bonus_spent:
+            amount = (f"{amount} + " if p.amount else "") + f"{p.bonus_spent} б."
         payments_payload.append(
             {
                 "title": "Активация промокода" if p.plan_key == "promo" else title,
                 "date": p.created_at.strftime("%d.%m.%Y") if p.created_at else "—",
                 "method": METHOD_LABELS.get(p.method, p.method),
-                "amount": "Бесплатно" if p.method == "promo" else _format_amount(p.amount, p.currency),
+                "amount": amount,
             }
         )
 

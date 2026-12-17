@@ -198,8 +198,8 @@ class TrafficPacks(unittest.IsolatedAsyncioTestCase):
         self.panel.modify_user.assert_awaited_once()
         self.assertEqual(self.remote["data_limit"], 300*GB)
 
-    async def test_reject_bonus_spending_unknown_product_and_blocked_user(self):
-        for key, method, use_bonus in (("traffic250", "bonus", False), ("traffic500", "sbp", True),
+    async def test_reject_unfunded_bonus_unknown_product_and_blocked_user(self):
+        for key, method, use_bonus in (("traffic250", "bonus", False), ("traffic500", "bonus", False),
                                        ("traffic123", "stars", False)):
             with self.assertRaises(HTTPException):
                 await api.create_miniapp_payment(
@@ -210,6 +210,37 @@ class TrafficPacks(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TrafficUnavailable):
             await self.order()
         self.assertEqual(await crud.get_payments(11), [])
+
+    async def test_pack_bonus(self):
+        await crud.add_bonus_balance(11, 198)
+        req = api.CreatePaymentRequest(plan_key="traffic250", method="bonus")
+        result = await api.create_miniapp_payment(req, {"id": 11})
+        self.assertEqual(await crud.get_bonus_balance(11), 119)
+        await self.settle(await crud.get_payment_by_id(result["payment_id"]))
+        cb = SimpleNamespace(from_user=SimpleNamespace(id=11, username=None), message=AsyncMock(),
+                             answer=AsyncMock(), data="plan:traffic:traffic500")
+        await subscription.select_plan(cb)
+        button = cb.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard[0][0]
+        self.assertEqual(button.callback_data, "pay:bonus:traffic:traffic500")
+        cb.data = button.callback_data
+        await subscription.pay_with_bonus(cb)
+        self.assertEqual(await crud.get_bonus_balance(11), 0)
+        self.assertEqual(await crud.get_bonus_balance(10), 0)
+        self.assertEqual(self.remote["data_limit"], 800*GB)
+        self.assertEqual(len(await crud.get_payments(11, status="paid")), 2)
+
+    async def test_partial_bonus(self):
+        await crud.add_bonus_balance(11, 29)
+        req = api.CreatePaymentRequest(plan_key="traffic250", method="sbp", use_bonus=True)
+        with (patch.object(type(api.platega), "enabled", True),
+              patch.object(api.platega, "_request", return_value={"id": "test", "url": "test"}) as create):
+            result = await api.create_miniapp_payment(req, {"id": 11})
+        self.assertEqual(create.await_args.args[2]["paymentDetails"]["amount"], 50)
+        self.assertEqual(await crud.get_bonus_balance(11), 0)
+        for _ in range(2):
+            await api.platega.apply_status(result["payment_id"], "CANCELED")
+        self.assertEqual(await crud.get_bonus_balance(11), 29)
+        self.panel.modify_user.assert_not_awaited()
 
     async def test_profile_history_and_sales(self):
         from bot.services.analytics import sales_summary

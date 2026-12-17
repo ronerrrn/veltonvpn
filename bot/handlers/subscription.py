@@ -96,7 +96,7 @@ async def select_plan(callback: CallbackQuery) -> None:
     if plan_key in TRAFFIC_PACKS:
         await callback.message.edit_text(
             f"<b>{get_plan_name(plan_key)}</b>\n\nСрок подписки не изменится.",
-            reply_markup=payment_method_kb(plan_key, "traffic"), parse_mode="HTML",
+            reply_markup=payment_method_kb(plan_key, "traffic", await crud.get_bonus_balance(callback.from_user.id)), parse_mode="HTML",
         )
         await callback.answer()
         return
@@ -137,23 +137,23 @@ async def select_plan(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data.startswith("pay:bonus:"))
 async def pay_with_bonus(callback: CallbackQuery) -> None:
-    """Pay 100% of a subscription using bonus currency."""
+    """Pay 100% of an order using bonus currency."""
     parts = (callback.data or "").split(":")
     if len(parts) < 4:
         await callback.answer("❌ Неизвестный тариф", show_alert=True)
         return
 
     plan_key = parts[3]
-    if plan_key not in PLANS:
+    if plan_key not in PLANS and plan_key not in TRAFFIC_PACKS:
         await callback.answer("❌ Неизвестный тариф", show_alert=True)
         return
 
-    plan = PLANS[plan_key]
+    plan = checkout_product(plan_key)
     price_rub = int(plan["rub"])
     tg_id = callback.from_user.id
 
     try:
-        payment = await crud.create_payment(
+        payment = await create_checkout_payment(
             telegram_id=tg_id,
             plan_key=plan_key,
             method="bonus",
@@ -162,6 +162,9 @@ async def pay_with_bonus(callback: CallbackQuery) -> None:
             bonus_spent=price_rub,
             status="processing",
         )
+    except TrafficUnavailable as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
     except crud.InsufficientBonus:
         await callback.answer(
             "❌ Недостаточно бонусов для полной оплаты", show_alert=True

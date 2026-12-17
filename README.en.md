@@ -113,7 +113,7 @@ Choose /sub → «Докупить трафик» in the bot or «Оплата»
 | 250 GB | 79 ₽ | 67 | 0.99 USDT | 10 |
 | 500 GB | 119 ₽ | 101 | 1.49 USDT | 15 |
 
-Configure sizes, prices and rewards in `TRAFFIC_PACKS` in `bot/config.py`. Each paid pack earns the listed bonus for a regular referrer or the existing 50% commission for an advertiser. The first paid month still qualifies for its own bonus. Bonus spending is limited to subscriptions.
+Configure sizes, prices and rewards in `TRAFFIC_PACKS` in `bot/config.py`. Each paid pack earns the listed bonus for a regular referrer or the existing 50% commission for an advertiser. The first paid month still qualifies for its own bonus. Use bonuses for the entire pack or pay the remainder via SBP. Fully bonus-funded purchases earn no rewards or commission.
 
 Back up SQLite and update the bot and web service together. Startup creates the `traffic_orders` table. See the [operations guide](docs/operations.md).
 

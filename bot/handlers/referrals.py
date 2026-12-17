@@ -120,7 +120,7 @@ async def show_referral(callback: CallbackQuery) -> None:
         f"🔗 <code>{ref_link}</code>\n"
         f"👥 Приглашено: <b>{referrals}</b> · Оплатили: <b>{rewarded}</b>\n\n"
         f"💰 Баланс: <b>{_number(bonus_balance)} б.</b> ({_number(bonus_balance)} ₽)\n"
-        "1 бонус = 1 ₽. Бонусами можно оплатить до 100% подписки.\n\n"
+        "1 бонус = 1 ₽. Бонусами можно оплатить до 100% стоимости подписки или пакета трафика.\n\n"
         f"💸 <b>Вывод на карту или через СБП</b>\n"
         f"Минимальная сумма — <b>{_number(MIN_BONUS_WITHDRAWAL)} бонусов</b>.\n"
         f"{_withdrawal_hint(bonus_balance)}"
