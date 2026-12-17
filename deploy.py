@@ -12,13 +12,6 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-try:
-    from dotenv import load_dotenv
-
-    load_dotenv(Path(__file__).resolve().parent / ".env")
-except ImportError:
-    pass
-
 ROOT_DIR = Path(__file__).resolve().parent
 
 EXCLUDE_DIRS = {"__pycache__", "venv", ".git", "logs", ".ssh", ".idea", ".vscode"}
@@ -44,6 +37,8 @@ def should_exclude(tarinfo):
 
 def target(value):
     user, sep, host = value.strip().rpartition("@")
+    if "%" in host:
+        raise ValueError("Use an SSH config alias for scoped IPv6 addresses")
     if sep and not re.fullmatch(r"[a-zA-Z0-9_][\w.-]*", user):
         raise ValueError("Invalid SSH user")
     try:
@@ -93,11 +88,19 @@ echo "{digest}  $archive" | sha256sum -c - >/dev/null
 """
     if not check:
         release = (ROOT_DIR / "deploy/release.sh").read_text(encoding="utf-8")
-        script += release.replace("__ARCHIVE__", '"$archive"')
+        # Keep release.sh's EXIT trap separate from archive cleanup.
+        script += "(\n" + release.replace("__ARCHIVE__", '"$archive"') + "\n)\n"
     return "bash -c " + shlex.quote(script)
 
 
 def main():
+    if (ROOT_DIR / ".env").is_file():
+        try:
+            from dotenv import load_dotenv
+        except ImportError:
+            print("Install python-dotenv to load local deployment settings.")
+            return 1
+        load_dotenv(ROOT_DIR / ".env")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("server", nargs="?", default=os.getenv("DEPLOY_SERVER"))
     parser.add_argument("port", nargs="?", default=os.getenv("DEPLOY_PORT"))
