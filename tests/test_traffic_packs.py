@@ -212,6 +212,7 @@ class TrafficPacks(unittest.IsolatedAsyncioTestCase):
 
     async def test_profile_history_and_sales(self):
         from bot.services.analytics import sales_summary
+        from bot.services.dashboard import dashboard
         from web.routes import mini_profile
 
         with (patch.object(mini_profile, "get_bot_username", return_value="example"),
@@ -227,5 +228,9 @@ class TrafficPacks(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(profile["subscription"]["devicesLimit"], 5)
         self.assertEqual(profile["subscription"]["limitGb"], 300)
         self.assertEqual(profile["payments"][0]["title"], "Трафик +250 ГБ")
+        report = await dashboard()
+        self.assertEqual((report["renewed"], report["packs"], report["trafficGb"]), (0, 1, 250))
+        self.assertEqual(await crud.referral_counts(10), (1, 1))
+        self.assertEqual(await crud.count_rewarded_referrals(10), 1)
         summary = (await sales_summary())["currencies"]["XTR"]
         self.assertEqual((summary["packs"], summary["traffic_gb"], summary["pack_revenue"]), (1, 250, 67))

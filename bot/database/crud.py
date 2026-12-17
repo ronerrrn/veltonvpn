@@ -129,11 +129,23 @@ async def get_user_by_referral(code: str) -> Optional[User]:
         return result.scalar_one_or_none()
 
 
+def rewarded_referral_filter(telegram_id):
+    # A traffic purchase counts as a paying referral, but must not consume
+    # the separate first-month reward flag.
+    return or_(
+        User.referral_bonus_awarded.is_(True),
+        User.telegram_id.in_(select(ReferralBonus.invited_telegram_id).where(
+            ReferralBonus.referrer_telegram_id == telegram_id,
+            ReferralBonus.bonus_amount > 0,
+        )),
+    )
+
+
 async def referral_counts(telegram_id: int) -> tuple[int, int]:
     """Invited and rewarded users in one indexed scan."""
     async with async_session() as session:
         result = await session.execute(
-            select(func.count(), func.count().filter(User.referral_bonus_awarded.is_(True)))
+            select(func.count(), func.count().filter(rewarded_referral_filter(telegram_id)))
             .select_from(User).where(User.referred_by == telegram_id)
         )
         total, rewarded = result.one()
@@ -158,7 +170,7 @@ async def count_rewarded_referrals(telegram_id: int) -> int:
             .select_from(User)
             .where(
                 User.referred_by == telegram_id,
-                User.referral_bonus_awarded.is_(True),
+                rewarded_referral_filter(telegram_id),
             )
         )
         return int(result.scalar_one() or 0)
