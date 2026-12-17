@@ -69,8 +69,6 @@ async def _checkout(req, tg_user):
     tg_id = int(tg_user["id"])
     plan = checkout_product(req.plan_key)
     if traffic:
-        if req.use_bonus or req.method == "bonus":
-            raise HTTPException(400, detail="Бонусами можно оплатить только подписку")
         action = "traffic"
     else:
         action = "extend" if await crud.get_active_subscription(tg_id) else "buy"
@@ -79,7 +77,7 @@ async def _checkout(req, tg_user):
     if req.method == "bonus":
         price_rub = int(plan["rub"])
         try:
-            payment = await crud.create_payment(
+            payment = await create_checkout_payment(
                 telegram_id=tg_id,
                 plan_key=req.plan_key,
                 method="bonus",
@@ -91,7 +89,7 @@ async def _checkout(req, tg_user):
         except crud.InsufficientBonus:
             raise HTTPException(
                 status_code=400,
-                detail="Недостаточно бонусов для полной оплаты тарифа",
+                detail="Недостаточно бонусов для полной оплаты заказа",
             )
         try:
             await activate_subscription(
@@ -111,7 +109,7 @@ async def _checkout(req, tg_user):
         return {
             "mode": "bonus",
             "payment_id": payment.id,
-            "message": f"Подписка оплачена бонусами ({price_rub} б.)!",
+            "message": f"Списано {price_rub} б. · {plan['name']}",
         }
 
     # 1. Telegram Stars (открывается прямо поверх Mini App)

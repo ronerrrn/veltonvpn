@@ -468,7 +468,6 @@
       document.querySelectorAll('#purchase-kind button').forEach((el, i) => {
         el.setAttribute('aria-pressed', topUp === (i === 1));
       });
-      if (topUp && state.selectedMethod === 'bonus') state.selectedMethod = 'sbp';
       if (state.selectedMethod === 'bonus' && state.bonusBalance <= 0) {
         state.selectedMethod = 'sbp';
       }
@@ -507,7 +506,7 @@
       const planRub = Number(plan.rub);
 
       if (methodBonus) {
-        methodBonus.hidden = state.topUp || state.bonusBalance <= 0;
+        methodBonus.hidden = state.bonusBalance <= 0;
         if (methodBonusSub && state.bonusBalance > 0) {
           methodBonusSub.textContent = state.bonusBalance >= planRub
             ? `Доступно: ${state.bonusBalance} б. • Оплата 100%`
@@ -528,7 +527,7 @@
       }
 
       cta.disabled = false;
-      const canUseBonus = !state.topUp && state.selectedMethod === 'sbp' && state.bonusBalance > 0;
+      const canUseBonus = state.selectedMethod === 'sbp' && state.bonusBalance > 0;
 
       box.hidden = !canUseBonus;
 
@@ -631,7 +630,7 @@
         const action = state.bonusBalance >= minimum ? 'Вывести бонусы' : 'Как вывести бонусы?';
         refDesc.innerHTML = '<strong>{{ first_month_bonus }} бонусов</strong> за первый оплаченный месяц друга и <strong>{{ renewal_bonus }}</strong> за каждый следующий. ' +
           state.packs.map(p => `За ${p.name} — <strong>${p.bonus} бонусов</strong>. `).join('') +
-          'Бонусами можно оплатить всю подписку (1 б. = 1 ₽).<br><br>' +
+          'Бонусами можно оплатить подписку и трафик (1 б. = 1 ₽).<br><br>' +
           `Вывод от <strong>${minimum.toLocaleString('ru-RU')} бонусов</strong> на карту или через СБП доступен в боте. ` +
           `Откройте /start → «Бонусы за друзей» → «${action}».`;
         refEarnings.style.display = 'none';

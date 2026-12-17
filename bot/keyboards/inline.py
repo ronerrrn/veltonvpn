@@ -2,7 +2,7 @@
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
-from bot.config import PLANS, TRAFFIC_PACKS, checkout_product, settings
+from bot.config import PLANS, checkout_product, settings
 
 # ═══════════════════════════════════════════════════════════════
 #  MAIN MENU
@@ -75,8 +75,6 @@ def payment_method_kb(
     bonus_balance: int = 0,
 ) -> InlineKeyboardMarkup:
     plan = checkout_product(plan_key)
-    if plan_key in TRAFFIC_PACKS:
-        bonus_balance = 0
     plan_rub = int(plan["rub"])
     rows = []
 

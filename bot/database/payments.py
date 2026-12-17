@@ -51,8 +51,15 @@ async def create_payment(
         pack = TRAFFIC_PACKS.get(plan_key)
         if pack:
             price = {"XTR": "stars", "RUB": "rub", "USDT": "usd"}.get(currency)
-            if (not price or float(pack[price]) != amount or bonus_spent or status != "pending"
-                    or method == "bonus"):
+            if method == "bonus":
+                valid = (status == "processing" and currency == "RUB" and amount == 0
+                         and bonus_spent == pack["rub"])
+            elif bonus_spent:
+                valid = (status == "pending" and method.startswith("platega_") and currency == "RUB"
+                         and amount > 0 and amount + bonus_spent == pack["rub"])
+            else:
+                valid = status == "pending" and price and amount == float(pack[price])
+            if not valid:
                 raise ValueError("Invalid traffic order")
         if bonus_spent < 0:
             raise ValueError("Negative bonus reservation")
