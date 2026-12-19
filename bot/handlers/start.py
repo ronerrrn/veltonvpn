@@ -334,6 +334,11 @@ async def cmd_yo(message: Message) -> None:
     await message.answer(
         "йоу 🤙"
     )
+@router.message(Command("velton"))
+async def cmd_velton(message: Message) -> None:
+    await message.answer(
+        "привет"
+    )
 
 @router.callback_query(F.data == "back_main")
 async def back_to_main(callback: CallbackQuery) -> None:
