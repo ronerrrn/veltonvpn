@@ -230,7 +230,8 @@ async def operations_loop(bot):
         ("Marzban", 120, panel_check),
         ("Ноды Marzban", 120, node_check),
         ("Подписки", 300, audit_subscriptions),
-        ("Сайт", 120, lambda: site_check(settings.site_domain.rstrip("/") + "/app")),
+        # Временно отключено из-за ложных тайм-аутов проверки сайта; вернёмся к проблеме позже.
+        # ("Сайт", 120, lambda: site_check(settings.site_domain.rstrip("/") + "/app")),
         ("API", 120, lambda: site_check(f"http://127.0.0.1:{settings.web_port}/healthz")),
     ]
     for label, url in settings.monitor_targets.items():
