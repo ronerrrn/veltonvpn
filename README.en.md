@@ -6,7 +6,7 @@
 
 # 🌐 VelTon VPN — Architecture & Technical Overview
 
-Before upgrading, review [TLS, logging and mandatory web admin 2FA](docs/security.md). Run `python -m web.admin_security setup` from the service directory in a private terminal.
+Before upgrading, review [TLS, logging and mandatory web admin 2FA](docs/hardening.md). Run `python -m web.admin_security setup` from the service directory in a private terminal.
 
 Comprehensive infrastructure for a commercial VPN service combining a management Telegram bot, a web service (landing storefront, client portal, and admin panel), a centralized database, and a Marzban node management panel powered by Xray Core.
 
