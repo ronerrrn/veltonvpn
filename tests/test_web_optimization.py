@@ -56,7 +56,7 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
             self.assertIn("main.js?v=6.5", home.text)
             self.assertIn("home.css?v=2", home.text)
-            self.assertIn('src="/static/js/horizon.js?v=2" defer', home.text)
+            self.assertIn('src="/static/js/horizon.js?v=3" defer', home.text)
             self.assertNotIn("ambientBgCanvas", home.text)
             self.assertIn("main.css?v=7.4", home.text)
             self.assertIn("defer", home.text)
@@ -134,7 +134,10 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('data-shift="-1" aria-label="Предыдущая форма"', html)
             self.assertIn('data-shift="1" aria-label="Следующая форма"', html)
             self.assertIn('<span class="fallback-name" aria-hidden="true">VELTON</span>', html)
-            self.assertEqual(client.get("/static/js/horizon.js?v=2").status_code, 200)
+            scene = client.get("/static/js/horizon.js?v=3", headers={"Accept-Encoding": "gzip"})
+            self.assertEqual(scene.status_code, 200)
+            self.assertEqual(scene.headers.get("content-encoding"), "gzip")
+            self.assertEqual(scene.headers.get("cache-control"), "public, max-age=604800")
             self.assertEqual(client.get("/static/css/home.css?v=2").status_code, 200)
 
     def test_home_assets_do_not_leak_to_other_pages(self):

@@ -19,7 +19,8 @@
   // Twisted sweep around a closed path, with an elliptical cross section.
   const vertex = `#version 300 es
     precision highp float;
-    layout(location=0) in vec3 grid;
+    uniform float columns;
+    const float strips = 48.;
     uniform vec2 pointer;
     uniform bool plane, backdrop;
     uniform vec2 style;
@@ -27,6 +28,7 @@
     out vec3 pos, normal, tangent;
     out vec2 uv;
     out float spread;
+    out float edge;
     const float TAU = 6.28318530718;
 
     mat2 turn(float a) { return mat2(cos(a),sin(a),-sin(a),cos(a)); }
@@ -35,11 +37,20 @@
       vec3 arc = vec3(.537*sin(u) + .038*cos(3.*u+phase*.6),
                   .303*sin(2.*u+.45+.48*sin(phase)) + .134*sin(u) + .04*cos(3.*u+.2),
                   .36*cos(u) + .11*cos(2.*u+.7+phase*.35));
+      if (style.x == 0. && style.y == 0.) return arc;
       vec3 loop = vec3(.64*sin(u), .31*sin(2.*u+phase*.35)-.168*sin(u), .33*cos(u));
       vec3 swirl = vec3(.444*sin(u)+.038*sin(2.*u),.337*cos(u)+.043*sin(3.*u-.34),.22*sin(2.*u+phase));
       return arc+(loop-arc)*style.x+(swirl-arc)*style.y;
     }
+    vec3 wave(float u, float v) {
+      float k = sin(u)*1.46;
+      float waveY = .206*sin(3.21*k+6.6*t+phase*.26+.54*cos(v)) + .29*k;
+      vec3 crest = vec3(k,waveY+.18*cos(v)+.12*sin(2.*k+v+t),cos(u)*.6+.24*sin(v+.37*k));
+      crest.xy = turn(.53*sin(3.2*t))*crest.xy;
+      return crest;
+    }
     vec3 sweep(float u, float v, float split) {
+      if (t >= .72) return wave(u,v);
       vec3 center = path(u);
       vec3 dir = normalize(path(u+.002)-path(u-.002)+vec3(.000001,0.,0.));
       vec3 side = normalize(cross(dir,vec3(0.,0.,1.)));
@@ -48,8 +59,8 @@
       float r = .255+.08*sin(u*3.+phase)+.022*sin(u*5.-phase*.5);
       r = mix(r,.18+.097*sin(u*2.+phase),style.y);
       float x = cos(v), y = sin(v);
-      float wave = x*5.45+2.*sin(4.*u+.3*phase)+u*2.;
-      float fold = .095*sin(wave) + .024*cos(wave*2.+u) + .015*sin(wave*1.5+u);
+      float crease = x*5.45+2.*sin(4.*u+.3*phase)+u*2.;
+      float fold = .095*sin(crease) + .024*cos(crease*2.+u) + .015*sin(crease*1.5+u);
       vec2 section = vec2(x,y*.125+fold);
       section = mix(section,vec2(x,.46*y),style.x);
       section = mix(section,vec2(x,.83*y)*(.94+.072*cos(16.*v+u*3.)),style.y);
@@ -62,12 +73,8 @@
       q.yz = turn(pointer.y*.127 - t*.35) * q.yz;
       float roll = -.059 - .15*style.x + .39*style.y + t*.78 + .09*sin(phase*.5);
       q.xy = turn(roll+(.83+style.x*.88)*(1.-smoothstep(.51,1.08,aspect))) * q.xy;
-      // Pull the loop open and pass through the wave front.
-      float k = sin(u)*1.46;
-      float waveY = .206*sin(3.21*k+6.6*t+phase*.26+.54*cos(v)) + .29*k;
-      vec3 crest = vec3(k,waveY+.18*cos(v)+.12*sin(2.*k+v+t),cos(u)*.6+.24*sin(v+.37*k));
-      crest.xy = turn(.53*sin(3.2*t))*crest.xy;
-      return mix(q,crest,smoothstep(.29,.72,t));
+      if (t <= .29) return q;
+      return mix(q,wave(u,v),smoothstep(.29,.72,t));
     }
     void main() {
       if (plane || backdrop) {
@@ -81,17 +88,21 @@
         gl_Position = vec4(screen,1.-1.6/z,1.);
         return;
       }
-      float u = grid.x*TAU;
-      float opening = mix(style.x,1.,smoothstep(.075,.52,t));
-      float v = (grid.y-.68/48.*grid.z*opening)*TAU;
+      // One four-vertex cross section per column. All strips share the
+      // index buffer and only differ by their position around the tube.
+      float across = float(gl_VertexID % 4) / 3.;
+      uv = vec2(float(gl_VertexID / 4)/columns, (float(gl_InstanceID)+across)/strips);
+      edge = across-.5;
       spread = smoothstep(.075,.52,t);
+      float opening = mix(style.x,1.,spread);
+      float u = uv.x*TAU, v = (uv.y-.63/strips*edge*opening)*TAU;
       float split = spread*.54 + style.x*.19*(1.-spread);
       pos = sweep(u,v,split);
-      vec3 a = sweep(u+.0015,v,split)-sweep(u-.0015,v,split);
-      vec3 b = sweep(u,v+.002,split)-sweep(u,v-.002,split);
+      // Reuse the centre point for both forward differences.
+      vec3 a = sweep(u+.001,v,split)-pos;
+      vec3 b = sweep(u,v+.001,split)-pos;
       tangent = normalize(a);
       normal = normalize(cross(b,a));
-      uv = grid.xy;
       float depth = 3.4-pos.z;
       float scale = (.682-.111*style.x-.066*style.y)*min(1.,.343+aspect*.66);
       scale *= 1.+.25*spread+1.29*smoothstep(.47,1.,t);
@@ -104,6 +115,7 @@
     in vec3 pos, normal, tangent;
     in vec2 uv;
     in float spread;
+    in float edge;
     uniform float t;
     out vec4 color;
     uniform bool plane, backdrop;
@@ -137,7 +149,7 @@
     }
     void main(){
       vec2 screen = gl_FragCoord.xy*pixel;
-      float exposure = paper(screen);
+      float exposure = t > .6 ? paper(screen) : 0.;
       if (backdrop) {
         color = vec4(vec3(mix(.027,1.,exposure)),1.);
         return;
@@ -149,17 +161,21 @@
       }
       vec3 eye = normalize(vec3(0.,0.,3.4)-pos);
       vec3 n = normalize(normal);
-      if (dot(n,eye) < 0.) n = -n;
+      float facing = dot(n,eye);
+      if (facing < 0.) n = -n;
 
       float x = uv.y*6.2831853;
       float h = x*266.;
       float line = cos(h)*clamp(1.-fwidth(h)/5.,0.,1.);
       n=normalize(n+cross(n,tangent)*(line*.003));
       // Pleated highlights on the third cast.
-      float rib = 16.*x+uv.x*18.849556;
-      float ridge = sin(rib)*clamp(1.-fwidth(rib)/4.,0.,1.);
-      n = normalize(n+.016*style.y*ridge*cross(n,tangent));
-      float fresnel = pow(max(0.,1.-dot(n,eye)),4.);
+      if (style.y > 0.) {
+        float rib = 16.*x+uv.x*18.849556;
+        float ridge = sin(rib)*clamp(1.-fwidth(rib)/4.,0.,1.);
+        n = normalize(n+.016*style.y*ridge*cross(n,tangent));
+      }
+      float rim = max(0.,1.-dot(n,eye));
+      float fresnel = rim*rim*rim*rim;
       vec3 r = reflect(-eye,n);
       float light = studio(r);
       float ao = smoothstep(-.5,.38,pos.z)*.83+.17;
@@ -171,49 +187,54 @@
       c = mix(c, (.085+c)*.94,style.x);
       c=mix(c,(.112+c*1.35+.48*max(n.y,0.))*smoothstep(-.32,.68,pos.z),spread);
       c += .088*grain(gl_FragCoord.xy);
+      c *= smoothstep(0., min(.15, .017+fwidth(facing)*.64), abs(facing));
       float fade = 1.-smoothstep(.61,.915,t-.315*screen.y);
+      // Fade the last pixel of a separated strip instead of multisampling
+      // the entire framebuffer, including the empty parts of the scene.
+      float gap = mix(style.x,1.,spread);
+      float coverage = smoothstep(0., clamp(fwidth(edge)*.8,.0001,.44), .5-abs(edge));
+      c *= mix(1.,coverage,.85*smoothstep(.04,.31,gap));
       color = vec4(vec3(mix(c,1.-c*.76*fade,exposure)),1.);
     }`;
 
-  function createRenderer(gl) {
+  async function createRenderer(gl) {
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const program = gl.createProgram();
     function attach(type, code) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, code);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
       gl.attachShader(program, shader);
       gl.deleteShader(shader);
     }
     attach(gl.VERTEX_SHADER, vertex);
     attach(gl.FRAGMENT_SHADER, fragment);
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    // Keep the poster interactive while the driver compiles both shaders.
+    while (parallel && !gl.isContextLost() &&
+           !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
+      await new Promise(resolve => setTimeout(resolve, 16));
+    }
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     const uniform = key => gl.getUniformLocation(program, key);
     const phase = uniform('phase'), time = uniform('t'), aspect = uniform('aspect'), pointer = uniform('pointer');
 
     const style = uniform('style'), plane = uniform('plane');
     const backdrop = uniform('backdrop'), pixel = uniform('pixel');
-    // Keep an independent pair of edges for each of the 48 strips.
-    const points = [], indices = [];
-    const cols = 224;
-    for (let strip = 0; strip < 48; strip++) {
-      for (let y = 0; y <= 3; y++) {
-        for (let x = 0; x <= cols; x++) {
-          const i = points.length/3, j = i-cols-1;
-          points.push(x/cols, (strip+y/3)/48, y/3-.5);
-          if (!x || !y) continue;
-          indices.push(j-1,j,i, i,i-1,j-1);
-        }
+    // Draw the same strip 48 times. Reducing the number of columns only
+    // shortens the draw call, without rebuilding or uploading a new mesh.
+    const columns = uniform('columns');
+    const maxCols = 160;
+    const indices = new Uint16Array(maxCols*18);
+    for (let col = 0; col < maxCols; col++) {
+      for (let row = 0; row < 3; row++) {
+        const i = col*4+row;
+        indices.set([i,i+4,i+5, i+5,i+1,i], col*18+row*6);
       }
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
     // Rasterise the same local SVG used for the still, then draw the lettering
     // as a plane in the depth buffer. The folds can pass in front of it.
     const logo = document.createElement('canvas');
@@ -227,17 +248,24 @@
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     gl.enable(gl.DEPTH_TEST);
-    return (t, width, height) => {
-      const limit = width < 800 ? 880000 : 1890000;
-      const ratio = Math.min(2, Math.max(1.2, devicePixelRatio), Math.sqrt(limit/(width*height)));
-      const w = Math.round(width*ratio), h = Math.round(height*ratio);
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
+    gl.clearColor(.027, .027, .027, 1);
+    let bufferWidth = 0, bufferHeight = 0, reduced;
+    return (t, width, height, compact) => {
+      // The mobile address bar changes the CSS height on each scroll tick.
+      // Keep the projection current without reallocating for each pixel.
+      if (compact !== reduced || width !== bufferWidth || Math.abs(height-bufferHeight) > 0.16*bufferHeight) {
+        bufferWidth = width;
+        bufferHeight = height;
+        reduced = compact;
+        const budget = width < 800 ? 840000 : 1800000;
+        const limit = compact ? budget * .52 : budget;
+        const ratio = Math.min(2, Math.max(1.2, devicePixelRatio), Math.sqrt(limit/(width*height)));
+        const w = Math.round(width*ratio), h = Math.round(height*ratio);
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
         gl.viewport(0, 0, w, h);
+        gl.uniform2f(pixel, 1/w, 1/h);
       }
-      gl.clearColor(.027, .027, .027, 1);
-      gl.uniform2f(pixel, 1/w, 1/h);
       gl.uniform1f(aspect, width/height);
       gl.uniform1f(time, t);
       gl.uniform2f(style, weave, alloy);
@@ -250,7 +278,9 @@
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.uniform1i(backdrop, 0);
       }
-      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+      const count = compact ? 112 : maxCols;
+      gl.uniform1f(columns, count);
+      gl.drawElementsInstanced(gl.TRIANGLES, count*18, gl.UNSIGNED_SHORT, 0, 48);
       if (t >= .35) return;
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -262,18 +292,20 @@
 
   let render;
   let started = false, paused = false;
-  let frame = 0, last = 0, angle = 0, lastTop;
-  let x = 0, y = 0, aimX = 0, aimY = 0;
+  let frame = 0, last = 0, next = 0;
+  let angle = 0, x = 0, y = 0, aimX = 0, aimY = 0;
   let form = 0, weave = 0, alloy = 0;
+  let width = 0, height = 0, progress = 0, visible = false;
+  let dirty = true, compact = false, slowFrames = 0, fastFrames = 0;
 
   async function load() {
     started = true;
     await wordmark.decode();
     const gl = canvas.getContext('webgl2', {
-      alpha: false, antialias: true, failIfMajorPerformanceCaveat: true
+      alpha: false, antialias: false, failIfMajorPerformanceCaveat: true
     });
     if (!gl) return;
-    render = createRenderer(gl);
+    render = await createRenderer(gl);
     if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error('Scene unavailable');
     schedule();
   }
@@ -282,9 +314,39 @@
     if (!frame) frame = requestAnimationFrame(draw);
   }
 
+  function measure() {
+    dirty = true;
+    schedule();
+  }
+
+  // Ignore pauses and isolated long frames. Recover only after sustained
+  // headroom so that a device on the threshold doesn't resize continuously.
+  function adapt(elapsed) {
+    if (elapsed > 250) {
+      fastFrames = 0;
+      return;
+    }
+    if (compact) {
+      fastFrames = elapsed < 19 ? fastFrames + 1 : 0;
+      if (fastFrames >= 180) {
+        compact = false;
+        slowFrames = 0;
+      }
+    } else {
+      slowFrames = elapsed > 25 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+      if (slowFrames >= 12) {
+        compact = true;
+        fastFrames = 0;
+      }
+    }
+  }
+
   function draw(now) {
     frame = 0;
-    if (document.hidden || motion.matches || menu.open) return;
+    if (document.hidden || motion.matches || menu.open) {
+      last = 0;
+      return;
+    }
     // Don't displace the content if the user has followed a link or
     // started reading before the scene is ready.
     if (!shot.classList.contains('rolling')) {
@@ -293,34 +355,50 @@
       if (!render) return;
       shot.classList.add('rolling');
       controls.hidden = false;
+      dirty = true;
     }
-    const {top, height, width, bottom} = shot.getBoundingClientRect();
-    const view = canvas.clientHeight;
-    if (bottom <= 0 || shot.nextElementSibling.getBoundingClientRect().top <= 0 || !width || !view) return;
-    const t = Math.min(1, Math.max(0, -top / Math.max(1, height-view)));
-    // Cap idle movement at about 30 fps. Scroll always gets a fresh frame.
-    if (!paused && now-last < 31 && top === lastTop && t < 1) {
+    const moved = dirty;
+    if (dirty) {
+      dirty = false;
+      const rect = shot.getBoundingClientRect();
+      width = rect.width;
+      height = canvas.clientHeight;
+      visible = width > 0 && height > 0 && shot.nextElementSibling.getBoundingClientRect().top > 0;
+      progress = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height-height)));
+    }
+    if (!visible) {
+      last = 0;
+      return;
+    }
+
+    // Follow 60 Hz displays without dropping every second frame. Scroll,
+    // resizes and controls should never have to wait for the next idle tick.
+    if (!paused && !moved && now < next-1) {
       schedule();
       return;
     }
-    lastTop = top;
-    // Animation is time-based. Ignore the time spent off screen.
-    const dt = Math.min(80, now-last);
-    last = now;
+    const interval = 1000/60;
+    next = (moved || Math.abs(now-next) >= interval ? now : next) + interval;
+    const dt = last ? Math.min(80, now-last) : interval;
     if (!paused) {
+      if (last) adapt(now-last);
       angle += dt*.00024;
       x += (aimX-x)*(1-Math.exp(-dt/155));
       y += (aimY-y)*(1-Math.exp(-dt/155));
     }
+    last = paused || progress === 1 ? 0 : now;
     const targetWeave = Number(form === 1), targetAlloy = Number(form === 2);
     const blend = paused ? 1 : 1-Math.exp(-dt/210);
     weave += (targetWeave-weave)*blend;
     alloy += (targetAlloy-alloy)*blend;
-    render(t, width, view);
-    if (!paused && t < 1) schedule();
+    if (Math.abs(targetWeave-weave) < .0001) weave = targetWeave;
+    if (Math.abs(targetAlloy-alloy) < .0001) alloy = targetAlloy;
+    render(progress, width, height, compact && !paused);
+    if (!paused && progress < 1) schedule();
   }
 
   function collapse() {
+    last = 0;
     if (!shot.classList.contains('rolling')) return;
     const section = shot.nextElementSibling;
     const before = section.getBoundingClientRect().top;
@@ -340,6 +418,7 @@
 
   playback.addEventListener('click', () => {
     paused = !paused;
+    next = 0;
     playback.classList.toggle('paused', paused);
     playback.title = paused ? 'Продолжить анимацию' : 'Приостановить анимацию';
     playback.setAttribute('aria-label', playback.title);
@@ -348,6 +427,7 @@
   for (const button of controls.querySelectorAll('[data-shift]')) {
     button.addEventListener('click', () => {
       form = (form+Number(button.dataset.shift)+3)%3;
+      next = 0;
       controls.querySelector('.edition b').textContent = '0'+(form+1);
       schedule();
     });
@@ -363,8 +443,8 @@
     else schedule();
   });
   menu.addEventListener('close', schedule);
-  addEventListener('scroll', schedule, {passive:true});
-  addEventListener('resize', schedule);
-  document.addEventListener('visibilitychange', schedule);
+  addEventListener('scroll', measure, {passive:true});
+  addEventListener('resize', measure);
+  document.addEventListener('visibilitychange', measure);
   schedule();
 })();
