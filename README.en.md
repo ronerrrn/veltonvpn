@@ -218,6 +218,18 @@ veltonvpn/
 
 ---
 
+## Running locally on Windows
+
+Create the environment in the project root and install dependencies once. CI uses Python 3.11.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\start_web.bat
+```
+
+`start_web.bat` and `deploy_to_server.bat` look for Python in `.venv`, then `venv`, then PATH. No activation is needed. Repeat the install step after changes to `requirements.txt`. The default local URL is [127.0.0.1:8080](http://127.0.0.1:8080/).
+
 ## 🛠 Tech Stack
 
 | Area | Technology |

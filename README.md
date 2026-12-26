@@ -245,6 +245,18 @@ veltonvpn/
 | **Сетевые протоколы** | VLESS (XTLS Reality), VMess, Shadowsocks |
 | **Интеграции платежей** | Telegram Stars API, CryptoBot API, Platega (СБП) |
 
+## Локальный запуск в Windows
+
+В корне проекта один раз создайте окружение и установите зависимости. В CI используется Python 3.11.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\start_web.bat
+```
+
+`start_web.bat` и `deploy_to_server.bat` выбирают Python из `.venv`, затем из `venv`, затем из PATH. Активация окружения не нужна. После изменения `requirements.txt` повторите установку зависимостей. Главная по умолчанию доступна на [127.0.0.1:8080](http://127.0.0.1:8080/).
+
 ## Управление и обслуживание
 
 [Админка Mini App, обратная связь, мониторинг, бэкапы и откат релиза](docs/operations.md)
