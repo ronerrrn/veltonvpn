@@ -32,6 +32,9 @@ class CachedStaticFiles(StaticFiles):
     async def get_response(self, path: str, scope: Scope):
         response = await super().get_response(path, scope)
         if response.status_code in (200, 304) and "cache-control" not in response.headers:
+            # Python 3.11 relies on the OS MIME database, which can lack WebP.
+            if path.endswith(".webp"):
+                response.headers["Content-Type"] = "image/webp"
             qs = parse_qs(scope.get("query_string", b"").decode("latin-1"))
             if re.fullmatch(r"[a-f0-9]{16}", qs.get("v", [""])[0]):
                 response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
@@ -65,8 +68,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="VelTon VPN",
-    description="Minimalist Monochrome Website & Admin Panel for VelTon VPN",
+    title="VelTon",
+    description="VelTon website and subscription management",
     version="1.0.0",
     lifespan=lifespan,
 )

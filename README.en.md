@@ -65,7 +65,12 @@ The service is built on a modular architecture: user interfaces (the Telegram bo
   - Bot admin interface (statistics, broadcast messaging, user and promo code management, withdrawal requests).
 
 ### 2. Web Interface (`/web`)
-- **Frontend**: Responsive monochrome UI (Black & White Minimalist) + Telegram Mini App (`/app`).
+- **Frontend**: Home page (`/`), subscription portal (`/subscription`) and Telegram Mini App (`/app`).
+  - Open the home page menu to reach Telegram, compare plans, rent a server, set up a device, review rewards or check a subscription. Existing section links still work.
+  - Use the left and right controls to switch between three sculptures and the pause button to stop automatic motion. Scrolling unfolds the sculpture into ribbons. The down arrow jumps straight to the plans.
+  - The scene automatically reduces resolution and detail when frames consistently take too long to render. It restores full quality once the frame rate stabilizes at a higher level. Reduced motion, data saver or unavailable WebGL 2 leave a still frame in place.
+  - Navigation, currency selection, instructions and FAQ work without JavaScript. The server request form requires JavaScript. Visitors can also contact the manager directly.
+  - The wordmark and stills for desktop, mobile, the menu and the server rental section live in `web/static/horizon/`. The home page loads `home.css` and `horizon.js` with no extra build step or external libraries.
 - **Backend (`app.py`, `auth.py`, `routes/`)**:
   - **Public storefront**: Overview of features, pricing plans, and custom personal server requests.
   - **Client Portal / Subscription Check (`/subscription`)**: View traffic limits, bandwidth usage, key expiration time, and dynamic QR code generation.
@@ -214,6 +219,20 @@ veltonvpn/
 ```
 
 ---
+
+## Running locally on Windows
+
+Create the environment in the project root and install dependencies once. CI uses Python 3.11.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\start_web.bat
+```
+
+`start_web.bat` and `deploy_to_server.bat` look for Python in `.venv`, then `venv`, then PATH. No activation is needed. Repeat the install step after changes to `requirements.txt`. The default local URL is [127.0.0.1:8080](http://127.0.0.1:8080/).
+
+Run `deploy_to_server.bat --check-ssh` to test the SSH connection without sending files. See [deployment instructions](docs/operations.md#деплой) for archive verification and releases.
 
 ## 🛠 Tech Stack
 

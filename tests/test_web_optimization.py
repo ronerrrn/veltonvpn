@@ -1,6 +1,7 @@
 """Tests for web optimization features (compression, caching, DB queries, asset loading, security)."""
 
 from pathlib import Path
+import re
 import sys
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -54,7 +55,10 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("qrcode.min.js", home.text)
             self.assertNotIn("admin.js", home.text)
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
-            self.assertIn("main.js?v=6.4", home.text)
+            self.assertIn("main.js?v=6.7", home.text)
+            self.assertIn("home.css?v=7", home.text)
+            self.assertIn('src="/static/js/horizon.js?v=5" defer', home.text)
+            self.assertNotIn("ambientBgCanvas", home.text)
             self.assertIn("main.css?v=7.4", home.text)
             self.assertIn("defer", home.text)
 
@@ -95,6 +99,148 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
                 favicon.headers.get("cache-control"),
                 "public, max-age=86400",
             )
+
+    def test_home_navigation_and_static_fallback(self):
+        with TestClient(app) as client:
+            html = client.get("/").text
+            for section in ("tariffs", "dedicated", "features", "platforms",
+                            "referral", "lookup", "faq"):
+                self.assertIn(f'href="/#{section}"', html)
+                self.assertIn(f'<section id="{section}"', html)
+            self.assertIn('href="#navigation"', html)
+            self.assertIn('href="/subscription"', html)
+            self.assertIn('action="/subscription" method="get"', html)
+            self.assertIn('href="https://t.me/VelTonVPN_bot"', html)
+            self.assertIn('href="https://t.me/sidneyvpn"', html)
+            for plan in page_routes.PLANS.values():
+                self.assertIn(f'?start={plan["start_param"]}"', html)
+            for os in ("ios", "android", "windows", "macos"):
+                self.assertIn(f'data-os-pane="{os}"', html)
+            self.assertIn('href="#tariffs" class="skip-shot"', html)
+            self.assertIn('media="(max-aspect-ratio: 4/5)"', html)
+            self.assertIn('src="/static/horizon/ribbon.webp" alt="" fetchpriority="high"', html)
+            for asset in ("ribbon.webp", "ribbon-tall.webp", "weave.webp", "alloy.webp", "velton.svg"):
+                self.assertIn(f'/static/horizon/{asset}', html)
+                response = client.get(f"/static/horizon/{asset}")
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.headers["content-type"].startswith("image/"))
+                self.assertLess(len(response.content), 256 * 1024, asset)
+
+    def test_installation_guides_include_platform_downloads_without_scripts(self):
+        store = "https://apps.apple.com/app/happ-proxy-utility/id6504287215"
+        incy = "https://github.com/INCY-DEV/incy-platforms/releases/latest"
+        downloads = {
+            "ios": [store],
+            "android": [
+                "https://play.google.com/store/apps/details?id=com.happproxy",
+                "https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk",
+            ],
+            "windows": ["https://github.com/Happ-proxy/happ-desktop/releases/latest", incy],
+            "macos": [store, incy],
+        }
+        with TestClient(app) as client:
+            html = client.get("/").text
+            self.assertNotIn("mockupPowerBtn", html)
+            for os, urls in downloads.items():
+                with self.subTest(os=os):
+                    self.assertIn(f'aria-controls="guide-{os}"', html)
+                    guide = html.split(f'id="guide-{os}"', 1)[1].split('class="onboard-pane"', 1)[0]
+                    guide = guide.split("</section>", 1)[0]
+                    self.assertEqual(guide.count("<li>"), 4)
+                    self.assertIn('href="/subscription"', guide)
+                    actions = guide.split('class="actions"', 1)[1]
+                    self.assertEqual(re.findall(r'href="([^"]+)"', actions), urls)
+                    asset = f"/static/horizon/os-{os}.webp"
+                    self.assertIn(f'src="{asset}"', guide)
+                    response = client.get(asset)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["content-type"], "image/webp")
+                    self.assertLess(len(response.content), 100 * 1024)
+
+    def test_public_site_copy_and_metadata(self):
+        forbidden = re.compile(
+            r"vpn|впн|(?:обход\w*|обойти)\s+(?:\w+\s+){0,2}(?:блокиров|ограничен)"
+            r"|доступ к заблокирован|разблокировк\w* сайт",
+            re.IGNORECASE,
+        )
+        with TestClient(app, base_url="https://testserver") as client:
+            for path in ("/", "/subscription", "/payment/success", "/payment/fail",
+                         "/admin-panel/login", "/not-found", "/static/css/home.css",
+                         "/docs", "/redoc", "/openapi.json"):
+                with self.subTest(path=path):
+                    response = client.get(path)
+                    self.assertEqual(response.status_code, 404 if path == "/not-found" else 200)
+                    # Preserve Telegram destinations, but check labels, metadata and CSS content.
+                    copy = re.sub(r'\bhref="[^"]*"', '', response.text)
+                    self.assertIsNone(forbidden.search(copy))
+
+    def test_sculpture_controls_are_progressively_enhanced(self):
+        with TestClient(app) as client:
+            html = client.get("/").text
+            # A static visitor can skip the artwork. Only WebGL enables the controls.
+            self.assertIn('class="player" role="group" aria-label="Управление скульптурой" hidden', html)
+            self.assertIn('aria-label="Приостановить анимацию"', html)
+            self.assertIn('data-shift="-1" aria-label="Предыдущая форма"', html)
+            self.assertIn('data-shift="1" aria-label="Следующая форма"', html)
+            self.assertIn('<span class="fallback-name" aria-hidden="true">VELTON</span>', html)
+            scene = client.get("/static/js/horizon.js?v=5", headers={"Accept-Encoding": "gzip"})
+            self.assertEqual(scene.status_code, 200)
+            self.assertEqual(scene.headers.get("content-encoding"), "gzip")
+            self.assertEqual(scene.headers.get("cache-control"), "public, max-age=604800")
+            self.assertEqual(client.get("/static/css/home.css?v=7").status_code, 200)
+
+    def test_home_has_native_currency_and_faq_controls(self):
+        with TestClient(app) as client:
+            html = client.get("/").text
+
+        rates = html.split('<fieldset class="rates">', 1)[1].split("</fieldset>", 1)[0]
+        self.assertEqual(re.findall(r'<label for="(\w+)">', rates), ["rub", "stars", "usd"])
+        self.assertIn('id="rub" checked', rates)
+        costs = rates.split('<span class="cost"')[1:]
+        self.assertEqual(len(costs), len(page_routes.PLANS))
+        for unit in ("rub", "stars", "usd"):
+            self.assertIn(f'type="radio" name="currency" value="{unit}" id="{unit}"', rates)
+            for cost in costs:
+                price = re.search(fr'data-{unit}="([^"]+)"', cost)
+                self.assertIsNotNone(price)
+                self.assertIn(f'<span class="{unit}">{price[1]}</span>', cost)
+
+        questions = re.findall(r"<details>(.*?)</details>", html, re.DOTALL)
+        self.assertEqual(len(questions), 4)
+        for question in questions:
+            self.assertRegex(question, r"<summary>[^<]+</summary>\s*<div>\s*<p>\S")
+
+    def test_home_motion_is_progressive(self):
+        with TestClient(app) as client:
+            html = client.get("/").text
+            # Content stays available before any intersection callbacks or if scripts fail.
+            self.assertNotIn("scroll-reveal", html)
+            self.assertNotIn("arrived", html)
+            styles = client.get("/static/css/home.css").text
+            self.assertNotRegex(styles, r"animation[^;]*\binfinite\b")
+            self.assertRegex(styles, r"(?s)prefers-reduced-motion:\s*reduce.*animation:\s*none !important")
+
+    def test_wordmark_stays_in_front_of_the_sculpture(self):
+        with TestClient(app) as client:
+            scene = client.get("/static/js/horizon.js").text
+            # At the WebGL near plane (z = -w), no ribbon can cover the letters.
+            self.assertRegex(scene, r"gl_Position\s*=\s*vec4\(screen,\s*-1\.,\s*1\.\)")
+            styles = client.get("/static/css/home.css").text
+            self.assertRegex(styles, r"\.rolling \.legend\s*\{[^}]*position:\s*fixed")
+            self.assertRegex(styles, r"\.shaded \.legend\s*\{[^}]*visibility:\s*hidden")
+
+    def test_home_assets_do_not_leak_to_other_pages(self):
+        with TestClient(app, base_url="https://testserver") as client:
+            for route in ("/app", "/subscription", "/payment/success", "/payment/fail",
+                          "/admin-panel/login", "/not-found"):
+                with self.subTest(route=route):
+                    response = client.get(route)
+                    self.assertEqual(response.status_code, 404 if route == "/not-found" else 200)
+                    self.assertNotIn("/static/horizon/", response.text)
+                    self.assertNotIn("horizon.js", response.text)
+                    self.assertNotIn("home.css", response.text)
+                    if route != "/app":
+                        self.assertIn('id="mobileNav"', response.text)
 
     def test_server_request_validation_and_rate_limit(self):
         with TestClient(app) as client:
@@ -177,6 +323,7 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(dash.status_code, 200)
                 self.assertIn("admin.js?v=1.0", dash.text)
                 self.assertIn("от 399 ₽ / мес", dash.text)
+                self.assertNotIn("VelTon VPN", dash.text)
                 self.assertNotIn("table-wrap", dash.text)
                 self.assertNotIn("admin-table", dash.text)
 
