@@ -1,6 +1,7 @@
 """Tests for web optimization features (compression, caching, DB queries, asset loading, security)."""
 
 from pathlib import Path
+import re
 import sys
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -55,7 +56,7 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("admin.js", home.text)
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
             self.assertIn("main.js?v=6.5", home.text)
-            self.assertIn("home.css?v=3", home.text)
+            self.assertIn("home.css?v=4", home.text)
             self.assertIn('src="/static/js/horizon.js?v=4" defer', home.text)
             self.assertNotIn("ambientBgCanvas", home.text)
             self.assertIn("main.css?v=7.4", home.text)
@@ -125,6 +126,23 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(response.headers["content-type"].startswith("image/"))
                 self.assertLess(len(response.content), 256 * 1024, asset)
 
+    def test_public_site_copy_and_metadata(self):
+        forbidden = re.compile(
+            r"vpn|впн|(?:обход\w*|обойти)\s+(?:\w+\s+){0,2}(?:блокиров|ограничен)"
+            r"|доступ к заблокирован|разблокировк\w* сайт",
+            re.IGNORECASE,
+        )
+        with TestClient(app, base_url="https://testserver") as client:
+            for path in ("/", "/subscription", "/payment/success", "/payment/fail",
+                         "/admin-panel/login", "/not-found", "/static/css/home.css",
+                         "/docs", "/redoc", "/openapi.json"):
+                with self.subTest(path=path):
+                    response = client.get(path)
+                    self.assertEqual(response.status_code, 404 if path == "/not-found" else 200)
+                    # Preserve Telegram destinations, but check labels, metadata and CSS content.
+                    copy = re.sub(r'\bhref="[^"]*"', '', response.text)
+                    self.assertIsNone(forbidden.search(copy))
+
     def test_sculpture_controls_are_progressively_enhanced(self):
         with TestClient(app) as client:
             html = client.get("/").text
@@ -138,7 +156,7 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(scene.status_code, 200)
             self.assertEqual(scene.headers.get("content-encoding"), "gzip")
             self.assertEqual(scene.headers.get("cache-control"), "public, max-age=604800")
-            self.assertEqual(client.get("/static/css/home.css?v=3").status_code, 200)
+            self.assertEqual(client.get("/static/css/home.css?v=4").status_code, 200)
 
     def test_wordmark_stays_in_front_of_the_sculpture(self):
         with TestClient(app) as client:
@@ -243,6 +261,7 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(dash.status_code, 200)
                 self.assertIn("admin.js?v=1.0", dash.text)
                 self.assertIn("от 399 ₽ / мес", dash.text)
+                self.assertNotIn("VelTon VPN", dash.text)
                 self.assertNotIn("table-wrap", dash.text)
                 self.assertNotIn("admin-table", dash.text)
 

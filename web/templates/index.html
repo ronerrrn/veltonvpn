@@ -16,7 +16,7 @@
 {%- endmacro %}
 
 {% macro wordmark() -%}
-<a class="wordmark" href="/" aria-label="VelTon VPN — главная">
+<a class="wordmark" href="/" aria-label="VelTon — главная">
   <svg width="37" height="28" viewBox="0 0 37 28" fill="currentColor" aria-hidden="true">
     <path d="M0 1h9l9.5 17L28 1h9L22 27h-7z"/>
   </svg>
@@ -28,12 +28,12 @@
 <a class="{{ style }}" href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ label }} {{ arrow() }}</a>
 {%- endmacro %}
 
-{% block title %}VelTon VPN — тарифы и подключение{% endblock %}
+{% block title %}VelTon — тарифы и подключение{% endblock %}
 {% block display_font %}
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-latin.woff2" crossorigin>
 {% endblock %}
 {% block extra_head %}
-  <link rel="stylesheet" href="/static/css/home.css?v=3">
+  <link rel="stylesheet" href="/static/css/home.css?v=4">
 {% endblock %}
 
 {% block masthead %}
@@ -75,14 +75,14 @@
       <img src="/static/horizon/ribbon.webp" alt="" fetchpriority="high">
     </picture>
     <h1>
-      <span class="visually-hidden">VelTon VPN — быстрый и безопасный доступ в интернет</span>
+      <span class="visually-hidden">VelTon — защищённое подключение к интернету</span>
       <img src="/static/horizon/velton.svg" alt="VELTON" aria-hidden="true" width="1000" height="164">
       <span class="fallback-name" aria-hidden="true">VELTON</span>
     </h1>
     <canvas aria-hidden="true"></canvas>
   </div>
   <div class="legend">
-    <p>Один VPN для всех<br>ваших устройств</p>
+    <p>До {{ device_limit }} устройств<br>на одной подписке</p>
     <a href="#tariffs" class="skip-shot" aria-label="Перейти к тарифам">
       <svg width="24" height="28" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
         <path d="M12 2v23M3 16l9 9 9-9"/>
@@ -142,7 +142,7 @@
     </fieldset>
     <div class="included">
       <span>VLESS Reality, VMess и Shadowsocks</span>
-      <span>Все сервисы и быстрая техподдержка</span>
+      <span>Поддержка в Telegram</span>
     </div>
   </div>
 </section>
@@ -151,7 +151,7 @@
   <div class="server-copy">
     <h2>Личный<br>сервер</h2>
     <p>Арендуйте отдельный VPS с постоянным белым IP. Все ресурсы процессора и пропускная способность порта будут только вашими.</p>
-    <p>Для удалённой работы, игр, стриминга в 4K и доступа к ChatGPT, Claude, Midjourney и Sora.</p>
+    <p>Для удалённой работы, онлайн-игр и просмотра видео в 4K.</p>
     <strong>от 399 ₽ <small>/ месяц</small></strong>
     <p>Страну и точную стоимость согласуем с вами.</p>
     <div class="actions">
@@ -208,7 +208,7 @@
             {% else %}
             <li>В Happ нажмите «+» → «Добавить из буфера» или отсканируйте QR-код.</li>
             {% if os == 'ios' %}
-            <li>Нажмите кнопку подключения и разрешите добавление VPN-профиля.</li>
+            <li>Нажмите кнопку подключения и разрешите приложению добавить сетевой профиль.</li>
             {% else %}
             <li>Выберите сервер и нажмите кнопку подключения.</li>
             {% endif %}
@@ -336,7 +336,7 @@
     </div>
   </form>
   <p id="receipt" tabindex="-1" hidden></p>
-  {{ outbound(manager, 'Менеджер @sidneyvpn') }}
+  {{ outbound(manager, 'Написать менеджеру в Telegram') }}
 </dialog>
 {% endblock %}
 

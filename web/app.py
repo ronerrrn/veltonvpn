@@ -68,8 +68,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="VelTon VPN",
-    description="Minimalist Monochrome Website & Admin Panel for VelTon VPN",
+    title="VelTon",
+    description="VelTon website and subscription management",
     version="1.0.0",
     lifespan=lifespan,
 )

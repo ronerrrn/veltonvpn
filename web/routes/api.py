@@ -320,7 +320,7 @@ async def lookup_subscription(
 
 @router.post("/server-request")
 async def submit_server_request(req: ServerLeaseRequest, request: Request):
-    """Customer submits request for personal dedicated VPN server lease."""
+    """Submit a request to rent a dedicated server."""
     if not req.contact or len(req.contact) < 2:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

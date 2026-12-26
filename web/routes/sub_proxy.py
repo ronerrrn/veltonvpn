@@ -370,7 +370,7 @@ async def serve_subscription(
     user_agent: Optional[str] = Header(default=""),
     accept: Optional[str] = Header(default=""),
 ):
-    """Serve VPN subscription for either VPN clients or browsers."""
+    """Serve a subscription configuration to client apps or an HTML summary to browsers."""
     # Find DB-registered subscription by token, URL, or username
     sub, marzban_user_info = await resolve_subscription_for_query(
         token_or_user,
