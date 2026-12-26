@@ -163,14 +163,7 @@ function initHome() {
         document.getElementById('serverLeaseForm').addEventListener('submit', submitServerRequest);
     }
 
-    document.querySelector('.systems').addEventListener('click', event => {
-        const tab = event.target.closest('[data-os]');
-        if (tab) selectOnboardOs(tab.dataset.os);
-    });
-    document.getElementById('mockupPowerBtn').addEventListener('click', toggleMockupPower);
-    selectOnboardOs('ios');
-    initOsDetection();
-    document.querySelector('.setup').classList.add('enhanced');
+    initInstallation();
     document.body.classList.add('ready');
 }
 
@@ -793,31 +786,44 @@ function initMobileMenu() {
 
 // ── Interactive Onboarding Wizard & OS Detection ────────────────────
 
-function selectOnboardOs(os) {
-    document.querySelectorAll('.onboard-tab[data-os]').forEach(tab => {
-        tab.classList.toggle('active', tab.dataset.os === os);
-        tab.setAttribute('aria-pressed', String(tab.dataset.os === os));
-    });
-    document.querySelectorAll('.onboard-pane[data-os-pane]').forEach(pane => {
-        pane.classList.toggle('active', pane.dataset.osPane === os);
-    });
-}
+function initInstallation() {
+    const setup = document.querySelector('.setup');
+    const systems = setup.querySelector('.systems');
+    const tabs = Array.from(systems.querySelectorAll('[data-os]'));
+    const panes = setup.querySelectorAll('[data-os-pane]');
 
-function toggleMockupPower() {
-    const mockup = document.getElementById('onboardMockup');
-    const btn = document.getElementById('mockupPowerBtn');
-    const captionText = document.getElementById('mockupCaptionText');
-    if (!mockup || !btn || !captionText) return;
+    function select(tab) {
+        systems.style.setProperty('--selection', tabs.indexOf(tab));
+        for (const button of tabs) {
+            button.classList.toggle('active', button === tab);
+            button.setAttribute('aria-pressed', String(button === tab));
+        }
+        for (const pane of panes) {
+            pane.classList.toggle('active', pane.dataset.osPane === tab.dataset.os);
+        }
+    }
 
-    const isOn = btn.classList.toggle('active');
-    btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-    mockup.classList.toggle('is-on', isOn);
-    captionText.textContent = isOn ? 'Защита активна' : 'Отключено';
+    systems.addEventListener('click', event => {
+        const tab = event.target.closest('[data-os]');
+        if (tab) select(tab);
+    });
+    systems.addEventListener('keydown', event => {
+        const index = tabs.indexOf(event.target);
+        if (index < 0 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        const offset = event.key === 'ArrowRight' ? 1 : -1;
+        const tab = tabs[(index + offset + tabs.length) % tabs.length];
+        select(tab);
+        tab.focus({preventScroll: true});
+    });
+    const os = detectOs();
+    select(tabs.find(tab => tab.dataset.os === os) || tabs[0]);
+    setup.classList.add('enhanced');
 }
 
 function initViewportAnimations() {
     const targets = document.querySelectorAll(
-        '#onboardMockup, .dedicated-card, .plan-card.featured, .hero-badge-wrap'
+        '.dedicated-card, .plan-card.featured, .hero-badge-wrap'
     );
     if (!targets.length) return;
 
@@ -835,32 +841,14 @@ function initViewportAnimations() {
     targets.forEach(el => observer.observe(el));
 }
 
-function initOsDetection() {
-    const tabs = document.querySelectorAll('.onboard-tab[data-os]');
-    if (!tabs.length) return;
-
+function detectOs() {
     const ua = navigator.userAgent || '';
-    let detected = null;
     if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {
-        detected = 'ios';
-    } else if (/Android/i.test(ua)) {
-        detected = 'android';
-    } else if (/Windows/i.test(ua)) {
-        detected = 'windows';
-    } else if (/Macintosh|Mac OS X/i.test(ua)) {
-        detected = 'macos';
+        return 'ios';
     }
-
-    if (!detected) return;
-    tabs.forEach(tab => {
-        if (tab.dataset.os === detected && !tab.querySelector('.onboard-os-tag')) {
-            const tag = document.createElement('span');
-            tag.className = 'onboard-os-tag';
-            tag.textContent = 'Ваша ОС';
-            tab.appendChild(tag);
-        }
-    });
-    selectOnboardOs(detected);
+    if (/Android/i.test(ua)) return 'android';
+    if (/Windows/i.test(ua)) return 'windows';
+    if (/Macintosh|Mac OS X/i.test(ua)) return 'macos';
 }
 
 // main.js is deferred. Enable the menu as soon as the markup is parsed,

@@ -55,8 +55,8 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("qrcode.min.js", home.text)
             self.assertNotIn("admin.js", home.text)
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
-            self.assertIn("main.js?v=6.5", home.text)
-            self.assertIn("home.css?v=4", home.text)
+            self.assertIn("main.js?v=6.6", home.text)
+            self.assertIn("home.css?v=5", home.text)
             self.assertIn('src="/static/js/horizon.js?v=4" defer', home.text)
             self.assertNotIn("ambientBgCanvas", home.text)
             self.assertIn("main.css?v=7.4", home.text)
@@ -126,6 +126,37 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(response.headers["content-type"].startswith("image/"))
                 self.assertLess(len(response.content), 256 * 1024, asset)
 
+    def test_installation_guides_include_platform_downloads_without_scripts(self):
+        store = "https://apps.apple.com/app/happ-proxy-utility/id6504287215"
+        incy = "https://github.com/INCY-DEV/incy-platforms/releases/latest"
+        downloads = {
+            "ios": [store],
+            "android": [
+                "https://play.google.com/store/apps/details?id=com.happproxy",
+                "https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk",
+            ],
+            "windows": ["https://github.com/Happ-proxy/happ-desktop/releases/latest", incy],
+            "macos": [store, incy],
+        }
+        with TestClient(app) as client:
+            html = client.get("/").text
+            self.assertNotIn("mockupPowerBtn", html)
+            for os, urls in downloads.items():
+                with self.subTest(os=os):
+                    self.assertIn(f'aria-controls="guide-{os}"', html)
+                    guide = html.split(f'id="guide-{os}"', 1)[1].split('class="onboard-pane"', 1)[0]
+                    guide = guide.split("</section>", 1)[0]
+                    self.assertEqual(guide.count("<li>"), 4)
+                    self.assertIn('href="/subscription"', guide)
+                    actions = guide.split('class="actions"', 1)[1]
+                    self.assertEqual(re.findall(r'href="([^"]+)"', actions), urls)
+                    asset = f"/static/horizon/os-{os}.webp"
+                    self.assertIn(f'src="{asset}"', guide)
+                    response = client.get(asset)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["content-type"], "image/webp")
+                    self.assertLess(len(response.content), 100 * 1024)
+
     def test_public_site_copy_and_metadata(self):
         forbidden = re.compile(
             r"vpn|впн|(?:обход\w*|обойти)\s+(?:\w+\s+){0,2}(?:блокиров|ограничен)"
@@ -156,7 +187,7 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(scene.status_code, 200)
             self.assertEqual(scene.headers.get("content-encoding"), "gzip")
             self.assertEqual(scene.headers.get("cache-control"), "public, max-age=604800")
-            self.assertEqual(client.get("/static/css/home.css?v=4").status_code, 200)
+            self.assertEqual(client.get("/static/css/home.css?v=5").status_code, 200)
 
     def test_wordmark_stays_in_front_of_the_sculpture(self):
         with TestClient(app) as client:

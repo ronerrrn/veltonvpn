@@ -28,12 +28,29 @@
 <a class="{{ style }}" href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ label }} {{ arrow() }}</a>
 {%- endmacro %}
 
+{% macro platform_icon(os) -%}
+<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  {% if os == 'windows' %}
+  <path d="M2 2h9.2v9.2H2zm10.8 0H22v9.2h-9.2zM2 12.8h9.2V22H2zm10.8 0H22V22h-9.2z"/>
+  {% elif os == 'ios' %}
+  <path d="M12 6.1c1.3 0 2.4-1.3 4.5-1.3 1.8 0 3.6.8 4.6 2.3-3.8 2.5-3.2 7.1.7 8.6-.6 2.2-3.1 7.1-5.7 7.1-1.6 0-2.2-.9-4-.9-1.9 0-2.6.9-4.1.9-2.8 0-6-6.1-6-11 0-4.2 2.7-7 6.1-7C9.8 4.8 11 6.1 12 6.1Zm.1-1.2C12 2.6 14.2.5 16.8.2c0 2.6-2 4.9-4.7 4.7Z"/>
+  {% elif os == 'android' %}
+  <path fill-rule="evenodd" d="M.6 19a11.4 11.4 0 0 1 5.7-10.2L4.1 5a.7.7 0 0 1 1.2-.7l2.2 3.9a12 12 0 0 1 9 0l2.2-3.9a.7.7 0 0 1 1.2.7l-2.2 3.8A11.4 11.4 0 0 1 23.4 19zm5-5a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 1 0-2.2 0zm10.6 0a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 1 0-2.2 0Z"/>
+  {% else %}
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="2" width="20" height="20" rx="4"/>
+    <path d="M13 2q-3 5-3 10h3q-.4 5 1 10M7 7v2m10-2v2M6 15q6 4 12 0"/>
+  </g>
+  {% endif %}
+</svg>
+{%- endmacro %}
+
 {% block title %}VelTon — тарифы и подключение{% endblock %}
 {% block display_font %}
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-latin.woff2" crossorigin>
 {% endblock %}
 {% block extra_head %}
-  <link rel="stylesheet" href="/static/css/home.css?v=4">
+  <link rel="stylesheet" href="/static/css/home.css?v=5">
 {% endblock %}
 
 {% block masthead %}
@@ -176,68 +193,61 @@
 </section>
 
 <section id="platforms" class="spread night">
-  <div class="measure">
+  <div class="measure setup">
     <h2>Установка</h2>
-    <div class="setup">
-      <div>
-        <div class="systems" role="group" aria-label="Операционная система">
-          {% for os, name in systems %}
-          <button type="button" class="onboard-tab" data-os="{{ os }}" aria-controls="guide-{{ os }}">{{ name }}</button>
-          {% endfor %}
+    <div class="systems" role="group" aria-label="Операционная система">
+      {% for os, name in systems %}
+      <button type="button" class="onboard-tab" data-os="{{ os }}" aria-label="{{ name }}" aria-controls="guide-{{ os }}">
+        {{ platform_icon(os) }}
+        <span>{% if os == 'ios' %}iOS<span class="tablet-name"> / iPadOS</span>{% else %}{{ name }}{% endif %}</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% for os, name in systems %}
+    <div class="onboard-pane" data-os-pane="{{ os }}" id="guide-{{ os }}">
+      <h3>{{ name }}</h3>
+      <ol>
+        {% if os == 'ios' %}
+        <li>Установите <b>Happ</b> из App Store.</li>
+        {% elif os == 'android' %}
+        <li>Установите <b>Happ</b> из Google Play или скачайте официальный APK.</li>
+        {% elif os == 'windows' %}
+        <li>Установите <b>Happ</b> или <b>Incy</b> для Windows.</li>
+        {% else %}
+        <li>Установите <b>Happ</b> из Mac App Store или скачайте <b>Incy</b> для macOS.</li>
+        {% endif %}
+        <li>Скопируйте ссылку в <a href="{{ bot }}" target="_blank" rel="noopener noreferrer">Telegram-боте</a> или на странице <a href="/subscription">«Моя подписка»</a>.</li>
+        {% if os == 'windows' %}
+        <li>В Happ нажмите «+» → «Добавить из буфера».<br>В Incy выберите «Добавить подписку».</li>
+        <li>Включите режим Xray Tun или System Proxy.</li>
+        {% elif os == 'macos' %}
+        <li>Вставьте ссылку в приложение и обновите список серверов.</li>
+        <li>Нажмите «Подключить» и подтвердите установку профиля macOS.</li>
+        {% else %}
+        <li>В Happ нажмите «+» → «Добавить из буфера» или отсканируйте QR-код.</li>
+        {% if os == 'ios' %}
+        <li>Нажмите кнопку подключения и разрешите приложению добавить сетевой профиль.</li>
+        {% else %}
+        <li>Выберите сервер и нажмите кнопку подключения.</li>
+        {% endif %}
+        {% endif %}
+      </ol>
+      <div class="downloads">
+        <img src="/static/horizon/os-{{ os }}.webp" width="1100" height="880" loading="lazy" decoding="async" alt="">
+        <div class="actions">
+          {% if os == 'android' %}
+          {{ outbound('https://play.google.com/store/apps/details?id=com.happproxy', 'Happ в Google Play', 'action') }}
+          {{ outbound('https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk', 'Скачать APK') }}
+          {% elif os == 'windows' %}
+          {{ outbound('https://github.com/Happ-proxy/happ-desktop/releases/latest', 'Скачать Happ', 'action') }}
+          {% else %}
+          {{ outbound(store, 'Happ в App Store', 'action') }}
+          {% endif %}
+          {% if os in ['macos', 'windows'] %}{{ outbound(incy, 'Скачать Incy') }}{% endif %}
         </div>
-        {% for os, name in systems %}
-        <div class="onboard-pane" data-os-pane="{{ os }}" id="guide-{{ os }}">
-          <h3>{{ name }}</h3>
-          <ol>
-            {% if os == 'ios' %}
-            <li>Установите <b>Happ</b> из App Store.</li>
-            {% elif os == 'android' %}
-            <li>Установите <b>Happ</b> из Google Play или скачайте официальный APK.</li>
-            {% elif os == 'windows' %}
-            <li>Скачайте и установите <b>Happ</b> или <b>Incy</b> для Windows.</li>
-            {% else %}
-            <li>Установите <b>Happ</b> из Mac App Store или скачайте <b>Incy</b> для macOS.</li>
-            {% endif %}
-            <li>Скопируйте ссылку в <a href="{{ bot }}" target="_blank" rel="noopener noreferrer">Telegram-боте</a> или на странице <a href="/subscription">«Моя подписка»</a>.</li>
-            {% if os == 'windows' %}
-            <li>В Happ нажмите «+» → «Добавить из буфера». В Incy выберите «Добавить подписку».</li>
-            <li>Включите подключение в режиме Xray Tun или System Proxy.</li>
-            {% elif os == 'macos' %}
-            <li>Вставьте ссылку в приложение и обновите список серверов.</li>
-            <li>Нажмите «Подключить» и подтвердите установку профиля macOS.</li>
-            {% else %}
-            <li>В Happ нажмите «+» → «Добавить из буфера» или отсканируйте QR-код.</li>
-            {% if os == 'ios' %}
-            <li>Нажмите кнопку подключения и разрешите приложению добавить сетевой профиль.</li>
-            {% else %}
-            <li>Выберите сервер и нажмите кнопку подключения.</li>
-            {% endif %}
-            {% endif %}
-          </ol>
-          <div class="actions">
-            {% if os == 'android' %}
-            {{ outbound('https://play.google.com/store/apps/details?id=com.happproxy', 'Happ в Google Play', 'action') }}
-            {{ outbound('https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk', 'Скачать APK') }}
-            {% elif os == 'windows' %}
-            {{ outbound('https://github.com/Happ-proxy/happ-desktop/releases/latest', 'Скачать Happ', 'action') }}
-            {% else %}
-            {{ outbound(store, 'Happ в App Store', 'action') }}
-            {% endif %}
-            {% if os in ['macos', 'windows'] %}{{ outbound(incy, 'Скачать Incy') }}{% endif %}
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-      <div id="onboardMockup" class="demo is-on">
-        <small>Демонстрация</small>
-        <button id="mockupPowerBtn" class="active" type="button" aria-pressed="true" aria-label="Переключить демонстрацию подключения">
-          <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
-            <path d="M22 3v18M12 9a17 17 0 1 0 20 0"/>
-          </svg>
-        </button>
-        <span id="mockupCaptionText" aria-live="polite">Защита активна</span>
       </div>
     </div>
+    {% endfor %}
   </div>
 </section>
 
