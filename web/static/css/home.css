@@ -6,6 +6,7 @@ html {
   --line: #c9c9c9;
   --quiet: #555;
   --settle: cubic-bezier(.22, 1, .36, 1);
+  --switch: cubic-bezier(.38, .05, .22, 1);
   scroll-behavior: auto;
   background: #fff;
   color: #080808;
@@ -307,19 +308,45 @@ h2.arrived > span + span { animation-delay: 65ms; animation-fill-mode: backwards
   background: linear-gradient(transparent, white);
   pointer-events: none;
 }
-.rates { margin-top: clamp(34px, 3.4vw, 64px); border: none; min-width: 0; }
+.rates {
+  display: grid;
+  grid-template-columns: repeat(3, min(98px, 33.333%)) 1fr;
+  position: relative;
+  isolation: isolate;
+  margin-top: clamp(34px, 3.4vw, 64px);
+  border: none;
+  min-width: 0;
+  background: white;
+}
 .rates label {
-  display: inline-block;
-  padding: 11px 22px;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
   border-radius: 30px;
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
-  transition: background .22s, color .22s;
+  transition: background .22s;
 }
-.rates input:checked + label { background: #090909; color: white; }
+/* Invert only the moving pill so the type stays legible as it travels. */
+.currency-marker {
+  position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
+  inset: 0;
+  border-radius: 30px;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  background: white;
+  transition: transform .36s var(--switch);
+}
+#stars:checked ~ .currency-marker { transform: translateX(100%); }
+#usd:checked ~ .currency-marker { transform: translateX(200%); }
+@media (forced-colors: active) {
+  .currency-marker { display: none; }
+  .rates input:checked + label { border: 2px solid Highlight; }
+}
 .rates input:focus-visible + label { outline: 2px solid #111; outline-offset: 3px; }
-.periods { border-top: 1px solid; margin-top: 20px; }
+.periods { grid-column: 1 / -1; border-top: 1px solid; margin-top: 20px; }
 .period {
   display: grid;
   grid-template-columns: 35fr 13fr 17fr 9fr 18fr auto;
@@ -340,13 +367,31 @@ h2.arrived > span + span { animation-delay: 65ms; animation-fill-mode: backwards
 }
 .duration small { color: var(--quiet); font-size: 13px; font-weight: 500; letter-spacing: -.01em; }
 .days, .volume { color: var(--quiet); }
-.saving, .cost { justify-self: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.saving, .cost {
+  display: grid;
+  justify-items: end;
+  justify-self: end;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .saving { font-weight: 500; }
 .cost { margin-right: 1.5vw; }
-.rub, .usd, .stars { display: none; }
+/* Stack all amounts in one cell. The widest currency sets the column width. */
+.rub, .usd, .stars {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(100%);
+  transition: transform .36s var(--switch), opacity .32s var(--switch), visibility .36s;
+}
+#stars:checked ~ .periods .rub, #usd:checked ~ .periods :is(.rub, .stars) {
+  transform: translateY(-100%);
+}
 #rub:checked ~ .periods .rub, #usd:checked ~ .periods .usd, #stars:checked ~ .periods .stars {
-  display: inline;
-  animation: rise .28s var(--settle);
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
 }
 .go {
   width: clamp(42px, 4vw, 64px);
@@ -548,10 +593,23 @@ summary::after {
   flex: none;
   background: linear-gradient(currentColor 0 0) center / 100% 2px no-repeat,
               linear-gradient(currentColor 0 0) center / 2px 100% no-repeat;
-  transition: transform .22s;
+  transition: transform .38s var(--switch);
 }
 details[open] summary::after { transform: rotate(45deg); }
 .answers p { margin: -.1em 2em 1.75em 0; animation: rise .3s var(--settle); }
+@supports selector(details::details-content) and (transition-behavior: allow-discrete) {
+  .answers details::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    overflow: hidden;
+    opacity: 0;
+    transition: grid-template-rows .38s var(--switch), opacity .3s,
+                content-visibility .38s allow-discrete;
+  }
+  .answers details[open]::details-content { grid-template-rows: 1fr; opacity: 1; }
+  .answers details > div { min-height: 0; }
+  .answers p { animation: none; }
+}
 .colophon { padding: 70px var(--gutter) calc(70px + env(safe-area-inset-bottom)); overflow: clip; }
 .colophon .wordmark { margin-right: auto; }
 .signature { width: 100%; height: auto; margin-top: 5vw; }
@@ -610,7 +668,7 @@ details[open] summary::after { transform: rotate(45deg); }
   .menu-key:not(.close):hover i::after { transform: translateY(2px); }
   .directory nav a:hover { transform: translateX(10px); color: #bbb; }
   .action:hover, .directory-actions .action:hover { background: #ddd; }
-  .rates label:hover { background: #eee; }
+  .rates input:not(:checked) + label:hover { background: #eee; }
 }
 @media (max-width: 1050px) {
   .duration { flex-direction: column; align-items: flex-start; gap: .22em; }
@@ -664,7 +722,7 @@ details[open] summary::after { transform: rotate(45deg); }
   h2 { font-size: clamp(48px, 10.9vw, 78px); }
   .heading h2 { font-size: clamp(60px, 14vw, 90px); }
   .rates { margin-top: 26px; }
-  .rates label { padding: 12px 16px; font-size: 14px; }
+  .rates label { font-size: 14px; }
   .period {
     grid-template-columns: 1fr auto auto;
     grid-template-areas: "duration cost go" "duration saving go" "days days days";
@@ -722,4 +780,5 @@ details[open] summary::after { transform: rotate(45deg); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, dialog::backdrop { animation: none !important; transition: none !important; }
+  .answers details::details-content { transition: none; }
 }

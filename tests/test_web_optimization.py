@@ -56,7 +56,7 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("admin.js", home.text)
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
             self.assertIn("main.js?v=6.7", home.text)
-            self.assertIn("home.css?v=6", home.text)
+            self.assertIn("home.css?v=7", home.text)
             self.assertIn('src="/static/js/horizon.js?v=5" defer', home.text)
             self.assertNotIn("ambientBgCanvas", home.text)
             self.assertIn("main.css?v=7.4", home.text)
@@ -187,7 +187,28 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(scene.status_code, 200)
             self.assertEqual(scene.headers.get("content-encoding"), "gzip")
             self.assertEqual(scene.headers.get("cache-control"), "public, max-age=604800")
-            self.assertEqual(client.get("/static/css/home.css?v=6").status_code, 200)
+            self.assertEqual(client.get("/static/css/home.css?v=7").status_code, 200)
+
+    def test_home_has_native_currency_and_faq_controls(self):
+        with TestClient(app) as client:
+            html = client.get("/").text
+
+        rates = html.split('<fieldset class="rates">', 1)[1].split("</fieldset>", 1)[0]
+        self.assertEqual(re.findall(r'<label for="(\w+)">', rates), ["rub", "stars", "usd"])
+        self.assertIn('id="rub" checked', rates)
+        costs = rates.split('<span class="cost"')[1:]
+        self.assertEqual(len(costs), len(page_routes.PLANS))
+        for unit in ("rub", "stars", "usd"):
+            self.assertIn(f'type="radio" name="currency" value="{unit}" id="{unit}"', rates)
+            for cost in costs:
+                price = re.search(fr'data-{unit}="([^"]+)"', cost)
+                self.assertIsNotNone(price)
+                self.assertIn(f'<span class="{unit}">{price[1]}</span>', cost)
+
+        questions = re.findall(r"<details>(.*?)</details>", html, re.DOTALL)
+        self.assertEqual(len(questions), 4)
+        for question in questions:
+            self.assertRegex(question, r"<summary>[^<]+</summary>\s*<div>\s*<p>\S")
 
     def test_home_motion_is_progressive(self):
         with TestClient(app) as client:

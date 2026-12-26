@@ -50,7 +50,7 @@
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-latin.woff2" crossorigin>
 {% endblock %}
 {% block extra_head %}
-  <link rel="stylesheet" href="/static/css/home.css?v=6">
+  <link rel="stylesheet" href="/static/css/home.css?v=7">
 {% endblock %}
 
 {% block masthead %}
@@ -135,6 +135,7 @@
       <input class="visually-hidden" type="radio" name="currency" value="{{ currency }}" id="{{ currency }}" {% if loop.first %}checked{% endif %}>
       <label for="{{ currency }}">{{ label }}</label>
       {% endfor %}
+      <span class="currency-marker" aria-hidden="true"></span>
       <div class="periods">
         {% for key, plan in plans.items() %}
         {% set savings = plan_discounts[key] %}
@@ -286,19 +287,19 @@
     <div class="answers">
       <details>
         <summary>Почему VLESS Reality?</summary>
-        <p>Протокол использует TLS для защиты соединения, поддерживает высокую скорость и совместим с большинством приложений.</p>
+        <div><p>Протокол использует TLS для защиты соединения, поддерживает высокую скорость и совместим с большинством приложений.</p></div>
       </details>
       <details>
         <summary>Где получить ссылку на подключение?</summary>
-        <p>После оплаты откройте <a href="{{ bot }}" target="_blank" rel="noopener noreferrer">бота</a> или <a href="/subscription">страницу подписки</a>. Скопируйте ссылку или отсканируйте QR-код на смартфоне. Приложение само загрузит список серверов.</p>
+        <div><p>После оплаты откройте <a href="{{ bot }}" target="_blank" rel="noopener noreferrer">бота</a> или <a href="/subscription">страницу подписки</a>. Скопируйте ссылку или отсканируйте QR-код на смартфоне. Приложение само загрузит список серверов.</p></div>
       </details>
       <details>
         <summary>Можно подключить телефон и компьютер одновременно?</summary>
-        <p>Да, по одной подписке можно подключить до {{ device_limit }} устройств одновременно.</p>
+        <div><p>Да, по одной подписке можно подключить до {{ device_limit }} устройств одновременно.</p></div>
       </details>
       <details>
         <summary>Ведутся ли логи активности?</summary>
-        <p>Нет. Мы не записываем историю посещений и сетевых запросов.</p>
+        <div><p>Нет. Мы не записываем историю посещений и сетевых запросов.</p></div>
       </details>
     </div>
   </div>
