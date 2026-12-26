@@ -67,8 +67,9 @@ The service is built on a modular architecture: user interfaces (the Telegram bo
 ### 2. Web Interface (`/web`)
 - **Frontend**: Home page (`/`), subscription portal (`/subscription`) and Telegram Mini App (`/app`).
   - Open the home page menu to reach Telegram, compare plans, rent a server, set up a device, review rewards or check a subscription. Existing section links still work.
-  - Scrolling controls the WebGL 2 scene. Reduced motion, data saver or unavailable WebGL leave a still frame in place. Navigation, currency selection, instructions and FAQ work without JavaScript. The server request form requires JavaScript. Visitors can also contact the manager directly.
-  - The scene materials and stills live in `web/static/horizon/`. The home page loads `home.css` and `horizon.js` with no extra build step or external libraries.
+  - Use the left and right controls to switch between three sculptures and the pause button to stop automatic motion. Scrolling unfolds the sculpture into ribbons. The down arrow jumps straight to the plans.
+  - Reduced motion, data saver or unavailable WebGL 2 leave a still frame in place. Navigation, currency selection, instructions and FAQ work without JavaScript. The server request form requires JavaScript. Visitors can also contact the manager directly.
+  - The wordmark and stills for desktop, mobile, the menu and the server rental section live in `web/static/horizon/`. The home page loads `home.css` and `horizon.js` with no extra build step or external libraries.
 - **Backend (`app.py`, `auth.py`, `routes/`)**:
   - **Public storefront**: Overview of features, pricing plans, and custom personal server requests.
   - **Client Portal / Subscription Check (`/subscription`)**: View traffic limits, bandwidth usage, key expiration time, and dynamic QR code generation.

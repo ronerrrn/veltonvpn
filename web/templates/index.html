@@ -20,7 +20,7 @@
   <svg width="37" height="28" viewBox="0 0 37 28" fill="currentColor" aria-hidden="true">
     <path d="M0 1h9l9.5 17L28 1h9L22 27h-7zM13 1h11l-5.5 10z"/>
   </svg>
-  VELTON
+  <span>VELTON</span>
 </a>
 {%- endmacro %}
 
@@ -33,12 +33,17 @@
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-latin.woff2" crossorigin>
 {% endblock %}
 {% block extra_head %}
-  <link rel="stylesheet" href="/static/css/home.css?v=1">
+  <link rel="stylesheet" href="/static/css/home.css?v=2">
 {% endblock %}
 
 {% block masthead %}
 <header class="mast">
   {{ wordmark() }}
+  <nav class="shortcuts" aria-label="Быстрые ссылки">
+    <a href="/#tariffs">Тарифы</a>
+    <a href="/#platforms">Установка</a>
+    <a href="/subscription">Моя подписка {{ arrow() }}</a>
+  </nav>
   <a class="menu-key" href="#navigation" aria-haspopup="dialog" aria-controls="navigation">Меню <i></i></a>
 </header>
 <dialog id="navigation" aria-label="Меню">
@@ -47,7 +52,7 @@
     <a class="menu-key close" href="#top" autofocus>Закрыть <i></i></a>
   </div>
   <div class="directory">
-    <div class="directory-art" aria-hidden="true"></div>
+    <img class="directory-art" src="/static/horizon/weave.webp" width="1040" height="1320" loading="lazy" alt="">
     <nav aria-label="Разделы сайта">
       {% for id, name in sections %}
       <a href="/#{{ id }}"><small aria-hidden="true">0{{ loop.index }}</small>{{ name }}</a>
@@ -64,19 +69,41 @@
 
 {% block content %}
 <div id="top" class="horizon">
-  <h1 class="visually-hidden">VelTon VPN — быстрый и безопасный доступ в интернет</h1>
-  <div class="frame" aria-hidden="true">
+  <div class="frame">
     <picture>
-      <source media="(max-aspect-ratio: 4/5)" srcset="/static/horizon/vertical.webp">
-      <img src="/static/horizon/plain.webp" alt="" fetchpriority="high">
+      <source media="(max-aspect-ratio: 4/5)" srcset="/static/horizon/ribbon-tall.webp">
+      <img src="/static/horizon/ribbon.webp" alt="" fetchpriority="high">
     </picture>
-    <canvas></canvas>
+    <h1>
+      <span class="visually-hidden">VelTon VPN — быстрый и безопасный доступ в интернет</span>
+      <img src="/static/horizon/velton.svg" alt="VELTON" aria-hidden="true" width="1000" height="164">
+      <span class="fallback-name" aria-hidden="true">VELTON</span>
+    </h1>
+    <canvas aria-hidden="true"></canvas>
   </div>
-  <a href="#tariffs" class="skip-shot" aria-label="Перейти к тарифам">
-    <svg width="26" height="36" viewBox="0 0 26 36" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-      <path d="M13 1v32M2 22l11 11 11-11"/>
-    </svg>
-  </a>
+  <div class="legend">
+    <p>Один VPN для всех<br>ваших устройств</p>
+    <a href="#tariffs" class="skip-shot" aria-label="Перейти к тарифам">
+      <svg width="24" height="28" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M12 2v23M3 16l9 9 9-9"/>
+      </svg>
+    </a>
+    <div class="player" role="group" aria-label="Управление скульптурой" hidden>
+      <button type="button" class="playback" aria-label="Приостановить анимацию" title="Приостановить анимацию">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path class="pause" d="M3 2h3v12H3zm7 0h3v12h-3z"/>
+          <path class="play" d="M3 1l12 7-12 7z"/>
+        </svg>
+      </button>
+      <button type="button" data-shift="-1" aria-label="Предыдущая форма">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M22 12H2m9-9-9 9 9 9"/></svg>
+      </button>
+      <span class="edition" aria-live="polite" aria-atomic="true"><b>01</b><span> / 03</span></span>
+      <button type="button" data-shift="1" aria-label="Следующая форма">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 12h20m-9-9 9 9-9 9"/></svg>
+      </button>
+    </div>
+  </div>
 </div>
 
 <section id="tariffs" class="spread">
@@ -132,7 +159,7 @@
       {{ outbound(manager, 'Написать менеджеру') }}
     </div>
   </div>
-  <img loading="lazy" src="/static/horizon/basalt.webp" width="850" height="1140" alt="">
+  <img loading="lazy" src="/static/horizon/alloy.webp" width="1160" height="1390" alt="">
 </section>
 
 <section id="features" class="spread">
@@ -276,6 +303,7 @@
   <a href="/subscription">Моя подписка</a>
   {{ outbound(bot, 'Telegram-бот') }}
   {{ outbound(manager, 'Поддержка') }}
+  <img loading="lazy" class="signature" src="/static/horizon/velton.svg" alt="" width="1000" height="164">
 </footer>
 
 <dialog id="serverModal" aria-labelledby="lease-title">
@@ -313,5 +341,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="/static/js/horizon.js?v=1" defer></script>
+<script src="/static/js/horizon.js?v=2" defer></script>
 {% endblock %}

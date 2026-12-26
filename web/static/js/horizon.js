@@ -1,318 +1,323 @@
-// The camera looks along +Z. One shared cross-section joins the salt cap,
-// fractured cliff and underside. The plain continues beneath the fold.
+// VelTon — kinetic type and three closed ribbon surfaces.
 (() => {
   const shot = document.querySelector('.horizon');
   const canvas = shot.querySelector('canvas');
+  const wordmark = shot.querySelector('h1 img');
+  const controls = shot.querySelector('.player');
+  const playback = controls.querySelector('.playback');
+  const menu = document.getElementById('navigation');
+  function showName() {
+    document.body.classList.add('type-error');
+  }
+  if (wordmark.complete && !wordmark.naturalWidth) showName();
+  else wordmark.addEventListener('error', showName, {once: true});
+
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   if (navigator.connection?.saveData ||
       navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2) return;
 
+  // Twisted sweep around a closed path, with an elliptical cross section.
   const vertex = `#version 300 es
     precision highp float;
-    layout(location = 0) in vec2 grid;
-    uniform sampler2D relief;
-    uniform int part;
-    uniform float t, aspect, portrait;
-    uniform vec3 eye;
-    out vec3 world;
+    layout(location=0) in vec3 grid;
+    uniform vec2 pointer;
+    uniform bool plane, backdrop;
+    uniform vec2 style;
+    uniform float t, phase, aspect;
+    out vec3 pos, normal, tangent;
     out vec2 uv;
-    out float depth;
+    out float spread;
+    const float TAU = 6.28318530718;
 
-    float rock(vec2 p, float mip) {
-      return textureLod(relief, p, mip).r - 0.5;
+    mat2 turn(float a) { return mat2(cos(a),sin(a),-sin(a),cos(a)); }
+
+    vec3 path(float u) {
+      vec3 arc = vec3(.537*sin(u) + .038*cos(3.*u+phase*.6),
+                  .303*sin(2.*u+.45+.48*sin(phase)) + .134*sin(u) + .04*cos(3.*u+.2),
+                  .36*cos(u) + .11*cos(2.*u+.7+phase*.35));
+      vec3 loop = vec3(.64*sin(u), .31*sin(2.*u+phase*.35)-.168*sin(u), .33*cos(u));
+      vec3 swirl = vec3(.444*sin(u)+.038*sin(2.*u),.337*cos(u)+.043*sin(3.*u-.34),.22*sin(2.*u+phase));
+      return arc+(loop-arc)*style.x+(swirl-arc)*style.y;
     }
-
+    vec3 sweep(float u, float v, float split) {
+      vec3 center = path(u);
+      vec3 dir = normalize(path(u+.002)-path(u-.002)+vec3(.000001,0.,0.));
+      vec3 side = normalize(cross(dir,vec3(0.,0.,1.)));
+      vec3 up = cross(side,dir);
+      float spin = u + sin(2.*u-.7+phase*.3)*.44 + .52*sin(phase*.85) + .54 + t*2.;
+      float r = .255+.08*sin(u*3.+phase)+.022*sin(u*5.-phase*.5);
+      r = mix(r,.18+.097*sin(u*2.+phase),style.y);
+      float x = cos(v), y = sin(v);
+      float wave = x*5.45+2.*sin(4.*u+.3*phase)+u*2.;
+      float fold = .095*sin(wave) + .024*cos(wave*2.+u) + .015*sin(wave*1.5+u);
+      vec2 section = vec2(x,y*.125+fold);
+      section = mix(section,vec2(x,.46*y),style.x);
+      section = mix(section,vec2(x,.83*y)*(.94+.072*cos(16.*v+u*3.)),style.y);
+      vec2 p = turn(spin+style.x*(u+1.)+style.y*.88)*section;
+      // The threads depart along separate trajectories on scroll.
+      float billow = 1.+.21*sin(u*3.-v+t*6.);
+      p += split*billow*vec2(cos(v+u+t*2.),sin(v+u+t*2.));
+      vec3 q = center + (p.x*side+p.y*up)*r;
+      q.xz = turn(pointer.x*.127 + t*1.23 + .13*sin(phase*.64)) * q.xz;
+      q.yz = turn(pointer.y*.127 - t*.35) * q.yz;
+      float roll = -.059 - .15*style.x + .39*style.y + t*.78 + .09*sin(phase*.5);
+      q.xy = turn(roll+(.83+style.x*.88)*(1.-smoothstep(.51,1.08,aspect))) * q.xy;
+      // Pull the loop open and pass through the wave front.
+      float k = sin(u)*1.46;
+      float waveY = .206*sin(3.21*k+6.6*t+phase*.26+.54*cos(v)) + .29*k;
+      vec3 crest = vec3(k,waveY+.18*cos(v)+.12*sin(2.*k+v+t),cos(u)*.6+.24*sin(v+.37*k));
+      crest.xy = turn(.53*sin(3.2*t))*crest.xy;
+      return mix(q,crest,smoothstep(.29,.72,t));
+    }
     void main() {
-      float slope = mix(0.52, 0.68, portrait);
-      float pan = .062 - (.24 + portrait*.09) * smoothstep(.055,.41,t) + (.17 + portrait*.09) * smoothstep(.49,.85,t);
-      uv = grid;
-      if (part == 0) {
-        uv = vec2((grid.x - 0.5) * aspect, grid.y - 0.5 - pan*0.5);
-        gl_Position = vec4(grid*2.0-1.0, 1., 1.);
+      if (plane || backdrop) {
+        uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+        if (backdrop) {
+          gl_Position = vec4(uv*2.-1.,.999,1.);
+          return;
+        }
+        vec2 screen = (uv-.5)*vec2(1.,-.164*aspect)*(1.77-.22*smoothstep(.03,.41,t));
+        float z = 3.4-.61-.072*style.x+.079*(1.-2.*uv.y)+smoothstep(.005,.36,t);
+        gl_Position = vec4(screen,1.-1.6/z,1.);
         return;
       }
-
-      if (part == 1) {
-        // Concentrate vertices near the lens, in the foreground.
-        float z = 0.15 + 145. * grid.y * grid.y * grid.y;
-        vec2 p = vec2(eye.x + (grid.x*2.-1.)*(z*slope*aspect+1.), eye.z + z);
-        float h = rock(p/15.,1.)*.095 + rock(p/3.,2.)*.022;
-        world = vec3(p.x,h,p.y);
-        uv = p;
-      } else if (part <= 4) {
-        float x = (grid.x - .5) * 100.;
-        float along = part == 3 ? 0. : grid.y;
-        float layer = part == 3 ? grid.y : (part == 2 ? 1. : 0.);
-        float z = 26. + along*37. + 2.4*sin(x*.13+along*4.) + .085*x;
-        float crack = rock(vec2(x/24.,along*.8),1.);
-        z += 3.1*crack + .7*rock(vec2(x/6.,along*2.),1.);
-        vec2 p = vec2(x,z);
-        float rough = rock(p/28.,1.);
-        float detail = rock(p/5.,1.);
-        float ridge = sin(along*3.14159);
-        // Uplift starts at the back left. As the wave reaches the lip it
-        // exposes a fault, then the roof clears the path of the camera.
-        float delay = .07*sin(.095*x) - .17*along;
-        float lift = smoothstep(.12+delay,.57+delay,t)*smoothstep(0.,.09,t);
-        float axis = -13.+16.*smoothstep(.16,.55,t)+3.*sin(along*5.);
-        float span = mix(32.,18.,smoothstep(.25,.68,t)) + 6.*ridge;
-        float d = (x-axis)/span;
-        float arc = 1.-d*d;
-        float height = (15.8 - 3.8*along + ridge*4.)*arc + 3.1*rough + detail*.56;
-        float thickness = 6.6 + 1.6*ridge + 2.8*crack;
-        float y = -.12 + lift*height - (1.-layer)*thickness;
-        float rockFace = rock(vec2(x/10.,layer*.18),.8);
-        if (part == 3 && layer > 0. && layer < 1.) {
-          z += (rockFace*1.2 + .12*sin(47.*layer))*sin(3.14159*layer);
-        }
-        world = vec3(x,y,z);
-        uv = part == 3 ? vec2(x*.070,layer) : p;
-      } else {
-        // Two visible faces of a freestanding basalt slab.
-        vec2 corner = part == 5 ? mix(vec2(-.33,20.),vec2(.21,19.84),grid.x)
-                               : mix(vec2(.21,19.84),vec2(.36,20.35),grid.x);
-        world = vec3(corner.x, grid.y*2.18-.04, corner.y);
-      }
-
-      vec3 p = world-eye;
-      depth = p.z;
-      gl_Position = vec4(p.x/(aspect*slope),p.y/slope+pan*p.z,p.z*.999-.16,p.z);
+      float u = grid.x*TAU;
+      float opening = mix(style.x,1.,smoothstep(.075,.52,t));
+      float v = (grid.y-.68/48.*grid.z*opening)*TAU;
+      spread = smoothstep(.075,.52,t);
+      float split = spread*.54 + style.x*.19*(1.-spread);
+      pos = sweep(u,v,split);
+      vec3 a = sweep(u+.0015,v,split)-sweep(u-.0015,v,split);
+      vec3 b = sweep(u,v+.002,split)-sweep(u,v-.002,split);
+      tangent = normalize(a);
+      normal = normalize(cross(b,a));
+      uv = grid.xy;
+      float depth = 3.4-pos.z;
+      float scale = (.682-.111*style.x-.066*style.y)*min(1.,.343+aspect*.66);
+      scale *= 1.+.25*spread+1.29*smoothstep(.47,1.,t);
+      float portrait = 1.-smoothstep(.48,.95,aspect);
+      vec2 offset = vec2(.016-.072*portrait*(1.-style.x-style.y),.09-.134*style.x-.07*style.y);
+      gl_Position = vec4(pos.xy*vec2(1./aspect,1.)*6.8*scale+offset*depth, depth-1.6, depth);
     }`;
-
   const fragment = `#version 300 es
-    precision highp int;
     precision highp float;
-    uniform int part;
-    uniform float t;
-    uniform sampler2D salt, shale, relief;
-    in vec3 world;
+    in vec3 pos, normal, tangent;
     in vec2 uv;
-    in float depth;
+    in float spread;
+    uniform float t;
     out vec4 color;
-
+    uniform bool plane, backdrop;
+    uniform vec2 style;
+    uniform sampler2D title;
+    uniform vec2 pixel;
+    // A soft wave of light follows the last strands into the paper section.
+    float paper(vec2 p) {
+      float edge = .48*(p.x-.5)+.12*sin(5.*p.x+2.);
+      return smoothstep(-.26,.26,(t-.77)*7.+.5-p.y+edge);
+    }
     float grain(vec2 pixel) {
       return fract(52.982 * fract(dot(pixel,vec2(.06711056,.00583715))))-.5;
     }
-    float noise(vec2 p) { return texture(relief,p).r-.5; }
-
-    float sky(float light) {
-      float h = max(0.,uv.y);
-      float haze = exp(-h*14.) * (.35 + .70*exp(-abs(uv.x+.31)*2.4));
-      float mountains = .005 + .047*noise(vec2(uv.x*.8,.43)) + .033*abs(uv.x)
-                     + .013*noise(vec2(uv.x*6.,.15));
-      float rim = smoothstep(-.0009,.0009,mountains-h);
-      float mist = noise(uv*vec2(.83,9.)) + .56*noise(uv*vec2(4.,38.));
-      float air = .008 + haze*(.97+.19*mist);
-      air += .34*exp(-h*53.);
-      float hills = .23+haze*.32 + .22*noise(uv*vec2(4.,15.)) + .36*exp(-h*53.);
-      return mix(mix(air,hills,rim),1.,light*(1.-smoothstep(.085,.27,h)));
+    float panel(float x,float edge) {
+      return 1.-smoothstep(1.-edge,1.,abs(x));
     }
-
-    float crust(vec2 p) {
-      float n = noise(p/13.);
-      vec2 st = p/5.5 + n*.061;
-      float c = texture(salt,st).r;
-      float chips = texture(salt,p*1.3).r;
-      float dust = texture(shale,p*.26).r;
-      float wind = noise(p*vec2(.08,.57));
-      float wear = clamp(.43-1.6*n+.38*wind,.07,.87);
-      float rough = mix(c,.84,wear)+.44*(chips-.74)+.33*(dust-.37);
-      return clamp(rough+.24*wind+.17*n,0.,1.1);
+    // Reflected strips of light in the virtual studio.
+    float studio(vec3 r) {
+      float k = r.y+.25*r.x+.1*r.z;
+      float s = .004 + .035*max(r.y+.35,0.);
+      s += 1.46*panel((k-.76)/.24,.99)*smoothstep(-.33,.15,-r.z);
+      s += .36*panel((k-.44)/.024,.95)*smoothstep(-.5,.4,-r.z);
+      s += .62*panel((r.x-.91)/.18,.92)*smoothstep(-.7,.1,r.y);
+      s += .76*panel((r.x+.87)/.147,.97)*smoothstep(-.9,.05,-r.y);
+      s += .67*panel((r.x+.69)/.075,.94)*smoothstep(-.3,.5,r.z);
+      s += 1.1*panel((r.y+.77)/.22,.96)*smoothstep(-.8,.4,r.x);
+      s += .21*panel((r.z-.65)/.055,.99)*smoothstep(-.4,.15,r.y);
+      s += .4*pow(max(0.,dot(r,vec3(.22,.6,.769))),10.);
+      return s;
     }
-
-    float plain(float light) {
-      float x = world.x, z = world.z;
-      float c = crust(uv);
-      float reach = smoothstep(.14,.53,t);
-      // A long grazing shadow recedes as the leading edge rises.
-      float penumbra = smoothstep(21.-reach*6.,26.+reach*4.,z+.2*x+2.*noise(uv*.047));
-      float bounce = smoothstep(32.,65.,z);
-      float shade = penumbra*(1.-bounce)*reach;
-      float dist = 20.-z;
-      float offset = abs(x - dist*.39);
-      float blur = .021 + .012*abs(dist);
-      float shadow = (1.-smoothstep(.29-blur,.29+blur,offset))
-                   * smoothstep(-.28,-.02,dist)*(1.-smoothstep(12.,14.,dist));
-      float fog = smoothstep(5.,46.,depth);
-      c = mix(c,1.,fog*.78);
-      c *= 1.-.91*shadow;
-      c *= 1.-.84*exp(-2.7*length(vec2(x,dist)));
-      c *= 1.-.11*exp(-depth*.22);
-      float reflected = exp(-abs(x-3.)*.28) * (.105 + .9*bounce);
-      float dark = (.08+reflected)*pow(c,2.1) + .08*bounce;
-      return mix(c,dark,shade) + light*smoothstep(43.,70.,z)*.48;
-    }
-
-    float stone() {
-      vec3 normal = normalize(cross(dFdx(world), dFdy(world)));
-      vec3 sun = normalize(vec3(-.84,.37,-.35));
-      float diffuse = max(0.,dot(normal,sun));
-      if (part == 2) {
-        return crust(uv) * (.88+.22*diffuse);
+    void main(){
+      vec2 screen = gl_FragCoord.xy*pixel;
+      float exposure = paper(screen);
+      if (backdrop) {
+        color = vec4(vec3(mix(.027,1.,exposure)),1.);
+        return;
       }
-      if (part == 3) {
-        float stratum = uv.y + .048*noise(uv*vec2(.31,.14));
-        vec2 p = vec2(uv.x,stratum*.98);
-        float rock = texture(shale,p).r;
-        float streak = texture(shale,p*vec2(2.6,4.2)).r;
-        float frost = smoothstep(.934,1.,stratum + .07*streak);
-        float bands = noise(vec2(p.x*.054,stratum*3.5));
-        float seams = smoothstep(.015,.09,abs(bands-.06));
-        float sunlit = noise(vec2(p.x*.4,uv.y*.05));
-        float value = rock*.91 + streak*.24 + bands*.5 + frost*.5;
-        return value * (.49 + .19*diffuse + sunlit*.6 + .17*seams) * (.32+.75*uv.y);
+      if (plane) {
+        if (uv.x>1. || uv.y>1.) discard;
+        color = vec4(vec3(.977),texture(title,uv).a*(1.-smoothstep(.11,.35,t)));
+        return;
       }
-      float rock = texture(shale,uv*vec2(.1,.16)).r;
-      float shine = smoothstep(39.,63.,world.z);
-      return rock * (.075+.09*diffuse + shine*shine*.9+.11*noise(uv*.12));
-    }
+      vec3 eye = normalize(vec3(0.,0.,3.4)-pos);
+      vec3 n = normalize(normal);
+      if (dot(n,eye) < 0.) n = -n;
 
-    void main() {
-      float light = smoothstep(.29,.475,t);
-      float c;
-      if (part == 0) c = sky(light);
-      else if (part == 1) c = plain(light);
-      else if (part <= 4) c = stone();
-      else {
-        c = (part == 5 ? .031 : .135) + .03*noise(uv*vec2(3.,.6));
-        if (part == 5 && uv.x < .041) c += .44;
-      }
-      // The portal is brightest at the far end of the cavern.
-      float glow = smoothstep(45.,70.,world.z) * light;
-      if (part != 0) c += glow*glow*.62;
-      c += grain(gl_FragCoord.xy)*.018;
-      c = mix(clamp(c,0.,1.),1.,smoothstep(.805,.994,t));
-      color = vec4(vec3(c),1.);
+      float x = uv.y*6.2831853;
+      float h = x*266.;
+      float line = cos(h)*clamp(1.-fwidth(h)/5.,0.,1.);
+      n=normalize(n+cross(n,tangent)*(line*.003));
+      // Pleated highlights on the third cast.
+      float rib = 16.*x+uv.x*18.849556;
+      float ridge = sin(rib)*clamp(1.-fwidth(rib)/4.,0.,1.);
+      n = normalize(n+.016*style.y*ridge*cross(n,tangent));
+      float fresnel = pow(max(0.,1.-dot(n,eye)),4.);
+      vec3 r = reflect(-eye,n);
+      float light = studio(r);
+      float ao = smoothstep(-.5,.38,pos.z)*.83+.17;
+      float c = (light+.18*fresnel+.064*max(n.y,0.))*ao;
+      c=pow(max(c,0.),.825)*(1.+line*.25)+line*.062;
+      c *= .4+.6*smoothstep(-.55,.14,pos.z);
+      float shadow = (1.-smoothstep(.07,.22,abs(pos.y+.06)))*(1.-smoothstep(.46,.51,pos.z));
+      c *= 1.-.55*(1.-smoothstep(.015,.25,t))*shadow;
+      c = mix(c, (.085+c)*.94,style.x);
+      c=mix(c,(.112+c*1.35+.48*max(n.y,0.))*smoothstep(-.32,.68,pos.z),spread);
+      c += .088*grain(gl_FragCoord.xy);
+      float fade = 1.-smoothstep(.61,.915,t-.315*screen.y);
+      color = vec4(vec3(mix(c,1.-c*.76*fade,exposure)),1.);
     }`;
 
-  function createRenderer(gl, images) {
+  function createRenderer(gl) {
     const program = gl.createProgram();
-    function attach(type, source) {
+    function attach(type, code) {
       const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
+      gl.shaderSource(shader, code);
       gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
       gl.attachShader(program, shader);
       gl.deleteShader(shader);
     }
     attach(gl.VERTEX_SHADER, vertex);
     attach(gl.FRAGMENT_SHADER, fragment);
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error('Horizon shader');
+    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     const uniform = key => gl.getUniformLocation(program, key);
-    const part = uniform('part'), time = uniform('t'), eye = uniform('eye');
-    const aspect = uniform('aspect'), portrait = uniform('portrait');
-    const filter = gl.getExtension('EXT_texture_filter_anisotropic');
-    images.forEach((image, i) => {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, image);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      if (filter && i === 0) {
-        const max = gl.getParameter(filter.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
-        gl.texParameterf(gl.TEXTURE_2D, filter.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, max));
-      }
-      gl.uniform1i(uniform(['salt','shale','relief'][i]), i);
-    });
+    const phase = uniform('phase'), time = uniform('t'), aspect = uniform('aspect'), pointer = uniform('pointer');
 
-    function grid(cols, rows) {
-      const points = [], indices = [];
-      for (let y = 0; y <= rows; y++) {
+    const style = uniform('style'), plane = uniform('plane');
+    const backdrop = uniform('backdrop'), pixel = uniform('pixel');
+    // Keep an independent pair of edges for each of the 48 strips.
+    const points = [], indices = [];
+    const cols = 224;
+    for (let strip = 0; strip < 48; strip++) {
+      for (let y = 0; y <= 3; y++) {
         for (let x = 0; x <= cols; x++) {
-          points.push(x/cols, y/rows);
+          const i = points.length/3, j = i-cols-1;
+          points.push(x/cols, (strip+y/3)/48, y/3-.5);
           if (!x || !y) continue;
-          const i = y*(cols+1)+x, j = i-cols-1;
           indices.push(j-1,j,i, i,i-1,j-1);
         }
       }
-      const vao = gl.createVertexArray();
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
-      return id => {
-        gl.uniform1i(part, id);
-        gl.bindVertexArray(vao);
-        gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
-      };
     }
-
-    const quad = grid(1,1), floor = grid(96,116);
-    const fold = grid(360,80), face = grid(360,40);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+    // Rasterise the same local SVG used for the still, then draw the lettering
+    // as a plane in the depth buffer. The folds can pass in front of it.
+    const logo = document.createElement('canvas');
+    logo.width = 2000;
+    logo.height = 328;
+    logo.getContext('2d').drawImage(wordmark, 0, 0, logo.width, logo.height);
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,logo);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
     return (t, width, height) => {
-      const ratio = width/height;
-      const mobile = Math.max(0, Math.min(1, (1.1-ratio)*1.6));
-      const scale = Math.min(devicePixelRatio, Math.sqrt((mobile ? 900000 : 1800000)/(width*height)), 2);
-      const w = Math.round(width*scale), h = Math.round(height*scale);
+      const limit = width < 800 ? 880000 : 1890000;
+      const ratio = Math.min(2, Math.max(1.2, devicePixelRatio), Math.sqrt(limit/(width*height)));
+      const w = Math.round(width*ratio), h = Math.round(height*ratio);
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
         gl.viewport(0, 0, w, h);
       }
-      const turn = Math.min(1, t*1.8);
-      gl.uniform3f(eye, 3.0*turn*turn*(3-2*turn), 1.08+1.56*t, 17*t+49*t*t);
-      gl.uniform1f(aspect, ratio);
-      gl.uniform1f(portrait, mobile);
+      gl.clearColor(.027, .027, .027, 1);
+      gl.uniform2f(pixel, 1/w, 1/h);
+      gl.uniform1f(aspect, width/height);
       gl.uniform1f(time, t);
-      gl.clearColor(1,1,1,1);
+      gl.uniform2f(style, weave, alloy);
+      gl.uniform1f(phase, .67*Math.sin(angle)+.23*Math.sin(angle*1.72));
+      gl.uniform2f(pointer, x, y);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      if (t < .56) { quad(5); quad(6); }
-      floor(1);
-      if (t > .01) {
-        if (t < .57) { face(3); fold(2); }
-        if (t > .26) fold(4);
+      gl.uniform1i(plane, 0);
+      if (t > .6) {
+        gl.uniform1i(backdrop, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.uniform1i(backdrop, 0);
       }
-      if (t < .54) quad(0);
+      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+      if (t >= .35) return;
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform1i(plane, 1);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      gl.disable(gl.BLEND);
     };
   }
 
   let render;
-  let started = false;
-  let frame = 0;
+  let started = false, paused = false;
+  let frame = 0, last = 0, angle = 0, lastTop;
+  let x = 0, y = 0, aimX = 0, aimY = 0;
+  let form = 0, weave = 0, alloy = 0;
 
   async function load() {
     started = true;
+    await wordmark.decode();
     const gl = canvas.getContext('webgl2', {
-      alpha: false, antialias: false, failIfMajorPerformanceCaveat: true
+      alpha: false, antialias: true, failIfMajorPerformanceCaveat: true
     });
     if (!gl) return;
-    const images = await Promise.all(['salt.jpg', 'shale.jpg', 'relief.webp'].map(async name => {
-      const image = new Image();
-      image.src = '/static/horizon/' + name;
-      await image.decode();
-      return image;
-    }));
-    render = createRenderer(gl, images);
-    if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error('Horizon setup');
+    render = createRenderer(gl);
+    if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error('Scene unavailable');
     schedule();
   }
 
-  // Never insert multiple screens of scroll above an anchor or someone
-  // already reading. A late enhancement can wait until they return to the top.
-  function draw() {
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+
+  function draw(now) {
     frame = 0;
-    if (document.hidden || motion.matches) return;
+    if (document.hidden || motion.matches || menu.open) return;
+    // Don't displace the content if the user has followed a link or
+    // started reading before the scene is ready.
     if (!shot.classList.contains('rolling')) {
       if (scrollY > 0) return;
       if (!started) load().catch(fallback);
       if (!render) return;
       shot.classList.add('rolling');
+      controls.hidden = false;
     }
     const {top, height, width, bottom} = shot.getBoundingClientRect();
-    if (bottom <= 0 || !width) return;
     const view = canvas.clientHeight;
+    if (bottom <= 0 || shot.nextElementSibling.getBoundingClientRect().top <= 0 || !width || !view) return;
     const t = Math.min(1, Math.max(0, -top / Math.max(1, height-view)));
-    shot.classList.toggle('cleared', t >= .994);
-    if (t < .994) render(t, width, view);
-  }
-
-  function schedule() {
-    if (!frame) frame = requestAnimationFrame(draw);
+    // Cap idle movement at about 30 fps. Scroll always gets a fresh frame.
+    if (!paused && now-last < 31 && top === lastTop && t < 1) {
+      schedule();
+      return;
+    }
+    lastTop = top;
+    // Animation is time-based. Ignore the time spent off screen.
+    const dt = Math.min(80, now-last);
+    last = now;
+    if (!paused) {
+      angle += dt*.00024;
+      x += (aimX-x)*(1-Math.exp(-dt/155));
+      y += (aimY-y)*(1-Math.exp(-dt/155));
+    }
+    const targetWeave = Number(form === 1), targetAlloy = Number(form === 2);
+    const blend = paused ? 1 : 1-Math.exp(-dt/210);
+    weave += (targetWeave-weave)*blend;
+    alloy += (targetAlloy-alloy)*blend;
+    render(t, width, view);
+    if (!paused && t < 1) schedule();
   }
 
   function collapse() {
@@ -320,6 +325,7 @@
     const section = shot.nextElementSibling;
     const before = section.getBoundingClientRect().top;
     shot.classList.remove('rolling');
+    controls.hidden = true;
     if (before < innerHeight) {
       scrollBy({top:section.getBoundingClientRect().top - before, behavior:'instant'});
     } else {
@@ -332,11 +338,31 @@
     collapse();
   }
 
+  playback.addEventListener('click', () => {
+    paused = !paused;
+    playback.classList.toggle('paused', paused);
+    playback.title = paused ? 'Продолжить анимацию' : 'Приостановить анимацию';
+    playback.setAttribute('aria-label', playback.title);
+    schedule();
+  });
+  for (const button of controls.querySelectorAll('[data-shift]')) {
+    button.addEventListener('click', () => {
+      form = (form+Number(button.dataset.shift)+3)%3;
+      controls.querySelector('.edition b').textContent = '0'+(form+1);
+      schedule();
+    });
+  }
+  shot.addEventListener('pointermove', event => {
+    aimX = event.clientX/innerWidth*2-1;
+    aimY = event.clientY/innerHeight*2-1;
+  });
+  shot.addEventListener('pointerleave', () => { aimX = aimY = 0; });
   canvas.addEventListener('webglcontextlost', fallback);
   motion.addEventListener('change', () => {
     if (motion.matches) collapse();
     else schedule();
   });
+  menu.addEventListener('close', schedule);
   addEventListener('scroll', schedule, {passive:true});
   addEventListener('resize', schedule);
   document.addEventListener('visibilitychange', schedule);

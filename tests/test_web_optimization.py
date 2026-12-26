@@ -55,8 +55,8 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("admin.js", home.text)
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
             self.assertIn("main.js?v=6.5", home.text)
-            self.assertIn("home.css?v=1", home.text)
-            self.assertIn('src="/static/js/horizon.js?v=1" defer', home.text)
+            self.assertIn("home.css?v=2", home.text)
+            self.assertIn('src="/static/js/horizon.js?v=2" defer', home.text)
             self.assertNotIn("ambientBgCanvas", home.text)
             self.assertIn("main.css?v=7.4", home.text)
             self.assertIn("defer", home.text)
@@ -115,13 +115,27 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(f'?start={plan["start_param"]}"', html)
             for os in ("ios", "android", "windows", "macos"):
                 self.assertIn(f'data-os-pane="{os}"', html)
-            for asset in ("plain.webp", "vertical.webp", "basalt.webp"):
+            self.assertIn('href="#tariffs" class="skip-shot"', html)
+            self.assertIn('media="(max-aspect-ratio: 4/5)"', html)
+            self.assertIn('src="/static/horizon/ribbon.webp" alt="" fetchpriority="high"', html)
+            for asset in ("ribbon.webp", "ribbon-tall.webp", "weave.webp", "alloy.webp", "velton.svg"):
                 self.assertIn(f'/static/horizon/{asset}', html)
-            for asset in ("plain.webp", "vertical.webp", "basalt.webp",
-                          "salt.jpg", "shale.jpg", "relief.webp"):
                 response = client.get(f"/static/horizon/{asset}")
                 self.assertEqual(response.status_code, 200)
                 self.assertTrue(response.headers["content-type"].startswith("image/"))
+                self.assertLess(len(response.content), 256 * 1024, asset)
+
+    def test_sculpture_controls_are_progressively_enhanced(self):
+        with TestClient(app) as client:
+            html = client.get("/").text
+            # A static visitor can skip the artwork. Only WebGL enables the controls.
+            self.assertIn('class="player" role="group" aria-label="Управление скульптурой" hidden', html)
+            self.assertIn('aria-label="Приостановить анимацию"', html)
+            self.assertIn('data-shift="-1" aria-label="Предыдущая форма"', html)
+            self.assertIn('data-shift="1" aria-label="Следующая форма"', html)
+            self.assertIn('<span class="fallback-name" aria-hidden="true">VELTON</span>', html)
+            self.assertEqual(client.get("/static/js/horizon.js?v=2").status_code, 200)
+            self.assertEqual(client.get("/static/css/home.css?v=2").status_code, 200)
 
     def test_home_assets_do_not_leak_to_other_pages(self):
         with TestClient(app, base_url="https://testserver") as client:
