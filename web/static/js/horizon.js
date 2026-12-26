@@ -84,8 +84,8 @@
           return;
         }
         vec2 screen = (uv-.5)*vec2(1.,-.164*aspect)*(1.77-.22*smoothstep(.03,.41,t));
-        float z = 3.4-.61-.072*style.x+.079*(1.-2.*uv.y)+smoothstep(.005,.36,t);
-        gl_Position = vec4(screen,1.-1.6/z,1.);
+        // Keep the entire wordmark on the near plane through its scroll fade.
+        gl_Position = vec4(screen,-1.,1.);
         return;
       }
       // One four-vertex cross section per column. All strips share the
@@ -116,7 +116,7 @@
     in vec2 uv;
     in float spread;
     in float edge;
-    uniform float t;
+    uniform float t, aspect;
     out vec4 color;
     uniform bool plane, backdrop;
     uniform vec2 style;
@@ -154,9 +154,10 @@
         color = vec4(vec3(mix(.027,1.,exposure)),1.);
         return;
       }
+      float titleOpacity = 1.-smoothstep(.11,.35,t);
       if (plane) {
         if (uv.x>1. || uv.y>1.) discard;
-        color = vec4(vec3(.977),texture(title,uv).a*(1.-smoothstep(.11,.35,t)));
+        color = vec4(vec3(.977),texture(title,uv).a*titleOpacity);
         return;
       }
       vec3 eye = normalize(vec3(0.,0.,3.4)-pos);
@@ -182,8 +183,9 @@
       float c = (light+.18*fresnel+.064*max(n.y,0.))*ao;
       c=pow(max(c,0.),.825)*(1.+line*.25)+line*.062;
       c *= .4+.6*smoothstep(-.55,.14,pos.z);
-      float shadow = (1.-smoothstep(.07,.22,abs(pos.y+.06)))*(1.-smoothstep(.46,.51,pos.z));
-      c *= 1.-.55*(1.-smoothstep(.015,.25,t))*shadow;
+      // Soften bright reflections behind the letters, even on the nearest folds.
+      float shadow = 1.-smoothstep(.07,.21,abs(screen.y-.5)/aspect);
+      c = mix(c, c/(1.+c), shadow*titleOpacity);
       c = mix(c, (.085+c)*.94,style.x);
       c=mix(c,(.112+c*1.35+.48*max(n.y,0.))*smoothstep(-.32,.68,pos.z),spread);
       c += .088*grain(gl_FragCoord.xy);
@@ -235,8 +237,7 @@
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-    // Rasterise the same local SVG used for the still, then draw the lettering
-    // as a plane in the depth buffer. The folds can pass in front of it.
+    // Rasterise the same local SVG used for the still.
     const logo = document.createElement('canvas');
     logo.width = 2000;
     logo.height = 328;

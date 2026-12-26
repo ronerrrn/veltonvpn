@@ -55,8 +55,8 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("admin.js", home.text)
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
             self.assertIn("main.js?v=6.5", home.text)
-            self.assertIn("home.css?v=2", home.text)
-            self.assertIn('src="/static/js/horizon.js?v=3" defer', home.text)
+            self.assertIn("home.css?v=3", home.text)
+            self.assertIn('src="/static/js/horizon.js?v=4" defer', home.text)
             self.assertNotIn("ambientBgCanvas", home.text)
             self.assertIn("main.css?v=7.4", home.text)
             self.assertIn("defer", home.text)
@@ -134,11 +134,20 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('data-shift="-1" aria-label="Предыдущая форма"', html)
             self.assertIn('data-shift="1" aria-label="Следующая форма"', html)
             self.assertIn('<span class="fallback-name" aria-hidden="true">VELTON</span>', html)
-            scene = client.get("/static/js/horizon.js?v=3", headers={"Accept-Encoding": "gzip"})
+            scene = client.get("/static/js/horizon.js?v=4", headers={"Accept-Encoding": "gzip"})
             self.assertEqual(scene.status_code, 200)
             self.assertEqual(scene.headers.get("content-encoding"), "gzip")
             self.assertEqual(scene.headers.get("cache-control"), "public, max-age=604800")
-            self.assertEqual(client.get("/static/css/home.css?v=2").status_code, 200)
+            self.assertEqual(client.get("/static/css/home.css?v=3").status_code, 200)
+
+    def test_wordmark_stays_in_front_of_the_sculpture(self):
+        with TestClient(app) as client:
+            scene = client.get("/static/js/horizon.js").text
+            # At the WebGL near plane (z = -w), no ribbon can cover the letters.
+            self.assertRegex(scene, r"gl_Position\s*=\s*vec4\(screen,\s*-1\.,\s*1\.\)")
+            styles = client.get("/static/css/home.css").text
+            self.assertRegex(styles, r"\.rolling \.legend\s*\{[^}]*position:\s*fixed")
+            self.assertRegex(styles, r"\.shaded \.legend\s*\{[^}]*visibility:\s*hidden")
 
     def test_home_assets_do_not_leak_to_other_pages(self):
         with TestClient(app, base_url="https://testserver") as client:

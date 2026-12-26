@@ -230,9 +230,10 @@ dialog::backdrop { background: #000a; }
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  transition: opacity .25s;
+  transition: opacity .25s, visibility .25s;
 }
-.shaded .legend:not(:focus-within) { opacity: 0; pointer-events: none; }
+.rolling .legend { position: fixed; }
+.shaded .legend { opacity: 0; visibility: hidden; pointer-events: none; }
 .legend p {
   font-size: clamp(16px, 1.4vw, 26px);
   font-weight: 450;
