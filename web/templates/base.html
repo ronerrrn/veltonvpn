@@ -14,7 +14,7 @@
   <meta name="twitter:card" content="summary">
   <meta name="theme-color" content="#000000">
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Onest-cyrillic.woff2" crossorigin>
-  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-cyrillic.woff2" crossorigin>
+  {% block display_font %}<link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-cyrillic.woff2" crossorigin>{% endblock %}
   <link rel="stylesheet" href="/static/css/main.css?v=7.4">
   {% block extra_head %}{% endblock %}
 </head>
@@ -22,6 +22,7 @@
   <!-- Reading Progress Bar -->
   <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
 
+  {% block masthead %}
   <!-- Ambient Monochrome Background -->
   <div class="bg-ambient" aria-hidden="true">
     <div id="bgCursorGlow" class="bg-cursor-glow"></div>
@@ -74,12 +75,14 @@
       </div>
     </nav>
   </header>
+  {% endblock %}
 
   <!-- Main Content -->
   <main>
     {% block content %}{% endblock %}
   </main>
 
+  {% block footer %}
   <!-- Footer -->
   <footer class="footer">
     <div class="container footer-inner">
@@ -97,6 +100,7 @@
       </ul>
     </div>
   </footer>
+  {% endblock %}
 
   <div class="toast-container"></div>
 
@@ -110,7 +114,7 @@
     </svg>
   </button>
 
-  <script src="/static/js/main.js?v=6.4" defer></script>
+  <script src="/static/js/main.js?v=6.5" defer></script>
   {# Раскомментируйте строку ниже, чтобы вернуть эластичную сетку
   <script src="/static/js/elastic-grid.js?v=1.0" defer></script> #}
   {% block extra_scripts %}{% endblock %}

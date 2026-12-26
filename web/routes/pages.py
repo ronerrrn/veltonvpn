@@ -76,6 +76,7 @@ async def home_page(request: Request):
         settings.channel_url,
         settings.support_chat_url,
         _plans_cache_fingerprint(),
+        DEVICE_LIMIT, FIRST_MONTH_BONUS, RENEWAL_MONTH_BONUS, MIN_BONUS_WITHDRAWAL,
     )
     if _HOME_CACHE and _HOME_CACHE[0] == cache_key:
         html_body, etag = _HOME_CACHE[1], _HOME_CACHE[2]
@@ -88,6 +89,9 @@ async def home_page(request: Request):
             device_limit=DEVICE_LIMIT,
             plans=PLANS,
             plan_discounts=plan_discounts,
+            first_month_bonus=FIRST_MONTH_BONUS,
+            renewal_bonus=RENEWAL_MONTH_BONUS,
+            withdraw_min=MIN_BONUS_WITHDRAWAL,
             channel_url=settings.channel_url,
             support_url=settings.support_chat_url,
             bot_username="VelTonVPN_bot",

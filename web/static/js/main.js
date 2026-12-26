@@ -109,97 +109,120 @@ function initModalBehaviors() {
     });
 }
 
-// ── Customer Server Lease Request ───────────────────────────────────
+// ── Public site ─────────────────────────────────────────────────────
+
+function initHome() {
+    const menu = document.getElementById('navigation');
+    if (!menu) return;
+    const opener = document.querySelector('header .menu-key');
+    const lease = document.getElementById('lease');
+    const modal = document.getElementById('serverModal');
+
+    // With no dialog API the menu is a regular :target link, and the
+    // manager's Telegram link still works without the request form.
+    if (typeof menu.showModal === 'function') {
+        opener.addEventListener('click', event => {
+            event.preventDefault();
+            const sections = menu.querySelectorAll('nav a');
+            let current;
+            for (const link of sections) {
+                link.removeAttribute('aria-current');
+                const target = document.getElementById(link.hash.slice(1));
+                if (target.getBoundingClientRect().top <= innerHeight / 3) current = link;
+            }
+            if (current) current.setAttribute('aria-current', 'location');
+            menu.showModal();
+        });
+        const links = menu.querySelectorAll('a[href]');
+        menu.addEventListener('keydown', event => {
+            if (event.key !== 'Tab') return;
+            const first = links[0], last = links[links.length - 1];
+            if (event.target === (event.shiftKey ? first : last)) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus();
+            }
+        });
+        menu.addEventListener('click', event => {
+            const link = event.target.closest('a');
+            if (!link || !menu.open) return;
+            if (link.classList.contains('close')) event.preventDefault();
+            menu.close();
+        });
+        menu.addEventListener('close', () => opener.focus({preventScroll: true}));
+
+        lease.hidden = false;
+        lease.addEventListener('click', () => modal.showModal());
+        modal.addEventListener('click', event => {
+            if (event.target.closest('[data-close]')) modal.close();
+            if (event.target !== modal) return;
+            const rect = modal.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right ||
+                event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
+        });
+        modal.addEventListener('close', () => lease.focus({preventScroll: true}));
+        document.getElementById('serverLeaseForm').addEventListener('submit', submitServerRequest);
+    }
+
+    document.querySelector('.systems').addEventListener('click', event => {
+        const tab = event.target.closest('[data-os]');
+        if (tab) selectOnboardOs(tab.dataset.os);
+    });
+    document.getElementById('mockupPowerBtn').addEventListener('click', toggleMockupPower);
+    selectOnboardOs('ios');
+    initOsDetection();
+    document.querySelector('.setup').classList.add('enhanced');
+    document.body.classList.add('ready');
+}
 
 async function submitServerRequest(event) {
-    if (event) event.preventDefault();
-    const form = document.getElementById('serverLeaseForm');
-    const submitBtn = document.getElementById('serverSubmitBtn');
-    if (!form) return;
-
-    const formData = new FormData(form);
-    const payload = {
-        contact: (formData.get('contact') || '').trim(),
-        country: formData.get('country') || null,
-        purpose: formData.get('purpose') || null,
-        comment: (formData.get('comment') || '').trim() || null,
-    };
-
-    if (!payload.contact) {
-        showToast('Пожалуйста, укажите контакт для связи');
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = form.querySelector('[type=submit]');
+    if (submit.disabled) return;
+    const error = form.querySelector('[role=alert]');
+    const fields = new FormData(form);
+    const contact = fields.get('contact').trim();
+    if (contact.length < 2) {
+        error.textContent = 'Укажите имя в Telegram или телефон.';
+        form.elements.contact.focus();
         return;
     }
 
-    const originalText = submitBtn ? submitBtn.textContent : '';
-    if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Отправка...';
-    }
-
+    error.textContent = '';
+    submit.disabled = true;
+    submit.textContent = 'Отправляем…';
     try {
-        const resp = await fetch('/api/server-request', {
+        const response = await fetch('/api/server-request', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                contact,
+                country: fields.get('country'),
+                purpose: null,
+                comment: fields.get('comment').trim() || null,
+            }),
         });
-
-        const data = await resp.json();
-
-        if (resp.ok && data.success) {
-            showToast('✅ Заявка отправлена! Менеджер скоро свяжется с вами.');
-
-            const container = document.getElementById('serverModalContent');
-            if (container) {
-                const safeContact = escapeHtml(payload.contact);
-                const safeManagerUrl = escapeHtml(data.manager_url || 'https://t.me/sidneyvpn');
-                const safeRequestId = escapeHtml(data.request_id);
-                container.innerHTML = `
-                    <div style="text-align: center; padding: 24px 8px;">
-                        <div style="width: 56px; height: 56px; background: #ffffff; color: #000000; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 28px; margin-bottom: 16px;">
-                            ✓
-                        </div>
-                        <h3 style="font-size: 1.35rem; font-weight: 700; color: #ffffff; margin-bottom: 10px;">
-                            Заявка #${safeRequestId} принята!
-                        </h3>
-                        <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.6; margin-bottom: 24px;">
-                            Мы зарезервируем конфигурацию сервера под ваши параметры.
-                            Менеджер напишет вам по контакту: <b>${safeContact}</b>.
-                        </p>
-
-                        <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px; margin-bottom: 24px; text-align: left;">
-                            <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px;">
-                                Хотите ускорить подключение или уточнить локацию?
-                            </div>
-                            <div style="font-weight: 600; color: #fff; margin-bottom: 12px;">
-                                Напишите менеджеру напрямую:
-                            </div>
-                            <a href="${safeManagerUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-block">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
-                                </svg>
-                                Написать менеджеру
-                            </a>
-                        </div>
-
-                        <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('serverModal')">
-                            Закрыть окно
-                        </button>
-                    </div>
-                `;
-            }
-        } else {
-            showToast('❌ Ошибка: ' + (data.detail || 'Не удалось отправить заявку'));
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.textContent = originalText;
-            }
+        if (response.status === 429) {
+            error.textContent = 'Слишком много заявок. Попробуйте позже или напишите менеджеру.';
+            return;
         }
-    } catch (err) {
-        showToast('❌ Ошибка сети: ' + err.message);
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = originalText;
+        if (response.status === 422 || response.status === 400) {
+            error.textContent = 'Проверьте контакт и данные заявки.';
+            return;
         }
+        if (!response.ok) throw Error();
+        const result = await response.json();
+        if (!result.success) throw Error();
+        const receipt = document.getElementById('receipt');
+        receipt.textContent = `Заявка №${result.request_id} принята. Менеджер свяжется с вами по контакту ${contact}.`;
+        form.hidden = true;
+        receipt.hidden = false;
+        if (receipt.closest('dialog').open) receipt.focus();
+    } catch {
+        error.textContent = 'Не удалось подтвердить отправку. Проверьте соединение или напишите менеджеру.';
+    } finally {
+        submit.disabled = false;
+        submit.textContent = 'Отправить заявку';
     }
 }
 
@@ -271,6 +294,8 @@ function initNavigationAndScroll() {
     const backBtn = document.getElementById('backToTop');
     const ringProgress = document.getElementById('backToTopProgress');
     const header = document.querySelector('.header');
+    const horizon = document.querySelector('.horizon');
+    const tariffs = document.getElementById('tariffs');
     const navLinksWrap = document.querySelector('.nav-links');
     const allNavLinks = navLinksWrap ? Array.from(navLinksWrap.querySelectorAll('.nav-link')) : [];
     const CIRCUMFERENCE = 125.66; // 2 * Math.PI * 20
@@ -355,6 +380,13 @@ function initNavigationAndScroll() {
         const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
         const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollTop / maxScroll)) : 0;
 
+        if (horizon && tariffs) {
+            const remaining = tariffs.getBoundingClientRect().top;
+            document.body.classList.toggle('shaded', scrollTop > 0.12 * window.innerHeight);
+            document.body.classList.toggle('leaving', remaining < 0.4 * window.innerHeight);
+            document.body.classList.toggle('reading', remaining <= 74);
+        }
+
         if (bar) {
             bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
         }
@@ -432,105 +464,6 @@ function initNavigationAndScroll() {
             window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
         });
     }
-}
-
-// ── Sliding Pill Tabs Helper ────────────────────────────────────────
-
-function positionSlidingPill(container) {
-    if (!container) return;
-    const pill = container.querySelector(':scope > .sliding-pill');
-    const active = container.querySelector('.active');
-    if (!pill || !active) return;
-
-    const x = active.offsetLeft;
-    const y = active.offsetTop;
-    const w = active.offsetWidth;
-    const h = active.offsetHeight;
-
-    if (w === 0 || h === 0) return;
-
-    pill.style.setProperty('--pill-x', `${x}px`);
-    pill.style.setProperty('--pill-y', `${y}px`);
-    pill.style.setProperty('--pill-w', `${w}px`);
-    pill.style.setProperty('--pill-h', `${h}px`);
-
-    if (!pill.classList.contains('ready')) {
-        requestAnimationFrame(() => pill.classList.add('ready'));
-    }
-}
-
-function initSlidingTabs() {
-    const containers = document.querySelectorAll('.currency-switch, .onboard-tabs');
-    if (!containers.length) return;
-
-    containers.forEach(container => {
-        if (!container.querySelector(':scope > .sliding-pill')) {
-            const pill = document.createElement('span');
-            pill.className = 'sliding-pill';
-            pill.setAttribute('aria-hidden', 'true');
-            container.prepend(pill);
-            container.classList.add('has-sliding-pill');
-        }
-        positionSlidingPill(container);
-    });
-
-    window.addEventListener('resize', () => {
-        containers.forEach(positionSlidingPill);
-    }, { passive: true });
-
-    if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(() => {
-            containers.forEach(positionSlidingPill);
-        });
-    }
-}
-
-// ── Tariff Currency Switcher ────────────────────────────────────────
-
-function setTariffCurrency(currency) {
-    document.querySelectorAll('.currency-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.currency === currency);
-    });
-
-    const switchWrap = document.querySelector('.currency-switch');
-    if (switchWrap) positionSlidingPill(switchWrap);
-
-    const reduced = prefersReducedMotion();
-    document.querySelectorAll('.plan-price[data-rub], .plan-alt-prices[data-rub]').forEach(el => {
-        const value = el.dataset[currency];
-        if (!value) return;
-
-        if (el._swapTimer) {
-            clearTimeout(el._swapTimer);
-            el._swapTimer = null;
-        }
-
-        if (reduced) {
-            el.classList.remove('is-swapping', 'is-entering');
-            el.textContent = value;
-            return;
-        }
-
-        if (el.textContent.trim() === value && !el.classList.contains('is-swapping')) return;
-
-        el.classList.remove('is-entering');
-        el.classList.add('is-swapping');
-        el._swapTimer = setTimeout(() => {
-            el.textContent = value;
-            el.classList.remove('is-swapping');
-            el.classList.add('is-entering');
-            el._swapTimer = null;
-        }, 120);
-    });
-}
-
-// ── FAQ Accordion ───────────────────────────────────────────────────
-
-function toggleFaq(triggerBtn) {
-    const item = triggerBtn.closest('.faq-item');
-    if (!item) return;
-    item.classList.toggle('open');
-    triggerBtn.setAttribute('aria-expanded', item.classList.contains('open') ? 'true' : 'false');
 }
 
 // ── Lightweight Desktop-Only Ambient Particle Constellation ─────────
@@ -863,16 +796,12 @@ function initMobileMenu() {
 function selectOnboardOs(os) {
     document.querySelectorAll('.onboard-tab[data-os]').forEach(tab => {
         tab.classList.toggle('active', tab.dataset.os === os);
+        tab.setAttribute('aria-pressed', String(tab.dataset.os === os));
     });
     document.querySelectorAll('.onboard-pane[data-os-pane]').forEach(pane => {
         pane.classList.toggle('active', pane.dataset.osPane === os);
     });
-    const tabsWrap = document.querySelector('.onboard-tabs');
-    if (tabsWrap) positionSlidingPill(tabsWrap);
 }
-
-let mockupBurstTimer = null;
-let mockupBurstRaf = 0;
 
 function toggleMockupPower() {
     const mockup = document.getElementById('onboardMockup');
@@ -884,20 +813,6 @@ function toggleMockupPower() {
     btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
     mockup.classList.toggle('is-on', isOn);
     captionText.textContent = isOn ? 'Защита активна' : 'Отключено';
-
-    if (mockupBurstRaf) cancelAnimationFrame(mockupBurstRaf);
-    if (mockupBurstTimer) clearTimeout(mockupBurstTimer);
-    mockup.classList.remove('is-burst');
-    mockupBurstRaf = requestAnimationFrame(() => {
-        mockupBurstRaf = requestAnimationFrame(() => {
-            mockup.classList.add('is-burst');
-            mockupBurstTimer = setTimeout(() => {
-                mockup.classList.remove('is-burst');
-                mockupBurstTimer = null;
-            }, 450);
-            mockupBurstRaf = 0;
-        });
-    });
 }
 
 function initViewportAnimations() {
@@ -926,7 +841,7 @@ function initOsDetection() {
 
     const ua = navigator.userAgent || '';
     let detected = null;
-    if (/iPhone|iPad|iPod/i.test(ua)) {
+    if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {
         detected = 'ios';
     } else if (/Android/i.test(ua)) {
         detected = 'android';
@@ -948,14 +863,14 @@ function initOsDetection() {
     selectOnboardOs(detected);
 }
 
-// Initialize on DOM ready
+// main.js is deferred. Enable the menu as soon as the markup is parsed,
+// even if a later deferred scene script is still downloading.
+initHome();
+initNavigationAndScroll();
 document.addEventListener('DOMContentLoaded', () => {
     initModalBehaviors();
     initScrollReveal();
-    initNavigationAndScroll();
     initMobileMenu();
-    initOsDetection();
-    initSlidingTabs();
     initViewportAnimations();
     initAmbientParticles();
 });

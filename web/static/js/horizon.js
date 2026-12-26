@@ -261,7 +261,6 @@
       gl.uniform1f(time, t);
       gl.clearColor(1,1,1,1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      if (t >= .994) return;
       if (t < .56) { quad(5); quad(6); }
       floor(1);
       if (t > .01) {
@@ -308,7 +307,8 @@
     if (bottom <= 0 || !width) return;
     const view = canvas.clientHeight;
     const t = Math.min(1, Math.max(0, -top / Math.max(1, height-view)));
-    render(t, width, view);
+    shot.classList.toggle('cleared', t >= .994);
+    if (t < .994) render(t, width, view);
   }
 
   function schedule() {

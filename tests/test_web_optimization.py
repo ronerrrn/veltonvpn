@@ -54,7 +54,10 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("qrcode.min.js", home.text)
             self.assertNotIn("admin.js", home.text)
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
-            self.assertIn("main.js?v=6.4", home.text)
+            self.assertIn("main.js?v=6.5", home.text)
+            self.assertIn("home.css?v=1", home.text)
+            self.assertIn('src="/static/js/horizon.js?v=1" defer', home.text)
+            self.assertNotIn("ambientBgCanvas", home.text)
             self.assertIn("main.css?v=7.4", home.text)
             self.assertIn("defer", home.text)
 
@@ -95,6 +98,43 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
                 favicon.headers.get("cache-control"),
                 "public, max-age=86400",
             )
+
+    def test_home_navigation_and_static_fallback(self):
+        with TestClient(app) as client:
+            html = client.get("/").text
+            for section in ("tariffs", "dedicated", "features", "platforms",
+                            "referral", "lookup", "faq"):
+                self.assertIn(f'href="/#{section}"', html)
+                self.assertIn(f'<section id="{section}"', html)
+            self.assertIn('href="#navigation"', html)
+            self.assertIn('href="/subscription"', html)
+            self.assertIn('action="/subscription" method="get"', html)
+            self.assertIn('href="https://t.me/VelTonVPN_bot"', html)
+            self.assertIn('href="https://t.me/sidneyvpn"', html)
+            for plan in page_routes.PLANS.values():
+                self.assertIn(f'?start={plan["start_param"]}"', html)
+            for os in ("ios", "android", "windows", "macos"):
+                self.assertIn(f'data-os-pane="{os}"', html)
+            for asset in ("plain.webp", "vertical.webp", "basalt.webp"):
+                self.assertIn(f'/static/horizon/{asset}', html)
+            for asset in ("plain.webp", "vertical.webp", "basalt.webp",
+                          "salt.jpg", "shale.jpg", "relief.webp"):
+                response = client.get(f"/static/horizon/{asset}")
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.headers["content-type"].startswith("image/"))
+
+    def test_home_assets_do_not_leak_to_other_pages(self):
+        with TestClient(app, base_url="https://testserver") as client:
+            for route in ("/app", "/subscription", "/payment/success", "/payment/fail",
+                          "/admin-panel/login", "/not-found"):
+                with self.subTest(route=route):
+                    response = client.get(route)
+                    self.assertEqual(response.status_code, 404 if route == "/not-found" else 200)
+                    self.assertNotIn("/static/horizon/", response.text)
+                    self.assertNotIn("horizon.js", response.text)
+                    self.assertNotIn("home.css", response.text)
+                    if route != "/app":
+                        self.assertIn('id="mobileNav"', response.text)
 
     def test_server_request_validation_and_rate_limit(self):
         with TestClient(app) as client:
