@@ -57,6 +57,7 @@ def ssh_args(port, key):
         "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no",
         "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=20",
         "-o", "ConnectionAttempts=3",
+        "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=6",
     ]
     if port:
         if not port.isdecimal() or not 1 <= int(port) <= 65535:
@@ -83,14 +84,42 @@ def remote_command(digest, check):
     script = f"""set -eu
 archive=$(mktemp /tmp/velton.XXXXXXXXXX)
 trap 'rm -f -- "$archive"' EXIT
+echo VELTON_RECEIVING >&2
 cat > "$archive"
 echo "{digest}  $archive" | sha256sum -c - >/dev/null
+echo VELTON_VERIFIED >&2
 """
     if not check:
         release = (ROOT_DIR / "deploy/release.sh").read_text(encoding="utf-8")
         # Keep release.sh's EXIT trap separate from archive cleanup.
         script += "(\n" + release.replace("__ARCHIVE__", '"$archive"') + "\n)\n"
     return "bash -c " + shlex.quote(script)
+
+
+def ssh_failure(stderr, *, timeout=False, releasing=False):
+    """Classify OpenSSH errors without printing paths, addresses or remote output."""
+    log = (stderr or b"").lower()
+    if b"velton_verified" in log:
+        if releasing:
+            return "SSH прерван после проверки архива. Проверьте состояние релиза перед повтором."
+        return "Архив проверен, но SSH прерван до подтверждения завершения."
+    if b"velton_receiving" in log:
+        return "SSH прерван во время передачи или проверки архива. Подтверждение не получено."
+    if b"host key verification failed" in log or b"host identification has changed" in log:
+        return "SSH отклонил ключ хоста. Сверьте отпечатки обоих серверов с провайдером."
+    if b"permission denied" in log or b"agent refused operation" in log:
+        return "SSH отклонил авторизацию. Проверьте пользователя, ключи и ssh-agent для обоих серверов."
+    if b"could not resolve hostname" in log:
+        return "SSH не удалось определить адрес. Проверьте имена хостов и настройки DNS."
+    if b"stdio forwarding failed" in log or b"administratively prohibited" in log:
+        return "SSH не удалось открыть соединение через Jump Host. Проверьте доступность порта назначения."
+    if b"connection refused" in log:
+        return "SSH-соединение отклонено. Проверьте порт и доступность SSH."
+    if timeout or b"timed out" in log or b"timeout" in log:
+        return "SSH не ответил вовремя. Проверьте доступность серверов и сети."
+    if any(s in log for s in (b"broken pipe", b"connection reset", b"connection closed")):
+        return "SSH-соединение оборвалось. Проверьте сеть и доступность Jump Host."
+    return "SSH завершился с кодом 255. Проверьте подключение через deploy_to_server.bat --check-ssh."
 
 
 def main():
@@ -110,14 +139,24 @@ def main():
     parser.add_argument("--key", default=os.getenv("DEPLOY_KEY"))
     parser.add_argument("--jump-key", default=os.getenv("DEPLOY_JUMP_KEY"))
     parser.add_argument("--jump-port", default=os.getenv("DEPLOY_JUMP_PORT"))
-    parser.add_argument("--check", action="store_true", help="Verify transfer without releasing")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--check", action="store_true", help="Verify transfer without releasing")
+    checks.add_argument("--check-ssh", action="store_true", help="Run true over SSH without uploading")
     args = parser.parse_args()
+    releasing = not (args.check or args.check_ssh)
     try:
         server = args.server or input("SSH host or alias: ").strip()
         ssh = connection(
             server, args.port_override or args.port, args.jump_override or args.jump,
             args.key, args.jump_key, args.jump_port,
         )
+        if args.check_ssh:
+            subprocess.run(
+                ssh + ["true"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE, timeout=120, check=True,
+            )
+            print("SSH OK. No files uploaded.")
+            return 0
         with tempfile.TemporaryFile() as archive:
             with tarfile.open(fileobj=archive, mode="w:gz") as tar:
                 for item in ("bot", "web", "requirements.txt", "run_web.py"):
@@ -130,16 +169,19 @@ def main():
             print("Checking upload..." if args.check else "Deploying bot and web...", flush=True)
             subprocess.run(
                 ssh + [remote_command(digest.hexdigest(), args.check)],
-                stdin=archive, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                stdin=archive, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                 timeout=120 if args.check else 600, check=True,
             )
     except subprocess.CalledProcessError as exc:
         if exc.returncode == 255:
-            print("SSH failed. Check host fingerprints, keys, agent and jump settings.")
+            print(ssh_failure(exc.stderr, releasing=releasing))
         else:
             print(f"Remote command failed (exit {exc.returncode}). Check server logs.")
         return 1
-    except (OSError, EOFError, ValueError, subprocess.TimeoutExpired) as exc:
+    except subprocess.TimeoutExpired as exc:
+        print(ssh_failure(exc.stderr, timeout=True, releasing=releasing))
+        return 1
+    except (OSError, EOFError, ValueError) as exc:
         print(f"Deployment failed ({type(exc).__name__}). Check OpenSSH, files and settings.")
         return 1
     print("Upload and SHA-256 verified." if args.check else "Release completed.")

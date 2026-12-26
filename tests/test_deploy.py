@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tarfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -22,6 +23,7 @@ class DeployTests(unittest.TestCase):
         self.assertIn("2201", args)
         proxy = args[-2]
         for option in ("PreferredAuthentications=publickey", "StrictHostKeyChecking=yes",
+                       "ServerAliveInterval=15", "ServerAliveCountMax=6",
                        "PasswordAuthentication=no", "KbdInteractiveAuthentication=no"):
             self.assertIn(option, args)
             self.assertIn(option, proxy)
@@ -42,6 +44,44 @@ class DeployTests(unittest.TestCase):
                 deploy.connection("master", None, jump, None, None, None)
         with self.assertRaises(ValueError):
             deploy.ssh_args("65536", None)
+
+    def test_check_ssh_runs_only_true_and_never_opens_archive(self):
+        with TemporaryDirectory() as tmp, patch.object(deploy, "ROOT_DIR", Path(tmp)), \
+                patch.dict(os.environ, {"DEPLOY_SERVER": "master", "DEPLOY_JUMP": "jump"}, clear=True), \
+                patch.object(sys, "argv", ["deploy.py", "--check-ssh"]), \
+                patch.object(tarfile, "open") as archive, patch.object(subprocess, "run") as run:
+            self.assertEqual(deploy.main(), 0)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][-2:], ["master", "true"])
+            self.assertIn("ProxyCommand=", run.call_args.args[0][-3])
+            self.assertEqual(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+            self.assertEqual(run.call_args.kwargs["stderr"], subprocess.PIPE)
+            archive.assert_not_called()
+
+            for error, expected in (
+                (subprocess.CalledProcessError(255, ["ssh"], stderr=b"private: Permission denied"), "авторизацию"),
+                (subprocess.TimeoutExpired(["ssh"], 120, stderr=b"private"), "вовремя"),
+            ):
+                output = io.StringIO()
+                run.reset_mock()
+                run.side_effect = error
+                with redirect_stdout(output):
+                    self.assertEqual(deploy.main(), 1)
+                run.assert_called_once()
+                self.assertIn(expected, output.getvalue())
+                self.assertNotIn("private", output.getvalue())
+
+    def test_safe_ssh_diagnostics_distinguish_release_stages(self):
+        for message, expected in (
+            (b"Host key verification failed.", "ключ хоста"),
+            (b"stdio forwarding failed", "Jump Host"),
+            (b"VELTON_RECEIVING\nBroken pipe", "передачи"),
+            (b"VELTON_RECEIVING\nVELTON_VERIFIED\nBroken pipe", "перед повтором"),
+        ):
+            error = deploy.ssh_failure(message + b" private", releasing=True)
+            self.assertIn(expected, error)
+            self.assertNotIn("private", error)
+        self.assertNotIn("релиза", deploy.ssh_failure(b"VELTON_VERIFIED"))
 
     def test_check_archive(self):
         def fake_ssh(args, stdin, **kwargs):
@@ -69,6 +109,9 @@ class DeployTests(unittest.TestCase):
 
     def test_release(self):
         script = shlex.split(deploy.remote_command("a" * 64, False))[2]
+        self.assertLess(script.index("VELTON_RECEIVING"), script.index("cat >"))
+        self.assertLess(script.index("sha256sum -c"), script.index("VELTON_VERIFIED"))
+        self.assertLess(script.index("VELTON_VERIFIED"), script.index("tar -xzf"))
         self.assertLess(script.index("sha256sum -c"), script.index("tar -xzf"))
         self.assertIn("systemctl restart velton-web", script)
         self.assertNotIn("__ARCHIVE__", script)

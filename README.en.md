@@ -230,6 +230,8 @@ python -m venv .venv
 
 `start_web.bat` and `deploy_to_server.bat` look for Python in `.venv`, then `venv`, then PATH. No activation is needed. Repeat the install step after changes to `requirements.txt`. The default local URL is [127.0.0.1:8080](http://127.0.0.1:8080/).
 
+Run `deploy_to_server.bat --check-ssh` to test the SSH connection without sending files. See [deployment instructions](docs/operations.md#деплой) for archive verification and releases.
+
 ## 🛠 Tech Stack
 
 | Area | Technology |
