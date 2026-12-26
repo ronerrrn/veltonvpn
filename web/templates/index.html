@@ -50,7 +50,7 @@
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Unbounded-latin.woff2" crossorigin>
 {% endblock %}
 {% block extra_head %}
-  <link rel="stylesheet" href="/static/css/home.css?v=5">
+  <link rel="stylesheet" href="/static/css/home.css?v=6">
 {% endblock %}
 
 {% block masthead %}
@@ -72,7 +72,7 @@
     <img class="directory-art" src="/static/horizon/weave.webp" width="1040" height="1320" loading="lazy" alt="">
     <nav aria-label="Разделы сайта">
       {% for id, name in sections %}
-      <a href="/#{{ id }}"><small aria-hidden="true">0{{ loop.index }}</small>{{ name }}</a>
+      <a href="/#{{ id }}" style="--order: {{ loop.index0 }}"><small aria-hidden="true">0{{ loop.index }}</small>{{ name }}</a>
       {% endfor %}
     </nav>
     <div class="directory-actions">
@@ -126,7 +126,7 @@
 <section id="tariffs" class="spread">
   <div class="measure">
     <div class="heading">
-      <h2>Тарифы</h2>
+      <h2><span>Тарифы</span></h2>
       <p>До {{ device_limit }} устройств на одной подписке.<br>Подключение в Telegram.</p>
     </div>
     <fieldset class="rates">
@@ -166,7 +166,7 @@
 
 <section id="dedicated" class="night">
   <div class="server-copy">
-    <h2>Личный<br>сервер</h2>
+    <h2><span>Личный</span> <span>сервер</span></h2>
     <p>Арендуйте отдельный VPS с постоянным белым IP. Все ресурсы процессора и пропускная способность порта будут только вашими.</p>
     <p>Для удалённой работы, онлайн-игр и просмотра видео в 4K.</p>
     <strong>от 399 ₽ <small>/ месяц</small></strong>
@@ -181,7 +181,7 @@
 
 <section id="features" class="spread">
   <div class="measure split">
-    <h2>Почему<br>VelTon</h2>
+    <h2><span>Почему</span> <span>VelTon</span></h2>
     <dl class="facts">
       <div><dt>10 Гбит/с</dt><dd>Пропускная способность серверов в Европе. Прямые соединения с сетями провайдеров для игр и потокового видео.</dd></div>
       <div><dt>99,9%</dt><dd>Доступность серверов. VLESS Reality защищает соединение с помощью TLS.</dd></div>
@@ -194,7 +194,7 @@
 
 <section id="platforms" class="spread night">
   <div class="measure setup">
-    <h2>Установка</h2>
+    <h2><span>Установка</span></h2>
     <div class="systems" role="group" aria-label="Операционная система">
       {% for os, name in systems %}
       <button type="button" class="onboard-tab" data-os="{{ os }}" aria-label="{{ name }}" aria-controls="guide-{{ os }}">
@@ -254,7 +254,7 @@
 <section id="referral" class="spread">
   <div class="measure split">
     <div>
-      <h2>Бонусы<br>за друзей</h2>
+      <h2><span>Бонусы</span> <span>за друзей</span></h2>
       <p>Поделитесь персональной ссылкой из бота. Бонусы начисляются за каждый оплаченный другом месяц.</p>
       {{ outbound(bot, 'Получить реферальную ссылку') }}
     </div>
@@ -269,7 +269,7 @@
 
 <section id="lookup" class="spread night">
   <div class="measure split">
-    <h2>Моя подписка</h2>
+    <h2><span>Моя подписка</span></h2>
     <form action="/subscription" method="get">
       <label for="subscription-query">Проверить статус и остаток трафика</label>
       <div>
@@ -282,7 +282,7 @@
 
 <section id="faq" class="spread">
   <div class="measure split">
-    <h2>Вопросы<br>и ответы</h2>
+    <h2><span>Вопросы</span> <span>и ответы</span></h2>
     <div class="answers">
       <details>
         <summary>Почему VLESS Reality?</summary>
@@ -351,5 +351,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="/static/js/horizon.js?v=4" defer></script>
+<script src="/static/js/horizon.js?v=5" defer></script>
 {% endblock %}

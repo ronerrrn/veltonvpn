@@ -55,9 +55,9 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("qrcode.min.js", home.text)
             self.assertNotIn("admin.js", home.text)
             self.assertIn("/static/fonts/Onest-cyrillic.woff2", home.text)
-            self.assertIn("main.js?v=6.6", home.text)
-            self.assertIn("home.css?v=5", home.text)
-            self.assertIn('src="/static/js/horizon.js?v=4" defer', home.text)
+            self.assertIn("main.js?v=6.7", home.text)
+            self.assertIn("home.css?v=6", home.text)
+            self.assertIn('src="/static/js/horizon.js?v=5" defer', home.text)
             self.assertNotIn("ambientBgCanvas", home.text)
             self.assertIn("main.css?v=7.4", home.text)
             self.assertIn("defer", home.text)
@@ -183,11 +183,21 @@ class WebOptimizationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('data-shift="-1" aria-label="Предыдущая форма"', html)
             self.assertIn('data-shift="1" aria-label="Следующая форма"', html)
             self.assertIn('<span class="fallback-name" aria-hidden="true">VELTON</span>', html)
-            scene = client.get("/static/js/horizon.js?v=4", headers={"Accept-Encoding": "gzip"})
+            scene = client.get("/static/js/horizon.js?v=5", headers={"Accept-Encoding": "gzip"})
             self.assertEqual(scene.status_code, 200)
             self.assertEqual(scene.headers.get("content-encoding"), "gzip")
             self.assertEqual(scene.headers.get("cache-control"), "public, max-age=604800")
-            self.assertEqual(client.get("/static/css/home.css?v=5").status_code, 200)
+            self.assertEqual(client.get("/static/css/home.css?v=6").status_code, 200)
+
+    def test_home_motion_is_progressive(self):
+        with TestClient(app) as client:
+            html = client.get("/").text
+            # Content stays available before any intersection callbacks or if scripts fail.
+            self.assertNotIn("scroll-reveal", html)
+            self.assertNotIn("arrived", html)
+            styles = client.get("/static/css/home.css").text
+            self.assertNotRegex(styles, r"animation[^;]*\binfinite\b")
+            self.assertRegex(styles, r"(?s)prefers-reduced-motion:\s*reduce.*animation:\s*none !important")
 
     def test_wordmark_stays_in_front_of_the_sculpture(self):
         with TestClient(app) as client:

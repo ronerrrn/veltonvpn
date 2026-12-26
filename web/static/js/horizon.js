@@ -296,7 +296,9 @@
   let frame = 0, last = 0, next = 0;
   let angle = 0, x = 0, y = 0, aimX = 0, aimY = 0;
   let form = 0, weave = 0, alloy = 0;
+  let fromWeave = 0, fromAlloy = 0, morph = 1;
   let width = 0, height = 0, progress = 0, visible = false;
+  let sceneEnd = Infinity;
   let dirty = true, compact = false, slowFrames = 0, fastFrames = 0;
 
   async function load() {
@@ -318,6 +320,12 @@
   function measure() {
     dirty = true;
     schedule();
+  }
+
+  function onScroll() {
+    // Once the hero is offscreen, leave the frame queue empty until we return.
+    if (!visible && scrollY >= sceneEnd) return;
+    measure();
   }
 
   // Ignore pauses and isolated long frames. Recover only after sustained
@@ -364,7 +372,8 @@
       const rect = shot.getBoundingClientRect();
       width = rect.width;
       height = canvas.clientHeight;
-      visible = width > 0 && height > 0 && shot.nextElementSibling.getBoundingClientRect().top > 0;
+      sceneEnd = shot.nextElementSibling.getBoundingClientRect().top + scrollY;
+      visible = width > 0 && height > 0 && scrollY < sceneEnd;
       progress = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height-height)));
     }
     if (!visible) {
@@ -388,12 +397,13 @@
       y += (aimY-y)*(1-Math.exp(-dt/155));
     }
     last = paused || progress === 1 ? 0 : now;
-    const targetWeave = Number(form === 1), targetAlloy = Number(form === 2);
-    const blend = paused ? 1 : 1-Math.exp(-dt/210);
-    weave += (targetWeave-weave)*blend;
-    alloy += (targetAlloy-alloy)*blend;
-    if (Math.abs(targetWeave-weave) < .0001) weave = targetWeave;
-    if (Math.abs(targetAlloy-alloy) < .0001) alloy = targetAlloy;
+    // Ease both ends, including quick changes midway through a transition.
+    if (morph < 1) {
+      morph = paused ? 1 : Math.min(1, morph + dt / 900);
+      const blend = morph * morph * (3 - 2 * morph);
+      weave = fromWeave * (1 - blend) + Number(form === 1) * blend;
+      alloy = fromAlloy * (1 - blend) + Number(form === 2) * blend;
+    }
     render(progress, width, height, compact && !paused);
     if (!paused && progress < 1) schedule();
   }
@@ -427,6 +437,9 @@
   });
   for (const button of controls.querySelectorAll('[data-shift]')) {
     button.addEventListener('click', () => {
+      fromWeave = weave;
+      fromAlloy = alloy;
+      morph = 0;
       form = (form+Number(button.dataset.shift)+3)%3;
       next = 0;
       controls.querySelector('.edition b').textContent = '0'+(form+1);
@@ -444,7 +457,7 @@
     else schedule();
   });
   menu.addEventListener('close', schedule);
-  addEventListener('scroll', measure, {passive:true});
+  addEventListener('scroll', onScroll, {passive:true});
   addEventListener('resize', measure);
   document.addEventListener('visibilitychange', measure);
   schedule();

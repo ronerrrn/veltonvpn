@@ -329,6 +329,7 @@ function initNavigationAndScroll() {
         .filter(item => item.el);
 
     let maxScroll = 0;
+    let tariffsTop = 0;
     let lastScrolled = null;
     let lastBackVisible = null;
     let scrollRaf = null;
@@ -349,6 +350,9 @@ function initNavigationAndScroll() {
     const measureLayout = () => {
         measureRaf = null;
         maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        if (horizon && tariffs) {
+            tariffsTop = tariffs.getBoundingClientRect().top + window.scrollY;
+        }
 
         for (const item of sections) {
             item.top = item.el.offsetTop;
@@ -374,7 +378,9 @@ function initNavigationAndScroll() {
         const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollTop / maxScroll)) : 0;
 
         if (horizon && tariffs) {
-            const remaining = tariffs.getBoundingClientRect().top;
+            const remaining = 'ResizeObserver' in window
+                ? tariffsTop - scrollTop
+                : tariffs.getBoundingClientRect().top;
             document.body.classList.toggle('shaded', scrollTop > 0.12 * window.innerHeight);
             document.body.classList.toggle('leaving', remaining < 0.4 * window.innerHeight);
             document.body.classList.toggle('reading', remaining <= 74);
@@ -398,7 +404,7 @@ function initNavigationAndScroll() {
                 lastBackVisible = isVisible;
                 backBtn.classList.toggle('visible', isVisible);
             }
-            if (ringProgress && isVisible) {
+            if (ringProgress && isVisible && (!horizon || document.body.classList.contains('reading'))) {
                 ringProgress.style.strokeDashoffset = (CIRCUMFERENCE * (1 - ratio)).toFixed(2);
             }
         }
@@ -443,6 +449,7 @@ function initNavigationAndScroll() {
     if ('ResizeObserver' in window) {
         const ro = new ResizeObserver(scheduleMeasure);
         ro.observe(document.body);
+        if (horizon) ro.observe(horizon);
     }
 
     if (document.fonts && document.fonts.ready) {
@@ -822,23 +829,21 @@ function initInstallation() {
 }
 
 function initViewportAnimations() {
-    const targets = document.querySelectorAll(
-        '.dedicated-card, .plan-card.featured, .hero-badge-wrap'
-    );
-    if (!targets.length) return;
+    if (!document.querySelector('.horizon') || !('IntersectionObserver' in window) ||
+        prefersReducedMotion() || navigator.connection?.saveData ||
+        navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2) return;
 
-    if (!('IntersectionObserver' in window)) {
-        targets.forEach(el => el.classList.add('is-inview'));
-        return;
-    }
-
-    const observer = new IntersectionObserver((entries) => {
+    // Nothing starts hidden. Each element gets one entrance, then leaves the observer.
+    const observer = new IntersectionObserver((entries, obs) => {
         for (const entry of entries) {
-            entry.target.classList.toggle('is-inview', entry.isIntersecting);
+            if (!entry.isIntersecting) continue;
+            obs.unobserve(entry.target);
+            if (entry.boundingClientRect.top >= 0) entry.target.classList.add('arrived');
         }
-    }, { threshold: 0.05 });
+    }, { rootMargin: '0px 0px 24px' });
 
-    targets.forEach(el => observer.observe(el));
+    document.querySelectorAll('main section h2, .period, .facts > div, .rewards > div, .signature')
+        .forEach(el => observer.observe(el));
 }
 
 function detectOs() {
